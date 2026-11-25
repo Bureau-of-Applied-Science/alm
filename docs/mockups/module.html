@@ -5,10 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ALM-1 control module mockup</title>
 <!--
-  Mockup for DESIGN 4.8 (glass), 5.10 (control module CM-1), 5.11 (lenses). Not the product: no engine, invented
-  data with documentation-range addresses. The nameplate is a text stand-in for the real Bureau mark (inline SVG
-  in web/index.html). Open the file in a browser. Query parameters for fixed states:
-  ?open=1  ?glass=g1|g2|g3|g4  ?dim=1|2|3  ?lens=l1..l4  ?hold=1  ?away=1  ?pair=1  ?still=1 (no motion, for captures)
+  Mockup for DESIGN 4.8 (glass), 5.10 (control module CM-1), 5.11 (lenses: channel strips, ghosts, trace),
+  5.12 (tape and playback), 5.13 (annunciator). Not the product: no engine, invented data with
+  documentation-range addresses. The nameplate is a text stand-in for the real Bureau mark (inline SVG in
+  web/index.html). Open the file in a browser. Query parameters for fixed states:
+    ?open=1  ?glass=g1|g2|g3|g4  ?dim=1|2|3  ?lens=l1..l4  ?hold=1  ?away=1  ?pair=1
+    ?play=1 (tape and playback)  ?trace=1 (follow one address)  ?ann=1 (annunciator latched)
+    ?still=1 (no motion, for captures)
+  Keys: M module, Space hold, L lens, G glass, P play, T trace, K acknowledge, Escape fold.
 -->
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
@@ -21,9 +25,10 @@
   /* chassis */
   --chassis:#e0951f; --chassis-dim:rgba(224,149,31,0.42); --chassis-faint:rgba(224,149,31,0.16);
   --lamp-off:#232a24; --plate:rgba(14,19,15,0.78); --plate-open:rgba(10,14,11,0.95); --plate-edge:rgba(224,149,31,0.22);
+  --paper:#b9ab95;
   /* glass (overridden per glass below) */
   --ground: radial-gradient(120% 140% at 15% -10%, #131b15 0%, #0b100d 45%, #070a08 100%);
-  --scan-alpha:0.012; --vignette:0.25; --plate-mark:0.16; --grid:0; --image:none;
+  --scan: 255,255,255; --scan-alpha:0.012; --vignette:0.25; --plate-mark:0.16; --grid:0; --image:none;
   --dim:1;
 }
 body.g2{ --ground:#000; --scan-alpha:0; --vignette:0; --plate-mark:0; }
@@ -32,6 +37,11 @@ body.g4{ --image: radial-gradient(60% 50% at 70% 35%, #3b5a4a 0%, transparent 70
                   radial-gradient(70% 60% at 20% 80%, #5a4630 0%, transparent 70%),
                   linear-gradient(160deg, #1d2b33 0%, #121a14 60%, #1c160f 100%); --plate-mark:0.08; }
 body.dim2{ --dim:0.7; } body.dim3{ --dim:0.45; }
+/* playback: the glass admits it is showing the record. Scanlines warm toward amber; data colours untouched. */
+body.playing{ --scan: 232,184,74; --scan-alpha:0.022; }
+/* in a full playback nothing on the glass is live, so the per-stream badge is redundant; the tape and the warm glass say it */
+body.playing .stream.replay::before{ display:none; }
+[hidden]{ display:none !important; }
 
 *{ box-sizing:border-box; }
 html,body{ margin:0; height:100%; overflow:hidden; background:#000; color:var(--ink-primary); font-family:'JetBrains Mono', monospace; }
@@ -39,23 +49,24 @@ html,body{ margin:0; height:100%; overflow:hidden; background:#000; color:var(--
 
 /* glass layers, all BENEATH the lanes (DESIGN 4.6) */
 #glass-image{ position:absolute; inset:0; z-index:0; background:var(--image); background-size:cover; }
-body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked glass: keeps the 4.6 contrast check */
+body.g4 #glass-image::after{ content:""; position:absolute; inset:0;
   background:linear-gradient(rgba(7,10,8,0.62), rgba(7,10,8,0.72)); backdrop-filter:saturate(0.45); }
-#glass-grid{ position:absolute; inset:0; z-index:0; opacity:calc(var(--grid) * 1); pointer-events:none;
+#glass-grid{ position:absolute; inset:0; z-index:0; opacity:var(--grid); pointer-events:none;
   background-image:linear-gradient(to right, rgba(224,149,31,0.07) 1px, transparent 1px),
                    linear-gradient(to bottom, rgba(224,149,31,0.07) 1px, transparent 1px);
   background-size:10vw 44px; }
 #glass-scan{ position:absolute; inset:0; z-index:0; pointer-events:none;
-  background: repeating-linear-gradient(to bottom, rgba(255,255,255,var(--scan-alpha)) 0px, rgba(255,255,255,var(--scan-alpha)) 1px, transparent 1px, transparent 3px),
+  background: repeating-linear-gradient(to bottom, rgba(var(--scan),var(--scan-alpha)) 0px, rgba(var(--scan),var(--scan-alpha)) 1px, transparent 1px, transparent 3px),
     radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,var(--vignette)) 100%); }
 #nameplate{ position:absolute; inset:0; z-index:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
   gap:1.6vmin; pointer-events:none; opacity:calc(var(--plate-mark) * 6); }
-#nameplate .mark{ font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:min(8vw,110px); line-height:0.95; color:#97897a; opacity:0.16; text-align:left; }
+#nameplate .mark{ font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:min(8vw,110px); line-height:0.95; color:#97897a; opacity:0.16; }
 #nameplate .legend{ font-family:'Space Grotesk',sans-serif; text-transform:uppercase; letter-spacing:0.42em; font-size:12px;
   color:#c9740e; opacity:0.32; padding-top:1.2vmin; border-top:1px solid rgba(201,116,14,0.35); }
 
 /* lanes and streams: as web/index.html */
 #lanes{ position:absolute; inset:18px 0 18px 0; z-index:1; display:flex; flex-direction:column; }
+body.playing #lanes{ bottom:150px; }
 .lane{ position:relative; flex:1; border-bottom:1px solid rgba(255,255,255,0.03); overflow:hidden;
   mask-image:linear-gradient(to right, transparent 0%, black 17%, black 83%, transparent 100%);
   -webkit-mask-image:linear-gradient(to right, transparent 0%, black 17%, black 83%, transparent 100%); }
@@ -71,15 +82,22 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
 .stream.replay .head{ color:var(--accent-replay); }
 .stream.replay::before{ content:"REPLAY"; font-family:'Space Grotesk',sans-serif; font-size:9px; letter-spacing:0.12em; color:var(--accent-replay);
   border:1px solid rgba(232,184,74,0.4); border-radius:3px; padding:1px 5px; }
+/* ghost: below the lens floor. Shape stays so density stays honest; it cannot be read or caught. */
+.stream.ghost{ opacity:0.14; filter:blur(0.7px); pointer-events:none; background:none; }
+.stream.ghost .head, .stream.ghost .src{ visibility:hidden; }
+/* trace: one address followed across every source. Cream is the attention channel (DESIGN 4.5). */
+body.tracing .stream:not(.traced):not(.ghost){ opacity:0.32; }
+body.tracing .stream.traced{ box-shadow:inset 0 -1px 0 rgba(244,230,196,0.55); }
+.stream .msg mark{ background:none; color:inherit; }
+body.tracing .stream.traced .msg mark{ background:none; color:var(--accent-catch); text-shadow:0 0 8px rgba(244,230,196,0.45); }
 
 /* ---------- CM-1, the control module ---------- */
 #cm{ position:absolute; right:44px; bottom:40px; z-index:3; font-family:'Space Grotesk',sans-serif; text-transform:uppercase;
-  display:flex; flex-direction:column; align-items:stretch; gap:0; user-select:none; }
-#cm .banks{ display:flex; flex-direction:column; gap:0; background:var(--plate-open); border:1px solid var(--plate-edge); border-bottom:none;
-  border-radius:4px 4px 0 0; padding:10px 12px 4px; min-width:560px; }
+  display:flex; flex-direction:column; align-items:stretch; user-select:none; }
+#cm .banks{ display:flex; flex-direction:column; background:var(--plate-open); border:1px solid var(--plate-edge); border-bottom:none;
+  border-radius:4px 4px 0 0; padding:10px 12px 4px; min-width:600px; }
 #cm:not(.open) .banks{ display:none; }
-.bank{ display:grid; grid-template-columns:86px 1fr; align-items:start; gap:10px; padding:7px 0; border-bottom:1px solid rgba(224,149,31,0.10);
-  visibility:hidden; }
+.bank{ display:grid; grid-template-columns:86px 1fr; align-items:start; gap:10px; padding:7px 0; border-bottom:1px solid rgba(224,149,31,0.10); visibility:hidden; }
 .bank:last-child{ border-bottom:none; }
 #cm.open .bank{ animation:bankIn 120ms steps(2,end) forwards; }
 #cm.open .bank:nth-last-child(1){ animation-delay:0ms; }  #cm.open .bank:nth-last-child(2){ animation-delay:60ms; }
@@ -88,7 +106,7 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
 .bank .legend{ font-size:9.5px; letter-spacing:0.22em; color:var(--chassis-dim); padding-top:6px; }
 .keys{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
 .sep{ width:10px; }
-.key{ position:relative; font:500 10px 'Space Grotesk',sans-serif; letter-spacing:0.14em; text-transform:uppercase; color:#b9ab95;
+.key{ position:relative; font:500 10px 'Space Grotesk',sans-serif; letter-spacing:0.14em; text-transform:uppercase; color:var(--paper);
   background:rgba(255,255,255,0.02); border:1px solid rgba(249,237,217,0.14); border-radius:2px; padding:7px 9px 6px 20px; cursor:pointer; }
 .key::before{ content:""; position:absolute; left:8px; top:50%; width:5px; height:5px; margin-top:-2.5px; border-radius:50%; background:var(--lamp-off); }
 .key:hover{ border-color:rgba(249,237,217,0.32); color:#e9dcc4; }
@@ -96,29 +114,33 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
 .key.on::before{ background:var(--chassis); box-shadow:0 0 6px var(--chassis); }
 .key .code{ color:var(--chassis-dim); margin-right:6px; }
 .key.on .code{ color:var(--chassis); }
+.key.mini{ padding:3px 5px 2px; font-size:8.5px; } .key.mini::before{ display:none; }
 .readout{ font:500 10px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--chassis-dim); margin-left:auto; }
 .readout b{ color:var(--chassis); font-family:'JetBrains Mono',monospace; font-weight:500; letter-spacing:0.04em; }
 
-/* rotary selectors, one per source: OFF ERR WARN ALL */
-.rotaries{ display:flex; flex-wrap:wrap; gap:12px 14px; margin-top:8px; width:100%; }
-.rot{ display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; min-width:46px; }
-.rot .name{ font:500 9px 'Space Grotesk',sans-serif; letter-spacing:0.12em; color:#b9ab95; text-transform:none; }
-.rot .dial{ position:relative; width:20px; height:20px; border-radius:50%; border:1px solid rgba(249,237,217,0.25); background:rgba(0,0,0,0.25); }
-.rot .dial::after{ content:""; position:absolute; left:50%; top:2px; width:2px; height:7px; margin-left:-1px; background:var(--chassis);
-  transform-origin:50% 8px; transform:rotate(var(--a, 135deg)); }
-.rot .det{ font:500 8.5px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--chassis-dim); }
-.rot.off .dial::after{ background:#5b5246; } .rot.off .name{ color:#6c6357; }
-.rot .meter{ display:flex; gap:1px; } .rot .meter i{ width:4px; height:3px; background:var(--lamp-off); }
-.rot .meter i.lit{ background:var(--ink-dim); }
+/* channel strips, one per source: meter, floor rotary (ERR WARN ALL), mute, solo */
+.strips{ display:flex; flex-wrap:wrap; gap:10px 8px; margin-top:8px; width:100%; }
+.strip{ display:flex; flex-direction:column; align-items:center; gap:4px; min-width:58px; padding:6px 4px 5px; border:1px solid rgba(249,237,217,0.07); border-radius:2px; }
+.strip .name{ font:500 9px 'Space Grotesk',sans-serif; letter-spacing:0.1em; color:var(--paper); text-transform:none; }
+.strip .meter{ display:flex; flex-direction:column-reverse; gap:1px; height:30px; }
+.strip .meter i{ width:10px; height:3px; background:var(--lamp-off); }
+.strip .meter i.lit{ background:var(--ink-dim); } .strip .meter i.peak{ background:var(--accent-warn); }
+.strip .dial{ position:relative; width:20px; height:20px; border-radius:50%; border:1px solid rgba(249,237,217,0.25); background:rgba(0,0,0,0.25); cursor:pointer; }
+.strip .dial::after{ content:""; position:absolute; left:50%; top:2px; width:2px; height:7px; margin-left:-1px; background:var(--chassis);
+  transform-origin:50% 8px; transform:rotate(var(--a, 90deg)); }
+.strip .det{ font:500 8.5px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--chassis-dim); }
+.strip .ms{ display:flex; gap:3px; }
+.strip.muted .name, .strip.muted .det{ color:#5b5246; } .strip.muted .dial::after{ background:#5b5246; }
+.strip.dark{ opacity:0.45; }
 
 /* the folded plate (always present) */
 .plate{ display:flex; align-items:center; gap:12px; background:var(--plate); border:1px solid var(--plate-edge); border-radius:4px;
-  padding:7px 10px 7px 12px; cursor:pointer; opacity:0.55; transition:opacity .2s steps(2,end); }
+  padding:7px 10px 7px 12px; cursor:pointer; opacity:0.55; }
 #cm.open .plate{ border-radius:0 0 4px 4px; opacity:1; background:var(--plate-open); }
-.plate:hover, #cm.touched .plate{ opacity:1; }
+.plate:hover{ opacity:1; }
 .plate .model{ font:600 10px 'Space Grotesk',sans-serif; letter-spacing:0.24em; color:var(--chassis-dim); }
 .lamps{ display:flex; gap:10px; }
-.lamp{ display:flex; align-items:center; gap:5px; font:500 8.5px 'Space Grotesk',sans-serif; letter-spacing:0.18em; color:#5f574b; }
+.lamp{ display:flex; align-items:center; gap:5px; font:500 8.5px 'Space Grotesk',sans-serif; letter-spacing:0.18em; color:#5f574b; text-transform:uppercase; }
 .lamp i{ width:6px; height:6px; border-radius:50%; background:var(--lamp-off); }
 .lamp.on{ color:var(--chassis); } .lamp.on i{ background:var(--chassis); box-shadow:0 0 7px var(--chassis); }
 .lamp.blink i{ animation:blink 1s steps(1,end) infinite; } .lamp.blink{ color:var(--chassis); }
@@ -127,15 +149,53 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
   border-radius:2px; padding:1px 6px; min-width:34px; text-align:center; letter-spacing:0.06em; }
 .counter.on{ color:var(--accent-replay); text-shadow:0 0 8px rgba(232,184,74,0.55); }
 
+/* ---------- TP-1, the tape (playback; the TL-1 clock grown into the whole record) ---------- */
+#tape{ position:absolute; left:34px; right:44px; bottom:40px; height:96px; z-index:2; font-family:'Space Grotesk',sans-serif; text-transform:uppercase;
+  display:grid; grid-template-columns:200px 1fr; gap:14px; background:var(--plate); border:1px solid var(--plate-edge); border-radius:4px; padding:9px 12px; }
+body.playing #cm{ bottom:150px; }
+#tape .counterbox{ display:flex; flex-direction:column; gap:4px; border-right:1px solid rgba(224,149,31,0.12); padding-right:12px; }
+#tape .plateline{ display:flex; justify-content:space-between; font-size:9px; letter-spacing:0.22em; color:var(--chassis-dim); }
+#tape .time{ font:500 26px 'JetBrains Mono',monospace; color:var(--accent-replay); text-shadow:0 0 10px rgba(232,184,74,0.45); letter-spacing:0.02em; line-height:1; }
+#tape .time small{ font-size:12px; margin-right:6px; opacity:0.75; }
+#tape .skipped{ font:500 9px 'Space Grotesk',sans-serif; letter-spacing:0.1em; color:var(--chassis-dim); text-transform:none; line-height:1.5; }
+#tape .skipped b{ color:var(--paper); font-weight:500; }
+#tape .reel{ position:relative; }
+#tape svg{ position:absolute; inset:14px 0 16px 0; width:100%; height:calc(100% - 30px); overflow:visible; }
+#tape .scale{ position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; font-size:8.5px; letter-spacing:0.16em; color:var(--chassis-dim); }
+#tape .marks{ position:absolute; left:0; right:0; top:0; display:flex; gap:10px; font-size:8.5px; letter-spacing:0.16em; color:var(--chassis-dim); }
+#tape .marks b{ color:var(--chassis); font-weight:500; }
+#tape .marks .keys{ margin-left:auto; }
+
+/* ---------- ANN-1, the annunciator (latching lamps for what must not scroll away) ---------- */
+#ann{ position:absolute; right:44px; top:28px; z-index:3; display:flex; gap:6px; font-family:'Space Grotesk',sans-serif; text-transform:uppercase; }
+.tile{ min-width:132px; padding:7px 10px 6px; border:1px solid; border-radius:2px; background:#0a0e0b; cursor:pointer; }
+.tile .t{ font:600 10px 'Space Grotesk',sans-serif; letter-spacing:0.2em; }
+.tile .d{ font:400 9.5px 'JetBrains Mono',monospace; text-transform:none; margin-top:3px; color:var(--paper); }
+.tile .w{ font:500 8.5px 'Space Grotesk',sans-serif; letter-spacing:0.14em; margin-top:4px; color:var(--chassis-dim); }
+.tile.err{ border-color:rgba(234,91,52,0.6); } .tile.err .t{ color:var(--accent-error); }
+.tile.warn{ border-color:rgba(242,167,59,0.5); } .tile.warn .t{ color:var(--accent-warn); }
+.tile.new{ animation:annFlash 0.9s steps(1,end) infinite; }      /* unacknowledged: flashes; acknowledged: steady until cleared */
+@keyframes annFlash{ 50%{ background:#2a1410; } }
+.tile.warn.new{ animation-name:annFlashW; } @keyframes annFlashW{ 50%{ background:#2a2010; } }
+
+/* inspect panel with trace (DESIGN 5.1, 5.11) */
+#inspect{ position:absolute; right:44px; top:96px; z-index:3; width:420px; background:var(--plate-open); border:1px solid rgba(244,230,196,0.3);
+  border-radius:4px; padding:14px 16px; font-size:12.5px; }
+#inspect .meta{ font:500 9.5px 'Space Grotesk',sans-serif; letter-spacing:0.16em; text-transform:uppercase; color:var(--chassis-dim); display:flex; gap:12px; }
+#inspect .meta .lv{ color:var(--accent-warn); }
+#inspect .msg{ color:#f6cf8a; margin:10px 0 8px; }
+#inspect .why{ font:400 12px 'Space Grotesk',sans-serif; color:var(--paper); line-height:1.5; }
+#inspect .keys{ margin-top:12px; }
+
 /* pairing card (5.10) */
-#pair{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:4; background:var(--plate-open) !important; width:min(560px, calc(100vw - 48px));
-  background:var(--plate); border:1px solid var(--plate-edge); border-radius:4px; padding:18px 20px 16px; font-family:'Space Grotesk',sans-serif; }
+#pair{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:4; width:min(560px, calc(100vw - 48px));
+  background:var(--plate-open); border:1px solid var(--plate-edge); border-radius:4px; padding:18px 20px 16px; font-family:'Space Grotesk',sans-serif; }
 #pair .top{ display:flex; justify-content:space-between; font-size:10px; letter-spacing:0.24em; text-transform:uppercase; color:var(--chassis); }
 #pair .top span:last-child{ color:var(--chassis-dim); }
-#pair p{ font-size:12px; color:#b9ab95; margin:14px 0 8px; letter-spacing:0.02em; }
+#pair p{ font-size:12px; color:var(--paper); margin:14px 0 8px; letter-spacing:0.02em; }
 #pair code{ display:block; font:12px 'JetBrains Mono',monospace; color:var(--accent-catch); background:rgba(0,0,0,0.45);
   border:1px solid rgba(244,230,196,0.18); border-radius:2px; padding:10px 12px; white-space:pre-wrap; word-break:break-all; }
-#pair .lamps{ margin-top:14px; text-transform:uppercase; }
+#pair .lamps{ margin-top:14px; }
 </style>
 </head>
 <body>
@@ -146,6 +206,16 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
   <div id="nameplate"><div class="mark">Bureau of<br>Applied Science</div><div class="legend"><b>ALM-1</b>&nbsp;&nbsp;Ambient Log Monitor</div></div>
   <div id="lanes"></div>
 
+  <div id="ann" hidden></div>
+
+  <div id="inspect" hidden>
+    <div class="meta"><span class="lv">Warn</span><span>sshd</span><span>03:12:41</span><span>myserver</span></div>
+    <div class="msg">Invalid user oracle from 198.51.100.7 port 51022</div>
+    <div class="why">A login attempt for a user that does not exist here. Scanners try common service names; it is
+      refused before any password is checked.</div>
+    <div class="keys"><button class="key on" data-act="trace">Trace 198.51.100.7</button><button class="key" data-act="play">Replay its 24h</button></div>
+  </div>
+
   <div id="pair" hidden>
     <div class="top"><span>ALM-1 &nbsp;Not paired</span><span>Screen desk</span></div>
     <p>Run this once on the collector. This screen lights up when the first entry arrives.</p>
@@ -153,18 +223,32 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
     <div class="lamps"><span class="lamp on"><i></i>Key</span><span class="lamp blink"><i></i>Enrolled</span><span class="lamp"><i></i>Stream</span></div>
   </div>
 
+  <div id="tape" hidden>
+    <div class="counterbox">
+      <div class="plateline"><span>Playback</span><span>TP-1</span></div>
+      <div class="time"><small>Tue</small>03:12</div>
+      <div class="skipped" id="skipped"></div>
+    </div>
+    <div class="reel">
+      <div class="marks"><span>In <b>02:40</b></span><span>Out <b>03:40</b></span><span>Rate <b>60x</b></span>
+        <span class="keys"><button class="key mini">&lt;&lt; Mark</button><button class="key mini">Hold</button><button class="key mini">Mark &gt;&gt;</button><button class="key mini" data-act="live">Live</button></span></div>
+      <svg id="reel" preserveAspectRatio="none"></svg>
+      <div class="scale"><span>-24H</span><span>18:00</span><span>00:00</span><span>06:00</span><span>Now</span></div>
+    </div>
+  </div>
+
   <div id="cm" aria-label="ALM-1 control module">
     <div class="banks">
-      <div class="bank" id="bankTransport"><div class="legend">Transport</div><div class="keys">
+      <div class="bank"><div class="legend">Transport</div><div class="keys">
         <button class="key" data-act="hold">Hold</button><button class="key" data-act="live">Live</button><button class="key" data-act="away">Away</button>
         <span class="sep"></span>
-        <button class="key" data-win>5m</button><button class="key" data-win>30m</button><button class="key" data-win>1h</button>
-        <button class="key" data-win>6h</button><button class="key" data-win>12h</button><button class="key" data-win>24h</button>
-        <span class="sep"></span><button class="key" title="DESIGN 5.12, eventual">Tape</button>
+        <button class="key">5m</button><button class="key">30m</button><button class="key">1h</button>
+        <button class="key">6h</button><button class="key">12h</button><button class="key">24h</button>
+        <span class="sep"></span><button class="key" data-act="play">Tape</button>
       </div></div>
-      <div class="bank" id="bankLens"><div class="legend">Lens</div><div class="keys" id="lensKeys"></div></div>
-      <div class="bank" id="bankGlass"><div class="legend">Glass</div><div class="keys" id="glassKeys"></div></div>
-      <div class="bank" id="bankLink"><div class="legend">Link</div><div class="keys">
+      <div class="bank"><div class="legend">Lens</div><div class="keys" id="lensKeys"></div></div>
+      <div class="bank"><div class="legend">Glass</div><div class="keys" id="glassKeys"></div></div>
+      <div class="bank"><div class="legend">Link</div><div class="keys">
         <span class="lamp on"><i></i>myserver</span><span class="readout">Lag <b>0.4 s</b></span>
         <span class="sep"></span><span class="readout">Screen <b>desk</b></span>
       </div></div>
@@ -172,8 +256,9 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
     <div class="plate" id="plate" role="button" aria-expanded="false">
       <span class="model">ALM-1</span>
       <span class="lamps">
-        <span class="lamp on" id="lLink"><i></i>Link</span><span class="lamp on" id="lLive"><i></i>Live</span>
+        <span class="lamp" id="lLink"><i></i>Link</span><span class="lamp" id="lLive"><i></i>Live</span>
         <span class="lamp" id="lHold"><i></i>Hold</span><span class="lamp" id="lAway"><i></i>Away</span>
+        <span class="lamp" id="lTrace"><i></i>Trace</span>
       </span>
       <span class="counter" id="counter" title="warn and error held back">00</span>
     </div>
@@ -185,37 +270,48 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
   const q = new URLSearchParams(location.search);
   const still = q.has('still');
   const $ = (s) => document.querySelector(s);
+  const esc = (s) => s.replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
 
-  // ---------- invented feed (documentation addresses only) ----------
-  const ip = () => ['192.0.2.', '198.51.100.', '203.0.113.'][Math.random()*3|0] + (2 + Math.random()*250|0);
-  const port = () => [22, 23, 445, 1433, 2375, 3306, 5432, 6379, 8080, 9200][Math.random()*10|0];
+  // ---------- invented feed (documentation addresses only); one address keeps coming back ----------
+  const TRACED = '198.51.100.7';
+  const rnd = (a) => a[Math.random() * a.length | 0];
+  const ip = (hot = 0.25) => Math.random() < hot ? TRACED : rnd(['192.0.2.', '198.51.100.', '203.0.113.']) + (2 + Math.random() * 250 | 0);
+  const port = () => rnd([22, 23, 445, 1433, 2375, 3306, 5432, 6379, 8080, 9200]);
   const GEN = [
-    [30, () => ['info', 'ufw', `block TCP ${ip()} -> :${port()}`]],
-    [14, () => ['info', 'caddy', `${['Firefox on Linux','Safari on iPhone','Chrome on Android','GPTBot'][Math.random()*4|0]} viewed /${['','about','blog/launch-notes','status'][Math.random()*4|0]} from ${ip()}`]],
-    [10, () => ['warn', 'sshd', `Invalid user ${['admin','pi','ubuntu','oracle','test'][Math.random()*5|0]} from ${ip()} port ${40000 + (Math.random()*20000|0)}`]],
-    [6,  () => ['warn', 'caddy', `curl probed /${['.env','.git/config','wp-login.php','phpmyadmin/'][Math.random()*4|0]} (404) from ${ip()}`]],
+    [30, () => ['info', 'ufw', `block TCP ${ip(0.12)} -> :${port()}`]],
+    [14, () => ['info', 'caddy', `${rnd(['Firefox on Linux','Safari on iPhone','Chrome on Android','GPTBot'])} viewed /${rnd(['','about','blog/launch-notes','status'])} from ${ip(0)}`]],
+    [10, () => ['warn', 'sshd', `Invalid user ${rnd(['admin','pi','ubuntu','oracle','test'])} from ${ip(0.3)} port ${40000 + (Math.random() * 20000 | 0)}`]],
+    [6,  () => ['warn', 'caddy', `curl probed /${rnd(['.env','.git/config','wp-login.php','phpmyadmin/'])} (404) from ${ip(0.3)}`]],
     [6,  () => ['info', 'CRON', 'pam_unix(cron:session): session opened for user root(uid=0)']],
-    [3,  () => ['warn', 'f2b:sshd', `found ${ip()}`]],
-    [2,  () => ['error', 'f2b:sshd', `ban ${ip()}`]],
-    [1,  () => ['error', 'alm', `${ip()} hit us 14x in 60s (3 ports, sshd+ufw)`]],
+    [3,  () => ['warn', 'f2b:sshd', `found ${ip(0.4)}`]],
+    [2,  () => ['error', 'f2b:sshd', `ban ${ip(0.4)}`]],
+    [1,  () => ['error', 'alm', `${TRACED} hit us 14x in 60s (3 ports, sshd+ufw)`]],
   ];
   const TOTAL = GEN.reduce((a, g) => a + g[0], 0);
   function next(){ let r = Math.random() * TOTAL; for (const [w, f] of GEN){ if ((r -= w) < 0) return f(); } return GEN[0][1](); }
   const SOURCES = ['sshd', 'ufw', 'caddy', 'f2b:sshd', 'CRON'];
 
-  // ---------- lenses (DESIGN 5.11): floor per source; alm is fixed at warn ----------
+  // ---------- lenses (DESIGN 5.11): per source a floor, mute and solo. Below the floor is a ghost. ----------
   const RANK = { debug:0, info:1, warn:2, error:3 };
-  const FLOOR_MIN = { off:9, err:3, warn:2, all:0 };
+  const FLOOR_MIN = { err:3, warn:2, all:0 };
   const LENSES = [
-    { code:'L1', name:'All',      floors:{ '*':'all' } },
-    { code:'L2', name:'Watch',    floors:{ '*':'warn', caddy:'all' } },
-    { code:'L3', name:'Security', floors:{ '*':'err', sshd:'all', ufw:'all', 'f2b:sshd':'all' } },
-    { code:'L4', name:'Quiet',    floors:{ '*':'err' } },
+    { code:'L1', name:'All',      floors:{ '*':'all' }, mute:[] },
+    { code:'L2', name:'Watch',    floors:{ '*':'warn', caddy:'all' }, mute:[] },
+    { code:'L3', name:'Security', floors:{ '*':'err', sshd:'all', ufw:'all', 'f2b:sshd':'all' }, mute:['CRON'] },
+    { code:'L4', name:'Quiet',    floors:{ '*':'err' }, mute:['CRON'] },
   ];
   let lens = Math.max(0, LENSES.findIndex(l => l.code.toLowerCase() === (q.get('lens') || 'l1')));
-  let floors = { ...LENSES[lens].floors };
+  let floors, muted, solo = new Set();
+  const loadLens = () => { floors = { ...LENSES[lens].floors }; muted = new Set(LENSES[lens].mute); solo = new Set(); };
+  loadLens();
   const floorOf = (src) => src === 'alm' ? 'warn' : (floors[src] || floors['*'] || 'all');
-  const passes = (lvl, src) => RANK[lvl] >= FLOOR_MIN[floorOf(src)] || (src === 'alm' && RANK[lvl] >= 2);
+  // -> 'show' | 'ghost' | 'hide'. ALM's own entries always show from warn up. Muted warn/error are counted (HIDDEN).
+  function verdict(lvl, src){
+    if (src === 'alm') return RANK[lvl] >= 2 ? 'show' : 'ghost';
+    if (muted.has(src)) return 'hide';
+    if (solo.size && !solo.has(src)) return 'ghost';
+    return RANK[lvl] >= FLOOR_MIN[floorOf(src)] ? 'show' : 'ghost';
+  }
 
   // ---------- glass (DESIGN 4.8) ----------
   const GLASSES = [['G1','Phosphor'], ['G2','Blackout'], ['G3','Graticule'], ['G4','Image']];
@@ -223,44 +319,84 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
   let dim = Math.min(3, Math.max(1, +(q.get('dim') || 1)));
 
   // ---------- state (in the product this is engine state; the module only renders it) ----------
-  let held = q.has('hold'), away = q.has('away'), banked = held || away ? 3 : 0, hidden = 0;
-  const rate = {};  SOURCES.forEach(s => rate[s] = 0);
+  const paired = !q.has('pair');
+  let held = q.has('hold'), away = q.has('away'), playing = q.has('play'), tracing = q.has('trace');
+  let banked = held || away || playing ? 5 : 0, hidden = 0;
+  const rate = {}; SOURCES.forEach(s => rate[s] = 0);
 
   // ---------- lanes ----------
   const lanesEl = $('#lanes');
   let lanes = [];
   function layout(){
     lanesEl.innerHTML = '';
-    const n = Math.max(4, Math.floor((innerHeight - 36) / 44));
+    const n = Math.max(4, Math.floor(lanesEl.clientHeight / 44));
     lanes = Array.from({ length:n }, () => { const d = document.createElement('div'); d.className = 'lane'; lanesEl.appendChild(d); return { el:d, busyUntil:0 }; });
   }
   const anims = new Set();
-  function spawn(lvl, src, msg, replay = false, at = null){
+  function spawn(lvl, src, msg, { replay = false, ghost = false, at = null } = {}){
     const now = performance.now();
     const free = lanes.filter(l => l.busyUntil <= now);
     if (!free.length) return;
-    const lane = free[Math.random() * free.length | 0];
+    const lane = rnd(free);
     const el = document.createElement('div');
-    el.className = `stream lvl-${lvl}` + (replay ? ' replay' : '');
-    el.innerHTML = `<span class="head">${lvl.toUpperCase()}</span><span class="src"></span><span class="msg"></span>`;
-    el.querySelector('.src').textContent = src; el.querySelector('.msg').textContent = msg;
+    const traced = msg.includes(TRACED);
+    el.className = `stream lvl-${lvl}` + (replay ? ' replay' : '') + (ghost ? ' ghost' : '') + (traced && !ghost ? ' traced' : '');
+    el.innerHTML = `<span class="head">${lvl.toUpperCase()}</span><span class="src">${esc(src)}</span><span class="msg">${esc(msg).replace(TRACED, `<mark>${TRACED}</mark>`)}</span>`;
     lane.el.appendChild(el);
     const w = el.offsetWidth, W = lane.el.offsetWidth, dur = (12 + Math.min(msg.length, 110) * 0.03) * 1000 * (replay ? 1.15 : 1);
-    lane.busyUntil = now + dur * 0.72;
+    lane.busyUntil = now + dur * (ghost ? 0.4 : 0.72);       // ghosts give their lane back early: texture, not occupancy
     const a = el.animate([{ transform:`translate(${W}px,-50%)` }, { transform:`translate(${-w}px,-50%)` }], { duration:dur, easing:'linear' });
     if (at !== null){ a.currentTime = at * dur; a.pause(); }
     anims.add(a); a.onfinish = () => { anims.delete(a); el.remove(); };
   }
-  function tick(){
-    const [lvl, src, msg] = next();
+  function arrive(e, opts = {}){
+    const [lvl, src, msg] = e;
     if (src in rate) rate[src] += 1;
-    if (!passes(lvl, src)){ if (RANK[lvl] >= 2){ hidden++; render(); } return; }
-    if (held || away){ if (RANK[lvl] >= 2){ banked++; render(); } return; }
-    spawn(lvl, src, msg);
+    const v = verdict(lvl, src);
+    if (v === 'hide'){ if (RANK[lvl] >= 2) hidden++; return; }
+    if ((held || away || playing) && !opts.replay){ if (RANK[lvl] >= 2 && v === 'show') banked++; return; }
+    spawn(lvl, src, msg, { ...opts, ghost: v === 'ghost' });
   }
-  // hold eases streams to a stop over ~0.8 s and back over ~0.5 s (DESIGN 5.9), in steps
   function ease(to, ms){ const from = to ? 0 : 1, steps = 8; for (let i = 1; i <= steps; i++)
     setTimeout(() => anims.forEach(a => { a.playbackRate = from + (to - from) * i / steps; }), ms * i / steps); }
+
+  // ---------- tape (DESIGN 5.12): a day as density, with landmarks, gaps and IN/OUT marks ----------
+  function drawTape(){
+    const svg = $('#reel'), N = 288, W = 1000, H = 100;     // 5-minute slices over 24 h
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const bw = W / N, parts = [];
+    const gap = [118, 131], burstAt = [96, 182], deskAt = [40, 41, 186, 260], inS = 176, outS = 188, head = 182;   // now = 12:00, so slice 176 is 02:40
+    parts.push(`<rect x="${inS * bw}" y="0" width="${(outS - inS) * bw}" height="${H}" fill="rgba(224,149,31,0.07)"/>`);
+    for (let i = 0; i < N; i++){
+      const x = i * bw;
+      if (i >= gap[0] && i <= gap[1]) continue;
+      const hour = (i / 12 + 18) % 24, diurnal = 0.35 + 0.65 * Math.max(0, Math.sin((hour - 6) / 24 * Math.PI * 2) * 0.5 + 0.5);
+      const spike = burstAt.some(b => Math.abs(i - b) < 3) ? 2.4 : 1;
+      const h = Math.min(H - 18, (18 + r() * 34) * diurnal * spike);
+      parts.push(`<rect x="${x + 0.6}" y="${H - h}" width="${bw - 1.2}" height="${h}" fill="rgba(88,178,100,${0.22 + 0.25 * (i >= inS && i < outS)})"/>`);
+      const warn = r() < 0.35 * spike, err = r() < 0.05 * spike;
+      if (warn) parts.push(`<rect x="${x + 0.6}" y="${H - h - 4}" width="${bw - 1.2}" height="3" fill="#f2a73b" opacity="0.8"/>`);
+      if (err)  parts.push(`<rect x="${x + 0.6}" y="${H - h - 9}" width="${bw - 1.2}" height="4" fill="#ea5b34"/>`);
+    }
+    // a gap is hatched: absence must not read as calm
+    parts.push(`<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="rgba(185,171,149,0.35)" stroke-width="1.5"/></pattern></defs>`);
+    parts.push(`<rect x="${gap[0] * bw}" y="${H * 0.25}" width="${(gap[1] - gap[0] + 1) * bw}" height="${H * 0.75}" fill="url(#hatch)"/>`);
+    parts.push(`<text x="${(gap[0] + 1) * bw}" y="${H * 0.62}" fill="rgba(185,171,149,0.8)" font-size="9" font-family="Space Grotesk" letter-spacing="1.5">NO DATA 1H05</text>`);
+    burstAt.forEach(b => parts.push(`<path d="M${b * bw - 5} 0 L${b * bw + 5} 0 L${b * bw} 8 Z" fill="#ea5b34"/>`));
+    deskAt.forEach(d => parts.push(`<rect x="${d * bw}" y="${H + 3}" width="2" height="6" fill="#f4e6c4" opacity="0.8"/>`));
+    [inS, outS].forEach((m, k) => parts.push(`<path d="M${m * bw + (k ? -6 : 6)} -3 L${m * bw} -3 L${m * bw} ${H + 3} L${m * bw + (k ? -6 : 6)} ${H + 3}" stroke="#e0951f" stroke-width="2" fill="none"/>`));
+    parts.push(`<line x1="${head * bw}" y1="-6" x2="${head * bw}" y2="${H + 6}" stroke="#e8b84a" stroke-width="2"/>`);
+    svg.innerHTML = parts.join('');
+    $('#skipped').innerHTML = 'Not shown <b>+412</b><br>ufw <b>361</b> &middot; CRON <b>30</b> &middot; caddy <b>21</b>';
+  }
+
+  // ---------- annunciator (DESIGN 5.13) ----------
+  function drawAnn(){
+    $('#ann').innerHTML =
+      `<div class="tile err new"><div class="t">Burst</div><div class="d">${TRACED} 14x/60s</div><div class="w">03:12 &middot; unacknowledged</div></div>` +
+      `<div class="tile warn"><div class="t">Silent</div><div class="d">backup: no run</div><div class="w">since 02:00 &middot; usually nightly</div></div>`;
+  }
 
   // ---------- module ----------
   const cm = $('#cm'), plate = $('#plate');
@@ -268,65 +404,86 @@ body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked
   function setOpen(o){ cm.classList.toggle('open', o); plate.setAttribute('aria-expanded', String(o));
     clearTimeout(foldTimer); if (o && !q.has('open')) foldTimer = setTimeout(() => setOpen(false), 6000); }
   plate.addEventListener('click', () => setOpen(!cm.classList.contains('open')));
-  cm.addEventListener('pointerdown', () => { if (cm.classList.contains('open')) setOpen(true); });
 
+  function meter(s){ const lit = Math.min(8, Math.ceil(rate[s] / 3)); let h = ''; for (let i = 0; i < 8; i++) h += `<i class="${i < lit ? (i >= 6 ? 'peak' : 'lit') : ''}"></i>`; return h; }
   function render(){
-    const paired = !q.has('pair');
     $('#lLink').classList.toggle('on', paired);
-    $('#lLive').classList.toggle('on', paired && !held && !away);
+    $('#lLive').classList.toggle('on', paired && !held && !away && !playing);
     $('#lHold').classList.toggle('blink', held);
     $('#lAway').classList.toggle('on', away);
+    $('#lTrace').classList.toggle('on', tracing);
     const c = $('#counter'); c.textContent = String(Math.min(banked, 99)).padStart(2, '0'); c.classList.toggle('on', banked > 0);
-    document.querySelectorAll('[data-act]').forEach(k => k.classList.toggle('on',
-      (k.dataset.act === 'hold' && held) || (k.dataset.act === 'live' && !held && !away) || (k.dataset.act === 'away' && away)));
+    document.querySelectorAll('#cm [data-act]').forEach(k => k.classList.toggle('on',
+      (k.dataset.act === 'hold' && held) || (k.dataset.act === 'live' && !held && !away && !playing) || (k.dataset.act === 'away' && away) || (k.dataset.act === 'play' && playing)));
     $('#lensKeys').innerHTML = LENSES.map((l, i) => `<button class="key${i === lens ? ' on' : ''}" data-lens="${i}"><span class="code">${l.code}</span>${l.name}</button>`).join('')
       + `<span class="readout">Hidden <b>${String(hidden).padStart(2, '0')}</b></span>`
-      + `<div class="rotaries">${SOURCES.map(s => {
-          const f = floorOf(s), a = { off:-135, err:-45, warn:45, all:135 }[f], lit = Math.min(6, Math.ceil(rate[s] / 4));
-          return `<div class="rot${f === 'off' ? ' off' : ''}" data-src="${s}"><span class="name">${s}</span><span class="dial" style="--a:${a}deg"></span>`
-            + `<span class="det">${f}</span><span class="meter">${'<i class="lit"></i>'.repeat(lit)}${'<i></i>'.repeat(6 - lit)}</span></div>`; }).join('')}</div>`;
+      + `<div class="strips">${SOURCES.map(s => {
+          const f = floorOf(s), a = { err:-90, warn:0, all:90 }[f], m = muted.has(s), so = solo.has(s), dark = solo.size && !so;
+          return `<div class="strip${m ? ' muted' : ''}${dark ? ' dark' : ''}"><span class="name">${s}</span><span class="meter">${meter(s)}</span>`
+            + `<span class="dial" data-src="${s}" style="--a:${a}deg"></span><span class="det">${f}</span>`
+            + `<span class="ms"><button class="key mini${m ? ' on' : ''}" data-mute="${s}">M</button><button class="key mini${so ? ' on' : ''}" data-solo="${s}">S</button></span></div>`; }).join('')}</div>`;
     $('#glassKeys').innerHTML = GLASSES.map((g, i) => `<button class="key${i === glass ? ' on' : ''}" data-glass="${i}"><span class="code">${g[0]}</span>${g[1]}</button>`).join('')
       + `<span class="sep"></span><span class="readout">Dim</span>`
       + [1, 2, 3].map(d => `<button class="key${d === dim ? ' on' : ''}" data-dim="${d}">${d}</button>`).join('');
-    document.body.className = `g${glass + 1} dim${dim}`;
+    document.body.className = `g${glass + 1} dim${dim}` + (playing ? ' playing' : '') + (tracing ? ' tracing' : '');
+    $('#tape').hidden = !playing; $('#inspect').hidden = !tracing;
   }
   function release(){
-    // banked warn/error come back as a replay (DESIGN 5.4, 5.9)
     const n = Math.min(banked, 6); banked = 0;
-    for (let i = 0; i < n; i++) setTimeout(() => { const e = next(); spawn(RANK[e[0]] >= 2 ? e[0] : 'warn', e[1], e[2], true); }, 300 + i * 700);
+    for (let i = 0; i < n; i++) setTimeout(() => { const e = next(); arrive([RANK[e[0]] >= 2 ? e[0] : 'warn', e[1], e[2]], { replay:true }); }, 300 + i * 700);
   }
-  cm.addEventListener('click', (e) => {
-    const k = e.target.closest('[data-act],[data-lens],[data-glass],[data-dim],[data-src],[data-win]');
+  function relayout(){ layout(); }
+  document.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-act],[data-lens],[data-glass],[data-dim],[data-src],[data-mute],[data-solo]');
     if (!k) return;
-    if (k.dataset.act === 'hold'){ held = !held; ease(held ? 0 : 1, held ? 800 : 500); if (!held) release(); }
-    else if (k.dataset.act === 'live'){ if (held) ease(1, 500); held = false; away = false; release(); }
-    else if (k.dataset.act === 'away'){ away = !away; if (!away) release(); }
-    else if (k.dataset.lens !== undefined){ lens = +k.dataset.lens; floors = { ...LENSES[lens].floors }; hidden = 0; }
+    const act = k.dataset.act;
+    if (act === 'hold'){ held = !held; ease(held ? 0 : 1, held ? 800 : 500); if (!held) release(); }
+    else if (act === 'live'){ if (held) ease(1, 500); const was = playing; held = away = playing = false; if (was){ render(); relayout(); } release(); }
+    else if (act === 'away'){ away = !away; if (!away) release(); }
+    else if (act === 'play'){ playing = !playing; render(); relayout(); if (playing) drawTape(); }
+    else if (act === 'trace'){ tracing = !tracing; }
+    else if (k.dataset.lens !== undefined){ lens = +k.dataset.lens; loadLens(); hidden = 0; }
     else if (k.dataset.glass !== undefined){ glass = +k.dataset.glass; }
     else if (k.dataset.dim !== undefined){ dim = +k.dataset.dim; }
-    else if (k.dataset.src){ const order = ['off','err','warn','all'], s = k.dataset.src;
-      floors[s] = order[(order.indexOf(floorOf(s)) + 1) % 4]; }
+    else if (k.dataset.src){ const order = ['err','warn','all'], s = k.dataset.src; floors[s] = order[(order.indexOf(floorOf(s)) + 1) % 3]; }
+    else if (k.dataset.mute){ const s = k.dataset.mute; muted.has(s) ? muted.delete(s) : muted.add(s); }
+    else if (k.dataset.solo){ const s = k.dataset.solo; solo.has(s) ? solo.delete(s) : solo.add(s); }
+    if (cm.classList.contains('open')) setOpen(true);
     render();
   });
   addEventListener('keydown', (e) => {
-    if (e.key === 'm' || e.key === 'M') setOpen(!cm.classList.contains('open'));
-    else if (e.key === 'Escape') setOpen(false);
-    else if (e.key === 'g' || e.key === 'G'){ glass = (glass + 1) % GLASSES.length; render(); }
-    else if (e.key === 'l' || e.key === 'L'){ lens = (lens + 1) % LENSES.length; floors = { ...LENSES[lens].floors }; render(); }
-    else if (e.key === ' '){ e.preventDefault(); held = !held; ease(held ? 0 : 1, held ? 800 : 500); if (!held) release(); render(); }
+    const k = e.key.toLowerCase();
+    if (k === 'm') setOpen(!cm.classList.contains('open'));
+    else if (k === 'escape') setOpen(false);
+    else if (k === 'g'){ glass = (glass + 1) % GLASSES.length; render(); }
+    else if (k === 'l'){ lens = (lens + 1) % LENSES.length; loadLens(); render(); }
+    else if (k === 'p'){ playing = !playing; render(); relayout(); if (playing) drawTape(); }
+    else if (k === 't'){ tracing = !tracing; render(); }
+    else if (k === 'k'){ document.querySelectorAll('.tile.new').forEach(t => t.classList.remove('new')); }
+    else if (k === ' '){ e.preventDefault(); held = !held; ease(held ? 0 : 1, held ? 800 : 500); if (!held) release(); render(); }
   });
+  document.addEventListener('click', (e) => { const t = e.target.closest('.tile'); if (t) t.classList.remove('new'); });
 
-  layout(); addEventListener('resize', layout);
+  // ---------- start ----------
+  render(); layout(); addEventListener('resize', layout);
+  if (playing) drawTape();
+  if (q.has('ann')){ $('#ann').hidden = false; drawAnn(); }
   if (q.has('pair')){ $('#pair').hidden = false; }
   for (let i = 0; i < 400; i++){ const e = next(); if (e[1] in rate) rate[e[1]]++; }   // warm the meters
-  if (q.has('pair')){ /* not paired: no data yet, the glass is empty except the card */ }
-  else if (still){
-    // a fixed frame for captures: streams placed mid-flight, no motion
+  const fill = (opts) => {
     let placed = 0;
-    for (let i = 0; i < 80 && placed < lanes.length - 1; i++){ const [l, s, m] = next(); if (!passes(l, s)) continue; spawn(l, s, m, false, 0.15 + Math.random() * 0.6); placed++; }
-  } else if (!q.has('pair')){
-    for (let i = 0; i < 10; i++){ const [l, s, m] = next(); if (passes(l, s)) spawn(l, s, m, false); anims.forEach(a => a.currentTime = Math.random() * 9000); }
-    setInterval(tick, 520);
+    for (let i = 0; i < 200 && placed < lanes.length + 6; i++){
+      const e = next(), v = verdict(e[0], e[1]);
+      if (v === 'hide') continue;
+      if (tracing && !e[2].includes(TRACED) && Math.random() < 0.5) continue;    // let the traced address show up in a still
+      spawn(e[0], e[1], e[2], { ...opts, ghost: v === 'ghost', at: 0.12 + Math.random() * 0.62 }); placed++;
+    }
+  };
+  if (!paired){ /* not paired: no data yet, the glass is empty except the card */ }
+  else if (still){ fill({ replay: playing }); }
+  else {
+    fill({ replay: playing }); anims.forEach(a => a.play());
+    setInterval(() => { if (playing){ const e = next(); if (RANK[e[0]] >= 1) arrive(e, { replay:true }); } else arrive(next()); }, 520);
   }
   if (held) anims.forEach(a => a.playbackRate = 0);
   render();

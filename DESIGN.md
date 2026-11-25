@@ -502,7 +502,8 @@ the cursor hiding and the exit swipe (5.5) differ.
 `TIMELINE` toggle, inboard of the exit-swipe zones.
 - Legend `ALM-1`, then four lamps: `LINK` (steady when every collector
   streams, blinking amber while one retries, dark when down), `LIVE`,
-  `HOLD` (blinks while anything is held), `AWAY`.
+  `HOLD` (blinks while anything is held), `AWAY`, and `TRACE` while a trace
+  is on (5.11).
 - A two-digit counter window in amber: warn and error entries banked while
   held, away or playing ("N live since" today). It is the brighter cue E10
   asked for, and it reads from across a room.
@@ -520,7 +521,7 @@ data colour.
 ```
  TRANSPORT   [HOLD] [LIVE] [AWAY]   5M  30M  1H  6H  12H  24H   [TAPE]
  LENS        L1 ALL   L2 WATCH   L3 SECURITY   L4 QUIET        HIDDEN 12
-             sshd  (o)--   ufw  (o)--   caddy (o)--   CRON (o)--   ...
+             [sshd |||| (o) ALL M S] [ufw ||| (o) ALL M S] [CRON | (o) ERR M S] ...
  GLASS       G1 PHOSPHOR   G2 BLACKOUT   G3 GRATICULE   G4 IMAGE   DIM 1 2 3
  LINK        myserver  *  0.4 s        screen  desk
             [ALM-1  LINK  LIVE  HOLD  AWAY   03]
@@ -528,17 +529,16 @@ data colour.
 
 - **TRANSPORT** holds what the timeline column and the presence pill did:
   hold, back to live, away, the window keys, and later the tape (5.12).
-- **LENS** picks a lens (5.11) and shows one rotary selector per source seen
-  in the last 24 hours, each with a small level meter (entries per minute) and
-  four detents: OFF, ERR, WARN, ALL. `HIDDEN` counts warn and error entries
-  the lens kept off the glass.
+- **LENS** picks a lens (5.11) and shows one channel strip per source seen
+  in the last 24 hours: a meter, a floor rotary (ERR, WARN, ALL), mute and
+  solo. `HIDDEN` counts warn and error entries muted off the glass.
 - **GLASS** picks a glass and dim step (4.8).
 - **LINK** lists each collector with a lamp and its lag, and this screen's
   name. A version mismatch shows here as a lamp and one line.
 
 It folds after a choice or 6 s without input, in the same steps, and on
 Escape. Keys: Space hold, `L` next lens, `G` next glass, `T` next window,
-`A` away, `M` open or fold. The playback clock (5.6, TL-1) stays a separate
+`A` away, `M` open or fold, `K` acknowledge (5.13). The playback clock (5.6, TL-1) stays a separate
 instrument at the lower left and appears only during playback.
 
 **Pairing card.** Until a screen has received its first entry, the glass
@@ -556,51 +556,137 @@ machine feed.
 
 ### 5.11 Lenses (filtering the glass, not the record)
 
-*Status: proposed 2026-11-25 (PLAN 6).*
+*Status: proposed 2026-11-25, revised the same day (PLAN 6). Mockup:
+`docs/mockups/module.html?lens=l3&open=1` and `?trace=1`.*
 
-A **lens** decides what reaches the glass. It sets a floor per source:
-`OFF`, `ERR` (errors only), `WARN` (warn and error), `ALL`. A `*` floor
-covers sources not named. Built-in lenses:
+**The problem with filtering an ambient display.** Density is the signal
+(2.3): a busy screen means a busy server. A filter that removes entries
+makes the screen look calmer than the machine is. So a lens does not delete
+what is below its floor; it turns it into a **ghost**: the same stream at
+about 15% opacity, blurred, without its tag, not catchable. You can no
+longer read it, but the shape of the traffic stays true. Removing a source
+outright is a separate, deliberate act (mute).
 
-| Code | Name | Floors |
+**Channel strips.** The LENS bank of the module (5.10) is a small mixing
+desk, one strip per source seen in the last 24 hours:
+- a **meter**: entries per minute, segments stepping up, the top two in amber;
+- a **floor** rotary with three detents, `ERR`, `WARN`, `ALL`: below the floor
+  is a ghost;
+- **M** (mute): the source leaves the glass entirely. Its warn and error
+  entries are counted in `HIDDEN`;
+- **S** (solo): while any strip is soloed, every other source is a ghost.
+  Solo is for "show me only sshd for a minute" and is not saved in the lens.
+
+**Lenses** are saved sets of floors and mutes, picked by code:
+
+| Code | Name | Floors and mutes |
 |---|---|---|
-| L1 | ALL | everything (today's default) |
+| L1 | ALL | everything at ALL (today's default) |
 | L2 | WATCH | `*` WARN, `caddy` ALL |
-| L3 | SECURITY | `sshd`, `ufw`, `f2b:*` ALL; `*` ERR |
-| L4 | QUIET | `*` ERR |
+| L3 | SECURITY | `sshd`, `ufw`, `f2b:*` ALL; `*` ERR; `CRON` muted |
+| L4 | QUIET | `*` ERR; `CRON` muted |
+
+**Trace (follow one thing).** From the inspect view of a caught entry, `TRACE`
+follows its address (later its user or path) across every source: matching
+streams get a cream underline and the value glows, everything else drops to
+about a third, and the plate's `TRACE` lamp is lit. Cream because tracing is
+attention, the same channel as caught (4.5). `REPLAY ITS 24H` next to it starts
+a playback of only that address, so "what has this one been doing?" is one
+gesture. Trace needs structured fields on entries (PLAN 4).
 
 Rules:
 - A lens never touches the record. History, the collector and the burst
   detector see everything.
-- **Quiet, never silent.** The module counts warn and error entries a lens
-  hid (`HIDDEN`). ALM's own entries (source `alm`: bursts, lost links) have a
-  fixed floor of WARN and cannot be hidden.
+- **Quiet, never silent.** Muted warn and error entries are counted
+  (`HIDDEN`). ALM's own entries (source `alm`: bursts, lost links) always show
+  from warn up and cannot be muted or ghosted.
+- A lens change acts on what is already on the glass, not only on what comes
+  next: newly ghosted streams drop to ghost in one step, muted ones take the
+  dismiss fade (0.6 s). Turning a knob must change the glass within a second.
 - One lens applies everywhere on the screen: live, catch-up, timeline and
-  tape. A 24 h playback spends its digest budget on what passes the lens.
+  tape. A 24 h playback spends its digest budget on what passes the lens, and
+  ghosts take no budget. Changing the lens during a playback replans the rest
+  of it from the playback head.
 - Lenses are engine state, shared by every client of the screen (7.3). You
   can edit your own; built-ins can be restored.
 
-### 5.12 The tape (timeline explorer)
+### 5.12 The tape (timeline explorer) and how playback looks
 
-*Status: proposed 2026-11-25 (PLAN 9). Direction only.*
+*Status: proposed 2026-11-25 (PLAN 9). Mockup: `docs/mockups/module.html?play=1`.*
 
 The timeline (5.6) answers "the last N, ending now". The **tape** answers
-"show me that moment". It is the whole retained record drawn as a strip
-of tape across the bottom of the glass, opened from `TAPE` in the module.
+"show me that moment". It is the whole retained record drawn as a strip of
+tape across the bottom of the glass, opened from `TAPE` in the module or by
+starting any playback.
 
-- **Density, not lines.** Each slice of the strip is a short bar: phosphor
-  green for volume, amber and orange-red ticks for warn and error.
-  The shape of a week is readable at a glance: nights, scans, outages.
-- **Landmarks** sit on the tape: burst alerts as orange-red notches, desk
-  events as cream ticks, gaps (no data: a link down, a screen asleep) as
-  hatched spans so absence is visible and not mistaken for calm.
-- **IN and OUT marks**, as in tape editing: drag two marks to choose a range,
-  then PLAY replays exactly that range through the normal digest and clock.
-  Tapping a landmark plays a few minutes around it.
-- A tape counter (`TP-1`, day and HH:MM at the head) and transport keys:
-  PLAY, HOLD, SEEK to previous or next landmark. Stepped motion only.
+**One instrument, two sizes.** The TL-1 clock and its 60-segment strip are a
+small tape already. When a playback runs, the clock grows into **TP-1**: the
+counter (`TUE 03:12` in replay amber) at the left, the day's tape to its
+right. The lanes give up the strip of glass the tape needs. When the playback
+ends the tape shrinks back to the clock and glitches away as the clock does
+now (5.6).
+
+**The tape.**
+- **Density, not lines.** One bar per five minutes: phosphor green for
+  volume, an amber tick when warns were present, an orange-red one for errors.
+  The shape of a day is readable at a glance: nights, scans, outages.
+- **Landmarks**: burst alerts as orange-red notches along the top, desk events
+  as cream ticks below the baseline.
+- **Gaps are hatched** and labelled (`NO DATA 1H05`): a link down or a screen
+  asleep. Absence must never look like calm.
+- **IN and OUT marks**, as in tape editing, bracket the range being played;
+  the playhead is a replay-amber line. Drag the marks to choose a range;
+  tap a landmark to play a few minutes around it. `<< MARK` and `MARK >>` seek
+  to the previous or next landmark. Stepped motion only.
 - It is still not a log viewer: no table, no search box. Catch a stream to
   read it. The tape is for finding moments; the rain is for reading them.
+
+**What the glass does during a playback.**
+- The scanlines warm toward replay amber: the whole glass admits it is showing
+  the record. Data colours do not change.
+- Because nothing on the glass is live during a full playback, the per-stream
+  `REPLAY` badge is dropped there; the tape and the warm glass carry it. The
+  badge stays wherever live and replayed streams share the glass (catch-up,
+  the away return, banked entries after a playback). *To be judged on the
+  device; the fallback is to keep the badge.*
+- **What was left out is named, not just counted.** The digest drops most
+  entries (5.6); the counter shows `NOT SHOWN +412` and the top three sources
+  of it (`ufw 361 · CRON 30 · caddy 21`), so a viewer knows the silence of a
+  replay is a choice, and which choice.
+- The horizontal axis of the glass is **not** a time axis during playback:
+  entries enter by virtual time but cross at real speed. Never draw a time
+  ruler on the glass; time lives on the counter and the tape.
+- Live warn and error that arrive meanwhile bank into the plate counter as
+  today. Anything the annunciator latches (5.13) lights there at once, even
+  mid-playback.
+
+### 5.13 The annunciator (what must not scroll away)
+
+*Status: proposed 2026-11-25. Mockup: `docs/mockups/module.html?ann=1`.*
+
+Rain is good at "a lot is happening" and bad at "this one thing happened and
+you were not looking". Industrial panels solved this with the
+**annunciator**: a row of labelled tiles that light on a condition, flash
+until acknowledged, then stay steady until the condition clears. ALM gets
+one, **ANN-1**, at the upper right, present only while a tile is lit.
+
+- A tile has a legend (`BURST`, `SILENT`, `LINK`, `NEW KIND`), one line of
+  detail and its time. **Flashing** means not yet acknowledged; **steady**
+  means seen but still true. Tap the tile (or `K`) to acknowledge; it clears
+  itself when the condition ends.
+- Which conditions latch is a small, explicit list, not a judgment made by the
+  page: burst alerts, a link down longer than a few minutes, an **expected
+  source gone silent** (below), and later whatever the flagging model of
+  DESIGN 1 decides matters.
+- **Silence is not calm.** Each source learns its normal rate by hour of day.
+  When a source that is usually busy goes quiet (the web server stopped
+  logging) or a periodic event fails to arrive (the nightly backup did not
+  run), that is a `SILENT` tile. This is the one condition rain can never
+  show, because there is nothing to draw.
+- Acknowledgement is per screen and is recorded to history as a desk event,
+  so the tape shows when someone saw it.
+- Tiles use level colours because they report data conditions (`BURST` is an
+  error, `SILENT` a warn). They are the only furniture allowed to flash.
 
 ---
 

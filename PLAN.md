@@ -2,7 +2,7 @@
 
 Status: proposed 2026-11-25, nothing here is built. This is the architecture direction and the order of work.
 The product spec for the new surfaces is in `DESIGN.md` 4.8 (Glass), 5.10 (Control module), 5.11 (Lenses) and
-5.12 (Tape, the timeline explorer), all marked *proposed*. Windows research is in
+5.12 (Tape and playback) and 5.13 (Annunciator), all marked *proposed*. Windows research is in
 `docs/windows-research.md`. When a phase lands, move its facts into `ARCHITECTURE.md` and mark the DESIGN
 section built.
 
@@ -226,16 +226,25 @@ at runtime), which also lifts today's Python 3.10 floor so `tomllib` is availabl
 
 Spec: DESIGN 5.11. Architecture:
 
-- A lens is a named map from source pattern to a **floor**: `off | error | warn | all`. Example
-  `L2 WATCH = {"*": "warn", "caddy": "all", "CRON": "off"}`. One concept, four detents, which the module
-  draws as a rotary selector per source.
-- Placement in `ingest` (ARCHITECTURE 4): after history and burst, **before** the info rate limit, so a
-  muted source does not spend the info budget. Order becomes history, burst, lens, rate limit, banking,
-  cap, spawn.
-- Playback and catch-up plan their digest over lens-passed rows, so a 24 h replay spends its budget on
-  what you chose to watch.
-- Hidden warn and error entries increment a counter carried in `snapshot` and a `lens_hidden` event. The
-  module shows it. Source `alm` has a fixed floor of `warn`.
+- A lens is per source a **floor** (`err | warn | all`) and a **mute** flag, plus a `*` default. Solo is
+  transient engine state, not part of a saved lens. Example
+  `L3 SECURITY = {floors: {"*": "err", "sshd": "all", "ufw": "all", "f2b:*": "all"}, mute: ["CRON"]}`.
+- The engine gives every arriving entry one verdict: `show`, `ghost` or `hide`. Placement in `ingest`
+  (ARCHITECTURE 4): after history and burst, **before** the info rate limit. Order becomes history, burst,
+  lens, rate limit, banking, cap, spawn. Ghosts have their own small budget (about 4/s) and hold a lane
+  for less time, so they texture the glass without crowding readable streams.
+- **The rate limiter feeds the ghosts.** Info entries the token bucket refuses today simply vanish. They
+  become ghosts instead (within the ghost budget), so a flood looks like a flood and 10/s no longer looks
+  the same as 1000/s. This fixes a saturation the current design has independent of lenses.
+- `spawn` gains `ghost: true`. A lens change emits `lens_applied{ghost: [ids], dismiss: [ids]}` computed by
+  the engine, so clients restyle what is already on the glass without deciding anything themselves.
+- Playback and catch-up plan their digest over `show` rows; ghosts spend no budget. A lens change during
+  playback replans from the playback head (`Playback` gains `replan(rows_from_head)`).
+- Muted warn and error increment a counter carried in `snapshot` and a `lens_hidden` event. Source `alm`
+  always shows from warn up.
+- **Trace** is a transient filter on `fields` (`ip`, later `user`, `path`): `trace{field, value}` and
+  `trace_clear`, event `trace`, snapshot field. Matching spawns carry `traced: true`. Without structured
+  fields (P2) trace would have to regex messages, so it waits for P2.
 - Built-in lenses ship in `alm/lenses.py` and are copied into preferences on first run. Users edit their
   own; built-ins can be restored.
 
@@ -263,16 +272,23 @@ Spec: DESIGN 5.10. Architecture:
 - The header and footer go away in every mode. Normal mode and screensaver mode are the same surface; the
   only differences left are cursor hiding and the exit swipe.
 
-## 9. The tape (timeline explorer, eventual)
+## 9. The tape, playback and the annunciator
 
-Spec: DESIGN 5.12. What to build now so it is not foreclosed:
+Spec: DESIGN 5.12, 5.13. Build now so they are not foreclosed:
 
 - `Playback` takes `(start, end)` instead of a window ending now. Windows become a special case.
-- `History.density(t0, t1, buckets, lens)` returns counts per bucket per level plus landmarks (burst
-  alerts, desk events, `lost`/`back` link events, gaps where no data arrived). `GET /api/density`.
-- History needs an index on `t` (present) and on `source` for lens-filtered counts.
+- `History.density(t0, t1, bucket_s, lens)` returns counts per bucket per level, plus landmarks (burst
+  alerts, desk events, link lost and back) and gaps. `GET /api/density`. History needs an index on
+  `source` beside the one on `t`.
+- The digest records **what** it skipped per source, not only how many (`playback_stats.skipped_by`).
 - Older ranges than the screen's retention can be fetched from the collector with `stream --since
   --until` into a scratch store. Later.
+- **Baselines live on the collector**, because it sees every entry while screens sleep: per source, a
+  rate by hour of week (a small table updated hourly) and, for sources declared periodic in their feed
+  (`Feed(expect_every="24h")`), the time of the last arrival. The collector raises `SILENT` as an
+  ordinary `alm` entry with a fixed message shape, exactly as it raises bursts.
+- **Latching** is engine state on the screen: a short list of conditions (`BURST`, `SILENT`, `LINK`),
+  each `new | acked | clear`, in the snapshot and an `ann` event; `ack{id}` records a desk event.
 
 ## 10. One command, installs and platforms
 
@@ -317,15 +333,52 @@ Each phase ships alone, keeps `python main.py` and the live service working, and
 | P4 | Control module and glasses in the page; header and footer removed; link health in the engine | Playwright per glass contrast, module states, screensaver exit unchanged |
 | P5 | `alm` CLI, enrollment with forced command, registry, scope, handshake v2, Linux one-liners | collector and install tests, enroll on myserver by hand |
 | P6 | Windows: platform layer, `install.ps1`, native host, extension panel (research doc spikes first) | Windows CI job plus the spikes on hardware |
-| P7 | Tape: range playback, density API, landmarks, tape UI | playback tests over ranges, Playwright on the tape |
-| P8 | HTTPS transport, only if a screen without an ssh route is wanted | not planned |
+| P7 | Annunciator and baselines: collector rate tables, `SILENT`, latching and ack | collector baseline tests with a fake clock, Playwright on tiles |
+| P8 | Tape: range playback, density API, landmarks, named skips, tape UI | playback tests over ranges, Playwright on the tape |
+| P9 | HTTPS transport, only if a screen without an ssh route is wanted | not planned |
 
 P2 and P4 are the two that change how ALM feels to work on and to look at. P3 sits between them because
 the module needs lenses and preferences to have something to control.
 
-## 13. Open
+## 13. What was missing
 
-1. A screen with no ssh route to its collector (a phone, a TV that is not yours): yes or no decides P8.
+Found while working through playback and filtering. Each is now in DESIGN or the phases above, or listed
+here as open.
+
+1. **Filtering fights the metaphor.** Density is the signal; deleting entries makes the screen lie.
+   Answer: ghosts below the floor, mute only by choice (DESIGN 5.11).
+2. **Silence is not calm.** Rain cannot draw absence. A dead web server or a backup that never ran looks
+   like a quiet night. Answer: per-source baselines on the collector and a `SILENT` tile (DESIGN 5.13).
+3. **Nothing latches.** An error that crossed the screen while nobody looked is gone, unless you were
+   away. Answer: the annunciator, with acknowledgement recorded as a desk event.
+4. **The glass saturates.** About two readable info entries a second; 10/s and 1000/s look identical.
+   Answer: rate-limited entries become ghosts, strips and tape show true rates.
+5. **No correlation.** The burst detector links an address across sources; a person cannot. Answer:
+   trace, and "replay its 24h" (DESIGN 5.11). Needs structured fields (P2).
+6. **The digest's silence is unexplained.** `+412` says how much, not what. Answer: name the top skipped
+   sources (DESIGN 5.12).
+7. **Time on the glass is not linear during playback.** Answer: never draw a time ruler on the glass; time
+   lives on the counter and tape (DESIGN 5.12).
+8. **A shared glass shows addresses and user names.** A screen in a hallway or a screenshot leaks them.
+   Open: a `redact` flag in the collector's per-screen scope, so it cannot be undone at the screen,
+   masking addresses and users in the stream itself.
+9. **Feeds are code that runs on servers.** A third-party feed is a supply-chain risk on every collector.
+   Open: in-tree, reviewed feeds only; for everyone else, **pattern feeds** declared in TOML (a regex, a
+   level map, a source name, sample lines) that execute nothing and are easy for a person or an AI to
+   write. Most simple log formats need nothing more.
+10. **The module is detachable.** Because the engine owns state, a phone can be the remote: a `/remote`
+    page that is only the module, sending the same actions. Cheap once P4 exists; needs the token on any
+    non-loopback bind (already enforced).
+11. **Sound.** Peripheral vision only works while you face the screen. Open: one optional, quiet relay
+    click when an annunciator tile latches, nothing else. Off by default.
+12. **Night.** Glass and dim by time of day (G2 and DIM 3 after 23:00) as a preference schedule. Small.
+13. **Accessibility.** Level is carried by the text tag as well as colour, which holds. Add a check that
+    the folded module and lamps meet a minimum contrast, and keep every stepped animation behind
+    `prefers-reduced-motion`.
+
+## 14. Open
+
+1. A screen with no ssh route to its collector (a phone, a TV that is not yours): yes or no decides P9.
 2. Explanations: ship the catalogue in the package and keep local additions in each screen's DB, or let
    collectors serve it so every screen benefits from one pass. Leaning toward the package plus local.
 3. Lens per screen (engine-owned) is the proposal. Per-viewer lenses would break "a tab and the saver

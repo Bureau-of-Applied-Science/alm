@@ -47,7 +47,7 @@ Last updated 2026-10-30 (end of the house-style / explanations session). How the
 - [ ] **E4. Keep the catalogue fresh.** Run `tools/explain.py todo` now and then (new kinds appear as new things happen). Later: API-key fallback at `explain.lookup` for misses, and explanations that look at the specific path or user for Caddy probes.
 
 ## Next: one glass, many feeds, many screens (opened 2026-11-25)
-Direction and phase table in `PLAN.md` 12; specs in DESIGN 4.8, 5.10 to 5.12 (proposed). E2 and E10 are
+Direction and phase table in `PLAN.md` 12; specs in DESIGN 4.8, 5.10 to 5.13 (proposed). E2 and E10 are
 absorbed by P4 (the control module replaces the header, footer and timeline column; its counter is the
 held cue).
 - [x] **P0. Plan.** `PLAN.md`, DESIGN proposals, `AGENTS.md`, mockup `docs/mockups/module.html`, Windows research.
@@ -57,7 +57,8 @@ held cue).
 - [ ] **P4. Control module and glasses** in the page; link health in the engine.
 - [ ] **P5. `alm` CLI and enrollment** (forced command, registry, scope, handshake v2, Linux one-liners).
 - [ ] **P6. Windows** (spikes in `docs/windows-research.md` first).
-- [ ] **P7. Tape** (range playback, density, landmarks).
+- [ ] **P7. Annunciator and baselines** (`SILENT`, latching, acknowledgement).
+- [ ] **P8. Tape** (range playback, density, landmarks, named skips).
 
 ## Decisions (2026-10-29)
 1. Timeline controls: a faint toggle at the lower right (inboard of the exit-swipe zones, reachable with the right thumb) that expands to the window keys on tap; the same in normal and screensaver mode. (Originally a bottom-centre handle; changed 2026-10-30.)
