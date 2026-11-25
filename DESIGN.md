@@ -224,6 +224,33 @@ stay (they belong to the display) while panel furniture is physical.
   are faint until touched. Add chassis detail only where it does not compete
   with a stream for attention.
 
+### 4.8 Glass (background chooser)
+
+*Status: proposed 2026-11-25 (PLAN 7). Not built.*
+
+The background is the **glass** of the display: what the data is drawn on.
+A screen has one glass at a time, chosen in the control module (5.10) and
+shared by every client of that screen. Glasses carry codes like every other
+Bureau part.
+
+| Code | Name | Intent |
+|---|---|---|
+| G1 | PHOSPHOR | Today's look and the default: warm green-black, scanlines, vignette, nameplate. |
+| G2 | BLACKOUT | True black, no scanlines, no nameplate. Night, OLED panels, dark rooms. |
+| G3 | GRATICULE | G1 plus a faint measuring grid (chassis amber, about 5%) aligned to the lanes, like an oscilloscope at rest. |
+| G4 | IMAGE | Your own picture beneath smoked glass: darkened and pulled toward green-black so the data still owns the screen. |
+
+A separate **DIM** setting (three steps, 100, 70 and 45%) lowers data and
+furniture together for night use.
+
+Rules:
+- A glass changes the ground only. Level, caught, replay and chassis colours
+  (4.5, 4.7) are never part of a glass.
+- Atmosphere never sits on top of text (4.6). Every glass must pass the 4.6
+  acceptance check for all four levels; this is a test, not a judgment.
+- Changing glass is a cut, not a cross-fade: two or three frames of roll, as
+  when the clock engages. Reduced motion gets an instant change.
+
 ---
 
 ## 5. Interaction model
@@ -460,6 +487,121 @@ something to flash on a screen you may be looking at.
 **Limits.** ALM can say that something touched the saver and when, not who.
 The page only sees input while it is open; a sleeping device records nothing.
 
+### 5.10 The control module (one instrument)
+
+*Status: proposed 2026-11-25 (PLAN 8). Mockup: `docs/mockups/module.html`.*
+
+**The collapse.** The screen is glass and data. Everything you can operate
+folds into one instrument at the lower right, **CM-1**. The header (brand,
+live dot, filter pills, presence pill), the footer status line and the
+timeline column all go. The nameplate already carries the brand; lamps carry
+the state. Normal mode and screensaver mode become the same surface: only
+the cursor hiding and the exit swipe (5.5) differ.
+
+**Folded** (almost always): a small plate, about the size of today's
+`TIMELINE` toggle, inboard of the exit-swipe zones.
+- Legend `ALM-1`, then four lamps: `LINK` (steady when every collector
+  streams, blinking amber while one retries, dark when down), `LIVE`,
+  `HOLD` (blinks while anything is held), `AWAY`.
+- A two-digit counter window in amber: warn and error entries banked while
+  held, away or playing ("N live since" today). It is the brighter cue E10
+  asked for, and it reads from across a room.
+- Plate and dark lamps sit at about a third of full brightness. Lit lamps are
+  the only bright parts. The module never covers a passing stream: it is
+  translucent, and the lanes keep drawing above its body except where you
+  touch it.
+
+**Unfolded** (on tap, click or `M`): the plate opens upward in discrete
+steps, one bank about every 60 ms, no easing. Each bank has a legend on the
+left and keys on the right. A key is a small rectangle with its legend and a
+lamp. Active means the lamp is lit in chassis amber, never a key filled with a
+data colour.
+
+```
+ TRANSPORT   [HOLD] [LIVE] [AWAY]   5M  30M  1H  6H  12H  24H   [TAPE]
+ LENS        L1 ALL   L2 WATCH   L3 SECURITY   L4 QUIET        HIDDEN 12
+             sshd  (o)--   ufw  (o)--   caddy (o)--   CRON (o)--   ...
+ GLASS       G1 PHOSPHOR   G2 BLACKOUT   G3 GRATICULE   G4 IMAGE   DIM 1 2 3
+ LINK        myserver  *  0.4 s        screen  desk
+            [ALM-1  LINK  LIVE  HOLD  AWAY   03]
+```
+
+- **TRANSPORT** holds what the timeline column and the presence pill did:
+  hold, back to live, away, the window keys, and later the tape (5.12).
+- **LENS** picks a lens (5.11) and shows one rotary selector per source seen
+  in the last 24 hours, each with a small level meter (entries per minute) and
+  four detents: OFF, ERR, WARN, ALL. `HIDDEN` counts warn and error entries
+  the lens kept off the glass.
+- **GLASS** picks a glass and dim step (4.8).
+- **LINK** lists each collector with a lamp and its lag, and this screen's
+  name. A version mismatch shows here as a lamp and one line.
+
+It folds after a choice or 6 s without input, in the same steps, and on
+Escape. Keys: Space hold, `L` next lens, `G` next glass, `T` next window,
+`A` away, `M` open or fold. The playback clock (5.6, TL-1) stays a separate
+instrument at the lower left and appears only during playback.
+
+**Pairing card.** Until a screen has received its first entry, the glass
+shows one card in the centre instead of empty lanes: `ALM-1 NOT PAIRED`, the
+single command to run on the collector, and three lamps that light as the
+steps complete (`KEY`, `ENROLLED`, `STREAM`). When the first entry arrives
+the card leaves with the clock's glitch and the rain begins. The first data
+is a moment, not a page load.
+
+**Intent.** A calm, finished object. The glass is for the data; the module is
+the only thing your hand goes to, and it answers in lamps before words. Text
+appears only when you ask for it (inspect, a bank's legends). This is the
+design language at its plainest: built for a person, standing in front of a
+machine feed.
+
+### 5.11 Lenses (filtering the glass, not the record)
+
+*Status: proposed 2026-11-25 (PLAN 6).*
+
+A **lens** decides what reaches the glass. It sets a floor per source:
+`OFF`, `ERR` (errors only), `WARN` (warn and error), `ALL`. A `*` floor
+covers sources not named. Built-in lenses:
+
+| Code | Name | Floors |
+|---|---|---|
+| L1 | ALL | everything (today's default) |
+| L2 | WATCH | `*` WARN, `caddy` ALL |
+| L3 | SECURITY | `sshd`, `ufw`, `f2b:*` ALL; `*` ERR |
+| L4 | QUIET | `*` ERR |
+
+Rules:
+- A lens never touches the record. History, the collector and the burst
+  detector see everything.
+- **Quiet, never silent.** The module counts warn and error entries a lens
+  hid (`HIDDEN`). ALM's own entries (source `alm`: bursts, lost links) have a
+  fixed floor of WARN and cannot be hidden.
+- One lens applies everywhere on the screen: live, catch-up, timeline and
+  tape. A 24 h playback spends its digest budget on what passes the lens.
+- Lenses are engine state, shared by every client of the screen (7.3). You
+  can edit your own; built-ins can be restored.
+
+### 5.12 The tape (timeline explorer)
+
+*Status: proposed 2026-11-25 (PLAN 9). Direction only.*
+
+The timeline (5.6) answers "the last N, ending now". The **tape** answers
+"show me that moment". It is the whole retained record drawn as a strip
+of tape across the bottom of the glass, opened from `TAPE` in the module.
+
+- **Density, not lines.** Each slice of the strip is a short bar: phosphor
+  green for volume, amber and orange-red ticks for warn and error.
+  The shape of a week is readable at a glance: nights, scans, outages.
+- **Landmarks** sit on the tape: burst alerts as orange-red notches, desk
+  events as cream ticks, gaps (no data: a link down, a screen asleep) as
+  hatched spans so absence is visible and not mistaken for calm.
+- **IN and OUT marks**, as in tape editing: drag two marks to choose a range,
+  then PLAY replays exactly that range through the normal digest and clock.
+  Tapping a landmark plays a few minutes around it.
+- A tape counter (`TP-1`, day and HH:MM at the head) and transport keys:
+  PLAY, HOLD, SEEK to previous or next landmark. Stepped motion only.
+- It is still not a log viewer: no table, no search box. Catch a stream to
+  read it. The tape is for finding moments; the rain is for reading them.
+
 ---
 
 ## 6. Concurrency: lane overlap & highlighted refresh
@@ -614,7 +756,8 @@ points for a rebuild, worth re-tuning by eye rather than treating as exact:
   keep the record itself and stream it by cursor. Synced entries (older than 60 s
   on arrival) go to history only and do not run the burst detector, so the
   collector raises the alerts. `--backfill` is only the first-run window.
-- **Timeline scrubbing and speed control** are not specced. Backfill does not
+- **Timeline scrubbing** is specced as the tape (5.12, proposed); speed control
+  is not. Backfill does not
   run the burst detector, so scans from before a restart show as individual
   warns/blocks, not as a single burst alert.
 - **Mouse/input portability caveats.** Terminal mouse reporting is a

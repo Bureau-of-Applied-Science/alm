@@ -46,6 +46,19 @@ Last updated 2026-10-30 (end of the house-style / explanations session). How the
 - [ ] **E10. A brighter "live is held" cue** while a timeline plays or live is paused: the dimmed clock and faint toggle are easy to miss (a 24h playback once looked like "no new streams"). The status line and toggle already change when live is paused.
 - [ ] **E4. Keep the catalogue fresh.** Run `tools/explain.py todo` now and then (new kinds appear as new things happen). Later: API-key fallback at `explain.lookup` for misses, and explanations that look at the specific path or user for Caddy probes.
 
+## Next: one glass, many feeds, many screens (opened 2026-11-25)
+Direction and phase table in `PLAN.md` 12; specs in DESIGN 4.8, 5.10 to 5.12 (proposed). E2 and E10 are
+absorbed by P4 (the control module replaces the header, footer and timeline column; its counter is the
+held cue).
+- [x] **P0. Plan.** `PLAN.md`, DESIGN proposals, `AGENTS.md`, mockup `docs/mockups/module.html`, Windows research.
+- [ ] **P1. Package move** behind a `main.py` shim; fast and browser test tiers; collector deploy ships the package.
+- [ ] **P2. Feed contract.** `Entry`, `Feed`, one file per feed with golden samples captured before the port.
+- [ ] **P3. Preferences and lenses** replace the level filter; digest honours the lens.
+- [ ] **P4. Control module and glasses** in the page; link health in the engine.
+- [ ] **P5. `alm` CLI and enrollment** (forced command, registry, scope, handshake v2, Linux one-liners).
+- [ ] **P6. Windows** (spikes in `docs/windows-research.md` first).
+- [ ] **P7. Tape** (range playback, density, landmarks).
+
 ## Decisions (2026-10-29)
 1. Timeline controls: a faint toggle at the lower right (inboard of the exit-swipe zones, reachable with the right thumb) that expands to the window keys on tap; the same in normal and screensaver mode. (Originally a bottom-centre handle; changed 2026-10-30.)
 2. Playback pacing: the DESIGN 8 table stands (5m plays in 30s ... 24h in 4 min, mostly a digest).

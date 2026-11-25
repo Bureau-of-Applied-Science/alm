@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ALM-1 control module mockup</title>
+<!--
+  Mockup for DESIGN 4.8 (glass), 5.10 (control module CM-1), 5.11 (lenses). Not the product: no engine, invented
+  data with documentation-range addresses. The nameplate is a text stand-in for the real Bureau mark (inline SVG
+  in web/index.html). Open the file in a browser. Query parameters for fixed states:
+  ?open=1  ?glass=g1|g2|g3|g4  ?dim=1|2|3  ?lens=l1..l4  ?hold=1  ?away=1  ?pair=1  ?still=1 (no motion, for captures)
+-->
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root{
+  /* data (DESIGN 4.7): never part of a glass */
+  --ink-primary:#58b264; --ink-dim:#64776a; --ink-faint:#4b5a4a; --ink-label:#a3b9a6;
+  --accent-info:#43a251; --accent-warn:#f2a73b; --accent-error:#ea5b34; --accent-debug:#6f8a76;
+  --accent-catch:#f4e6c4; --accent-replay:#e8b84a;
+  /* chassis */
+  --chassis:#e0951f; --chassis-dim:rgba(224,149,31,0.42); --chassis-faint:rgba(224,149,31,0.16);
+  --lamp-off:#232a24; --plate:rgba(14,19,15,0.78); --plate-open:rgba(10,14,11,0.95); --plate-edge:rgba(224,149,31,0.22);
+  /* glass (overridden per glass below) */
+  --ground: radial-gradient(120% 140% at 15% -10%, #131b15 0%, #0b100d 45%, #070a08 100%);
+  --scan-alpha:0.012; --vignette:0.25; --plate-mark:0.16; --grid:0; --image:none;
+  --dim:1;
+}
+body.g2{ --ground:#000; --scan-alpha:0; --vignette:0; --plate-mark:0; }
+body.g3{ --grid:1; }
+body.g4{ --image: radial-gradient(60% 50% at 70% 35%, #3b5a4a 0%, transparent 70%),
+                  radial-gradient(70% 60% at 20% 80%, #5a4630 0%, transparent 70%),
+                  linear-gradient(160deg, #1d2b33 0%, #121a14 60%, #1c160f 100%); --plate-mark:0.08; }
+body.dim2{ --dim:0.7; } body.dim3{ --dim:0.45; }
+
+*{ box-sizing:border-box; }
+html,body{ margin:0; height:100%; overflow:hidden; background:#000; color:var(--ink-primary); font-family:'JetBrains Mono', monospace; }
+#app{ position:relative; height:100vh; width:100vw; background:var(--ground); filter:brightness(var(--dim)); }
+
+/* glass layers, all BENEATH the lanes (DESIGN 4.6) */
+#glass-image{ position:absolute; inset:0; z-index:0; background:var(--image); background-size:cover; }
+body.g4 #glass-image::after{ content:""; position:absolute; inset:0;   /* smoked glass: keeps the 4.6 contrast check */
+  background:linear-gradient(rgba(7,10,8,0.62), rgba(7,10,8,0.72)); backdrop-filter:saturate(0.45); }
+#glass-grid{ position:absolute; inset:0; z-index:0; opacity:calc(var(--grid) * 1); pointer-events:none;
+  background-image:linear-gradient(to right, rgba(224,149,31,0.07) 1px, transparent 1px),
+                   linear-gradient(to bottom, rgba(224,149,31,0.07) 1px, transparent 1px);
+  background-size:10vw 44px; }
+#glass-scan{ position:absolute; inset:0; z-index:0; pointer-events:none;
+  background: repeating-linear-gradient(to bottom, rgba(255,255,255,var(--scan-alpha)) 0px, rgba(255,255,255,var(--scan-alpha)) 1px, transparent 1px, transparent 3px),
+    radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,var(--vignette)) 100%); }
+#nameplate{ position:absolute; inset:0; z-index:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:1.6vmin; pointer-events:none; opacity:calc(var(--plate-mark) * 6); }
+#nameplate .mark{ font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:min(8vw,110px); line-height:0.95; color:#97897a; opacity:0.16; text-align:left; }
+#nameplate .legend{ font-family:'Space Grotesk',sans-serif; text-transform:uppercase; letter-spacing:0.42em; font-size:12px;
+  color:#c9740e; opacity:0.32; padding-top:1.2vmin; border-top:1px solid rgba(201,116,14,0.35); }
+
+/* lanes and streams: as web/index.html */
+#lanes{ position:absolute; inset:18px 0 18px 0; z-index:1; display:flex; flex-direction:column; }
+.lane{ position:relative; flex:1; border-bottom:1px solid rgba(255,255,255,0.03); overflow:hidden;
+  mask-image:linear-gradient(to right, transparent 0%, black 17%, black 83%, transparent 100%);
+  -webkit-mask-image:linear-gradient(to right, transparent 0%, black 17%, black 83%, transparent 100%); }
+.stream{ position:absolute; top:50%; left:0; transform:translate(0,-50%); white-space:nowrap; font-size:13px; display:flex; align-items:center; gap:8px; padding:0 4px; height:100%; }
+.stream .head{ font-weight:600; opacity:0.9; }
+.stream .src{ color:var(--ink-label); font-size:11px; opacity:0.9; }
+.lvl-info .head{ color:var(--accent-info); } .lvl-warn .head{ color:var(--accent-warn); } .lvl-error .head{ color:var(--accent-error); }
+.lvl-info .msg{ color:var(--ink-primary); text-shadow:0 0 6px rgba(67,162,81,0.22), 5px 0 0 rgba(67,162,81,0.10); }
+.lvl-warn .msg{ color:#f6cf8a; text-shadow:0 0 6px rgba(242,167,59,0.25), 5px 0 0 rgba(242,167,59,0.14); }
+.lvl-error .msg{ color:#f5a98a; text-shadow:0 0 6px rgba(234,91,52,0.28), 5px 0 0 rgba(234,91,52,0.16); }
+.stream.lvl-warn{ background:linear-gradient(90deg, transparent, rgba(242,167,59,0.12) 5%, rgba(242,167,59,0.03) 85%, transparent); }
+.stream.lvl-error{ background:linear-gradient(90deg, transparent, rgba(234,91,52,0.20) 5%, rgba(234,91,52,0.05) 85%, transparent); }
+.stream.replay .head{ color:var(--accent-replay); }
+.stream.replay::before{ content:"REPLAY"; font-family:'Space Grotesk',sans-serif; font-size:9px; letter-spacing:0.12em; color:var(--accent-replay);
+  border:1px solid rgba(232,184,74,0.4); border-radius:3px; padding:1px 5px; }
+
+/* ---------- CM-1, the control module ---------- */
+#cm{ position:absolute; right:44px; bottom:40px; z-index:3; font-family:'Space Grotesk',sans-serif; text-transform:uppercase;
+  display:flex; flex-direction:column; align-items:stretch; gap:0; user-select:none; }
+#cm .banks{ display:flex; flex-direction:column; gap:0; background:var(--plate-open); border:1px solid var(--plate-edge); border-bottom:none;
+  border-radius:4px 4px 0 0; padding:10px 12px 4px; min-width:560px; }
+#cm:not(.open) .banks{ display:none; }
+.bank{ display:grid; grid-template-columns:86px 1fr; align-items:start; gap:10px; padding:7px 0; border-bottom:1px solid rgba(224,149,31,0.10);
+  visibility:hidden; }
+.bank:last-child{ border-bottom:none; }
+#cm.open .bank{ animation:bankIn 120ms steps(2,end) forwards; }
+#cm.open .bank:nth-last-child(1){ animation-delay:0ms; }  #cm.open .bank:nth-last-child(2){ animation-delay:60ms; }
+#cm.open .bank:nth-last-child(3){ animation-delay:120ms; } #cm.open .bank:nth-last-child(4){ animation-delay:180ms; }
+@keyframes bankIn{ 0%{ visibility:visible; opacity:0.35; } 100%{ visibility:visible; opacity:1; } }
+.bank .legend{ font-size:9.5px; letter-spacing:0.22em; color:var(--chassis-dim); padding-top:6px; }
+.keys{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.sep{ width:10px; }
+.key{ position:relative; font:500 10px 'Space Grotesk',sans-serif; letter-spacing:0.14em; text-transform:uppercase; color:#b9ab95;
+  background:rgba(255,255,255,0.02); border:1px solid rgba(249,237,217,0.14); border-radius:2px; padding:7px 9px 6px 20px; cursor:pointer; }
+.key::before{ content:""; position:absolute; left:8px; top:50%; width:5px; height:5px; margin-top:-2.5px; border-radius:50%; background:var(--lamp-off); }
+.key:hover{ border-color:rgba(249,237,217,0.32); color:#e9dcc4; }
+.key.on{ color:#f9edd9; border-color:rgba(224,149,31,0.45); }
+.key.on::before{ background:var(--chassis); box-shadow:0 0 6px var(--chassis); }
+.key .code{ color:var(--chassis-dim); margin-right:6px; }
+.key.on .code{ color:var(--chassis); }
+.readout{ font:500 10px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--chassis-dim); margin-left:auto; }
+.readout b{ color:var(--chassis); font-family:'JetBrains Mono',monospace; font-weight:500; letter-spacing:0.04em; }
+
+/* rotary selectors, one per source: OFF ERR WARN ALL */
+.rotaries{ display:flex; flex-wrap:wrap; gap:12px 14px; margin-top:8px; width:100%; }
+.rot{ display:flex; flex-direction:column; align-items:center; gap:4px; cursor:pointer; min-width:46px; }
+.rot .name{ font:500 9px 'Space Grotesk',sans-serif; letter-spacing:0.12em; color:#b9ab95; text-transform:none; }
+.rot .dial{ position:relative; width:20px; height:20px; border-radius:50%; border:1px solid rgba(249,237,217,0.25); background:rgba(0,0,0,0.25); }
+.rot .dial::after{ content:""; position:absolute; left:50%; top:2px; width:2px; height:7px; margin-left:-1px; background:var(--chassis);
+  transform-origin:50% 8px; transform:rotate(var(--a, 135deg)); }
+.rot .det{ font:500 8.5px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--chassis-dim); }
+.rot.off .dial::after{ background:#5b5246; } .rot.off .name{ color:#6c6357; }
+.rot .meter{ display:flex; gap:1px; } .rot .meter i{ width:4px; height:3px; background:var(--lamp-off); }
+.rot .meter i.lit{ background:var(--ink-dim); }
+
+/* the folded plate (always present) */
+.plate{ display:flex; align-items:center; gap:12px; background:var(--plate); border:1px solid var(--plate-edge); border-radius:4px;
+  padding:7px 10px 7px 12px; cursor:pointer; opacity:0.55; transition:opacity .2s steps(2,end); }
+#cm.open .plate{ border-radius:0 0 4px 4px; opacity:1; background:var(--plate-open); }
+.plate:hover, #cm.touched .plate{ opacity:1; }
+.plate .model{ font:600 10px 'Space Grotesk',sans-serif; letter-spacing:0.24em; color:var(--chassis-dim); }
+.lamps{ display:flex; gap:10px; }
+.lamp{ display:flex; align-items:center; gap:5px; font:500 8.5px 'Space Grotesk',sans-serif; letter-spacing:0.18em; color:#5f574b; }
+.lamp i{ width:6px; height:6px; border-radius:50%; background:var(--lamp-off); }
+.lamp.on{ color:var(--chassis); } .lamp.on i{ background:var(--chassis); box-shadow:0 0 7px var(--chassis); }
+.lamp.blink i{ animation:blink 1s steps(1,end) infinite; } .lamp.blink{ color:var(--chassis); }
+@keyframes blink{ 0%{ background:var(--chassis); box-shadow:0 0 7px var(--chassis);} 50%{ background:var(--lamp-off); box-shadow:none; } }
+.counter{ font:500 15px 'JetBrains Mono',monospace; color:#3a3328; background:rgba(0,0,0,0.45); border:1px solid rgba(224,149,31,0.15);
+  border-radius:2px; padding:1px 6px; min-width:34px; text-align:center; letter-spacing:0.06em; }
+.counter.on{ color:var(--accent-replay); text-shadow:0 0 8px rgba(232,184,74,0.55); }
+
+/* pairing card (5.10) */
+#pair{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:4; background:var(--plate-open) !important; width:min(560px, calc(100vw - 48px));
+  background:var(--plate); border:1px solid var(--plate-edge); border-radius:4px; padding:18px 20px 16px; font-family:'Space Grotesk',sans-serif; }
+#pair .top{ display:flex; justify-content:space-between; font-size:10px; letter-spacing:0.24em; text-transform:uppercase; color:var(--chassis); }
+#pair .top span:last-child{ color:var(--chassis-dim); }
+#pair p{ font-size:12px; color:#b9ab95; margin:14px 0 8px; letter-spacing:0.02em; }
+#pair code{ display:block; font:12px 'JetBrains Mono',monospace; color:var(--accent-catch); background:rgba(0,0,0,0.45);
+  border:1px solid rgba(244,230,196,0.18); border-radius:2px; padding:10px 12px; white-space:pre-wrap; word-break:break-all; }
+#pair .lamps{ margin-top:14px; text-transform:uppercase; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="glass-image"></div>
+  <div id="glass-grid"></div>
+  <div id="glass-scan"></div>
+  <div id="nameplate"><div class="mark">Bureau of<br>Applied Science</div><div class="legend"><b>ALM-1</b>&nbsp;&nbsp;Ambient Log Monitor</div></div>
+  <div id="lanes"></div>
+
+  <div id="pair" hidden>
+    <div class="top"><span>ALM-1 &nbsp;Not paired</span><span>Screen desk</span></div>
+    <p>Run this once on the collector. This screen lights up when the first entry arrives.</p>
+    <code>alm collector enroll desk ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN0tARealKeyJustAMockup alm:desk</code>
+    <div class="lamps"><span class="lamp on"><i></i>Key</span><span class="lamp blink"><i></i>Enrolled</span><span class="lamp"><i></i>Stream</span></div>
+  </div>
+
+  <div id="cm" aria-label="ALM-1 control module">
+    <div class="banks">
+      <div class="bank" id="bankTransport"><div class="legend">Transport</div><div class="keys">
+        <button class="key" data-act="hold">Hold</button><button class="key" data-act="live">Live</button><button class="key" data-act="away">Away</button>
+        <span class="sep"></span>
+        <button class="key" data-win>5m</button><button class="key" data-win>30m</button><button class="key" data-win>1h</button>
+        <button class="key" data-win>6h</button><button class="key" data-win>12h</button><button class="key" data-win>24h</button>
+        <span class="sep"></span><button class="key" title="DESIGN 5.12, eventual">Tape</button>
+      </div></div>
+      <div class="bank" id="bankLens"><div class="legend">Lens</div><div class="keys" id="lensKeys"></div></div>
+      <div class="bank" id="bankGlass"><div class="legend">Glass</div><div class="keys" id="glassKeys"></div></div>
+      <div class="bank" id="bankLink"><div class="legend">Link</div><div class="keys">
+        <span class="lamp on"><i></i>myserver</span><span class="readout">Lag <b>0.4 s</b></span>
+        <span class="sep"></span><span class="readout">Screen <b>desk</b></span>
+      </div></div>
+    </div>
+    <div class="plate" id="plate" role="button" aria-expanded="false">
+      <span class="model">ALM-1</span>
+      <span class="lamps">
+        <span class="lamp on" id="lLink"><i></i>Link</span><span class="lamp on" id="lLive"><i></i>Live</span>
+        <span class="lamp" id="lHold"><i></i>Hold</span><span class="lamp" id="lAway"><i></i>Away</span>
+      </span>
+      <span class="counter" id="counter" title="warn and error held back">00</span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const still = q.has('still');
+  const $ = (s) => document.querySelector(s);
+
+  // ---------- invented feed (documentation addresses only) ----------
+  const ip = () => ['192.0.2.', '198.51.100.', '203.0.113.'][Math.random()*3|0] + (2 + Math.random()*250|0);
+  const port = () => [22, 23, 445, 1433, 2375, 3306, 5432, 6379, 8080, 9200][Math.random()*10|0];
+  const GEN = [
+    [30, () => ['info', 'ufw', `block TCP ${ip()} -> :${port()}`]],
+    [14, () => ['info', 'caddy', `${['Firefox on Linux','Safari on iPhone','Chrome on Android','GPTBot'][Math.random()*4|0]} viewed /${['','about','blog/launch-notes','status'][Math.random()*4|0]} from ${ip()}`]],
+    [10, () => ['warn', 'sshd', `Invalid user ${['admin','pi','ubuntu','oracle','test'][Math.random()*5|0]} from ${ip()} port ${40000 + (Math.random()*20000|0)}`]],
+    [6,  () => ['warn', 'caddy', `curl probed /${['.env','.git/config','wp-login.php','phpmyadmin/'][Math.random()*4|0]} (404) from ${ip()}`]],
+    [6,  () => ['info', 'CRON', 'pam_unix(cron:session): session opened for user root(uid=0)']],
+    [3,  () => ['warn', 'f2b:sshd', `found ${ip()}`]],
+    [2,  () => ['error', 'f2b:sshd', `ban ${ip()}`]],
+    [1,  () => ['error', 'alm', `${ip()} hit us 14x in 60s (3 ports, sshd+ufw)`]],
+  ];
+  const TOTAL = GEN.reduce((a, g) => a + g[0], 0);
+  function next(){ let r = Math.random() * TOTAL; for (const [w, f] of GEN){ if ((r -= w) < 0) return f(); } return GEN[0][1](); }
+  const SOURCES = ['sshd', 'ufw', 'caddy', 'f2b:sshd', 'CRON'];
+
+  // ---------- lenses (DESIGN 5.11): floor per source; alm is fixed at warn ----------
+  const RANK = { debug:0, info:1, warn:2, error:3 };
+  const FLOOR_MIN = { off:9, err:3, warn:2, all:0 };
+  const LENSES = [
+    { code:'L1', name:'All',      floors:{ '*':'all' } },
+    { code:'L2', name:'Watch',    floors:{ '*':'warn', caddy:'all' } },
+    { code:'L3', name:'Security', floors:{ '*':'err', sshd:'all', ufw:'all', 'f2b:sshd':'all' } },
+    { code:'L4', name:'Quiet',    floors:{ '*':'err' } },
+  ];
+  let lens = Math.max(0, LENSES.findIndex(l => l.code.toLowerCase() === (q.get('lens') || 'l1')));
+  let floors = { ...LENSES[lens].floors };
+  const floorOf = (src) => src === 'alm' ? 'warn' : (floors[src] || floors['*'] || 'all');
+  const passes = (lvl, src) => RANK[lvl] >= FLOOR_MIN[floorOf(src)] || (src === 'alm' && RANK[lvl] >= 2);
+
+  // ---------- glass (DESIGN 4.8) ----------
+  const GLASSES = [['G1','Phosphor'], ['G2','Blackout'], ['G3','Graticule'], ['G4','Image']];
+  let glass = Math.max(0, GLASSES.findIndex(g => g[0].toLowerCase() === (q.get('glass') || 'g1')));
+  let dim = Math.min(3, Math.max(1, +(q.get('dim') || 1)));
+
+  // ---------- state (in the product this is engine state; the module only renders it) ----------
+  let held = q.has('hold'), away = q.has('away'), banked = held || away ? 3 : 0, hidden = 0;
+  const rate = {};  SOURCES.forEach(s => rate[s] = 0);
+
+  // ---------- lanes ----------
+  const lanesEl = $('#lanes');
+  let lanes = [];
+  function layout(){
+    lanesEl.innerHTML = '';
+    const n = Math.max(4, Math.floor((innerHeight - 36) / 44));
+    lanes = Array.from({ length:n }, () => { const d = document.createElement('div'); d.className = 'lane'; lanesEl.appendChild(d); return { el:d, busyUntil:0 }; });
+  }
+  const anims = new Set();
+  function spawn(lvl, src, msg, replay = false, at = null){
+    const now = performance.now();
+    const free = lanes.filter(l => l.busyUntil <= now);
+    if (!free.length) return;
+    const lane = free[Math.random() * free.length | 0];
+    const el = document.createElement('div');
+    el.className = `stream lvl-${lvl}` + (replay ? ' replay' : '');
+    el.innerHTML = `<span class="head">${lvl.toUpperCase()}</span><span class="src"></span><span class="msg"></span>`;
+    el.querySelector('.src').textContent = src; el.querySelector('.msg').textContent = msg;
+    lane.el.appendChild(el);
+    const w = el.offsetWidth, W = lane.el.offsetWidth, dur = (12 + Math.min(msg.length, 110) * 0.03) * 1000 * (replay ? 1.15 : 1);
+    lane.busyUntil = now + dur * 0.72;
+    const a = el.animate([{ transform:`translate(${W}px,-50%)` }, { transform:`translate(${-w}px,-50%)` }], { duration:dur, easing:'linear' });
+    if (at !== null){ a.currentTime = at * dur; a.pause(); }
+    anims.add(a); a.onfinish = () => { anims.delete(a); el.remove(); };
+  }
+  function tick(){
+    const [lvl, src, msg] = next();
+    if (src in rate) rate[src] += 1;
+    if (!passes(lvl, src)){ if (RANK[lvl] >= 2){ hidden++; render(); } return; }
+    if (held || away){ if (RANK[lvl] >= 2){ banked++; render(); } return; }
+    spawn(lvl, src, msg);
+  }
+  // hold eases streams to a stop over ~0.8 s and back over ~0.5 s (DESIGN 5.9), in steps
+  function ease(to, ms){ const from = to ? 0 : 1, steps = 8; for (let i = 1; i <= steps; i++)
+    setTimeout(() => anims.forEach(a => { a.playbackRate = from + (to - from) * i / steps; }), ms * i / steps); }
+
+  // ---------- module ----------
+  const cm = $('#cm'), plate = $('#plate');
+  let foldTimer;
+  function setOpen(o){ cm.classList.toggle('open', o); plate.setAttribute('aria-expanded', String(o));
+    clearTimeout(foldTimer); if (o && !q.has('open')) foldTimer = setTimeout(() => setOpen(false), 6000); }
+  plate.addEventListener('click', () => setOpen(!cm.classList.contains('open')));
+  cm.addEventListener('pointerdown', () => { if (cm.classList.contains('open')) setOpen(true); });
+
+  function render(){
+    const paired = !q.has('pair');
+    $('#lLink').classList.toggle('on', paired);
+    $('#lLive').classList.toggle('on', paired && !held && !away);
+    $('#lHold').classList.toggle('blink', held);
+    $('#lAway').classList.toggle('on', away);
+    const c = $('#counter'); c.textContent = String(Math.min(banked, 99)).padStart(2, '0'); c.classList.toggle('on', banked > 0);
+    document.querySelectorAll('[data-act]').forEach(k => k.classList.toggle('on',
+      (k.dataset.act === 'hold' && held) || (k.dataset.act === 'live' && !held && !away) || (k.dataset.act === 'away' && away)));
+    $('#lensKeys').innerHTML = LENSES.map((l, i) => `<button class="key${i === lens ? ' on' : ''}" data-lens="${i}"><span class="code">${l.code}</span>${l.name}</button>`).join('')
+      + `<span class="readout">Hidden <b>${String(hidden).padStart(2, '0')}</b></span>`
+      + `<div class="rotaries">${SOURCES.map(s => {
+          const f = floorOf(s), a = { off:-135, err:-45, warn:45, all:135 }[f], lit = Math.min(6, Math.ceil(rate[s] / 4));
+          return `<div class="rot${f === 'off' ? ' off' : ''}" data-src="${s}"><span class="name">${s}</span><span class="dial" style="--a:${a}deg"></span>`
+            + `<span class="det">${f}</span><span class="meter">${'<i class="lit"></i>'.repeat(lit)}${'<i></i>'.repeat(6 - lit)}</span></div>`; }).join('')}</div>`;
+    $('#glassKeys').innerHTML = GLASSES.map((g, i) => `<button class="key${i === glass ? ' on' : ''}" data-glass="${i}"><span class="code">${g[0]}</span>${g[1]}</button>`).join('')
+      + `<span class="sep"></span><span class="readout">Dim</span>`
+      + [1, 2, 3].map(d => `<button class="key${d === dim ? ' on' : ''}" data-dim="${d}">${d}</button>`).join('');
+    document.body.className = `g${glass + 1} dim${dim}`;
+  }
+  function release(){
+    // banked warn/error come back as a replay (DESIGN 5.4, 5.9)
+    const n = Math.min(banked, 6); banked = 0;
+    for (let i = 0; i < n; i++) setTimeout(() => { const e = next(); spawn(RANK[e[0]] >= 2 ? e[0] : 'warn', e[1], e[2], true); }, 300 + i * 700);
+  }
+  cm.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-act],[data-lens],[data-glass],[data-dim],[data-src],[data-win]');
+    if (!k) return;
+    if (k.dataset.act === 'hold'){ held = !held; ease(held ? 0 : 1, held ? 800 : 500); if (!held) release(); }
+    else if (k.dataset.act === 'live'){ if (held) ease(1, 500); held = false; away = false; release(); }
+    else if (k.dataset.act === 'away'){ away = !away; if (!away) release(); }
+    else if (k.dataset.lens !== undefined){ lens = +k.dataset.lens; floors = { ...LENSES[lens].floors }; hidden = 0; }
+    else if (k.dataset.glass !== undefined){ glass = +k.dataset.glass; }
+    else if (k.dataset.dim !== undefined){ dim = +k.dataset.dim; }
+    else if (k.dataset.src){ const order = ['off','err','warn','all'], s = k.dataset.src;
+      floors[s] = order[(order.indexOf(floorOf(s)) + 1) % 4]; }
+    render();
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key === 'm' || e.key === 'M') setOpen(!cm.classList.contains('open'));
+    else if (e.key === 'Escape') setOpen(false);
+    else if (e.key === 'g' || e.key === 'G'){ glass = (glass + 1) % GLASSES.length; render(); }
+    else if (e.key === 'l' || e.key === 'L'){ lens = (lens + 1) % LENSES.length; floors = { ...LENSES[lens].floors }; render(); }
+    else if (e.key === ' '){ e.preventDefault(); held = !held; ease(held ? 0 : 1, held ? 800 : 500); if (!held) release(); render(); }
+  });
+
+  layout(); addEventListener('resize', layout);
+  if (q.has('pair')){ $('#pair').hidden = false; }
+  for (let i = 0; i < 400; i++){ const e = next(); if (e[1] in rate) rate[e[1]]++; }   // warm the meters
+  if (q.has('pair')){ /* not paired: no data yet, the glass is empty except the card */ }
+  else if (still){
+    // a fixed frame for captures: streams placed mid-flight, no motion
+    let placed = 0;
+    for (let i = 0; i < 80 && placed < lanes.length - 1; i++){ const [l, s, m] = next(); if (!passes(l, s)) continue; spawn(l, s, m, false, 0.15 + Math.random() * 0.6); placed++; }
+  } else if (!q.has('pair')){
+    for (let i = 0; i < 10; i++){ const [l, s, m] = next(); if (passes(l, s)) spawn(l, s, m, false); anims.forEach(a => a.currentTime = Math.random() * 9000); }
+    setInterval(tick, 520);
+  }
+  if (held) anims.forEach(a => a.playbackRate = 0);
+  render();
+  if (q.has('open')) setOpen(true);
+})();
+</script>
+</body>
+</html>
