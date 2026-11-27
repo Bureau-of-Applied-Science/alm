@@ -32,6 +32,8 @@ The ethos is *design language built for humans against machine feeds*. Applied:
   taste. They are never the same setting.
 - **Quiet, never silent.** A lens may hide anything, but the module always counts hidden warn and error
   entries. ALM's own messages (source `alm`: burst alerts, lost links) cannot be hidden.
+- **Legible, always.** Quiet comes from size, position, weight and hue, never from contrast. Every piece of
+  text meant to be read meets the floor in DESIGN 4.10, measured by `tools/legibility.py`.
 - **Every extension point is a file with a sample and a test that discovers it.** Feeds, glasses and
   lenses all follow this. An AI or a new contributor should be able to copy a neighbour and be done.
 
@@ -248,7 +250,9 @@ sudo = false
 ```
 
 The collector moves to the same uv-installed package as screens (`alm[collector]`, standard library only
-at runtime), which also lifts today's Python 3.10 floor so `tomllib` is available.
+at runtime), which also lifts today's Python 3.10 floor so `tomllib` is available (P5). Until then, and for
+pattern feeds always, TOML is read and checked where you deploy from and shipped to the collector as JSON
+(`docs/spec/P2b-pattern-feeds.md`).
 
 ## 5. Configuration: three homes
 
@@ -367,12 +371,16 @@ Spec: DESIGN 5.12, 5.13. Build now so they are not foreclosed:
 ## 12. Phases
 
 Each phase ships alone, keeps `python main.py` and the live service working, and ends with its test.
+The detailed specs (scope, non-goals, steps, acceptance, risks) are in `docs/spec/`; a phase starts only
+when its spec says `ready`. Legibility (DESIGN 4.10) is a rule for every phase that touches text, and a
+test from P4.
 
 | # | Phase | Proves it |
 |---|---|---|
 | P0 | This plan, DESIGN proposals, `AGENTS.md`, module mockup (`docs/mockups/module.html`) | review |
 | P1 | Package move behind a `main.py` shim; test tiers; collector deploy ships the package | full suite green, collector dry run |
-| P2 | `Entry` and `Feed`; port every parser to `alm/feeds/` with characterization samples captured **before** the refactor; pattern feeds, families, `alm feed sample/check`, catalogue in the handshake, probe-flag bursts | golden tests identical to current output; an AI writes a passing feed from `docs/adding-a-feed.md` alone |
+| P2a | `Entry` and `Feed`; port every parser to `alm/feeds/` with a corpus captured **before** the refactor; fields stored and streamed | corpus identical to old output; private differential run clean |
+| P2b | Pattern feeds, families, `alm feed sample/check/compile`, catalogue in the handshake, probe-flag bursts | an AI writes a passing feed from `docs/adding-a-feed.md` alone |
 | P3 | Preferences table and protocol; lenses replace the level filter; digest honours lens | engine and playback tests, `set_filter` alias test |
 | P4 | Control module and glasses in the page; header and footer removed; link health in the engine | Playwright per glass contrast, module states, screensaver exit unchanged |
 | P5 | `alm` CLI, enrollment with forced command, registry, scope, handshake v2, Linux one-liners | collector and install tests, enroll on myserver by hand |

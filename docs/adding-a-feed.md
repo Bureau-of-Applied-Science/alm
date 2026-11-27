@@ -1,8 +1,11 @@
 # Adding a feed
 
-Status: **target instructions, written before the code** (PLAN 4, phase P2). The commands below do not
-exist yet. P2 is done when an AI given only this file and a sample of a log can produce a feed that passes
-`alm feed check`. Until then, adding a source means a parser in `tail.py` (ARCHITECTURE 18).
+Status: **target instructions, written before the code** (phase P2b, spec `docs/spec/P2b-pattern-feeds.md`).
+The commands below do not exist yet. P2b is done when an AI given only this file and a sample of a log can
+produce a feed that passes `alm feed check`. Until then, adding a source means a parser in `tail.py`
+(ARCHITECTURE 18).
+
+In a checkout without ALM installed, run every `alm ...` command below as `.venv/bin/python -m alm ...`.
 
 This file is written to be followed by a person or by an AI assistant, step by step. Keep it that way.
 
@@ -94,6 +97,7 @@ existing Python feed and follow its docstring.
    - a family not in the list, a level not in the four;
    - a rule with no `what` or `why`, or with a `say` that names a group the pattern does not capture;
    - a pattern that is slow on the sample (nested repeats such as `(a+)+` are rejected outright);
+   - a rule that no sample line exercises;
    - more than 5% of sample lines falling through to `[otherwise]` (warning only).
 
    It then prints level counts, the share of lines each rule caught, and five example messages per rule.
@@ -103,7 +107,9 @@ existing Python feed and follow its docstring.
    arrive, or `alm demo --feed postfix` drips the sample onto a demo glass.
 
 6. **Open a pull request** with `feeds/postfix.toml` and `feeds/postfix.sample.log`, nothing else. To use a
-   feed without sharing it, put it in `~/.config/alm/feeds/` on the collector instead.
+   feed without sharing it, put it in `~/.config/alm/feeds/` on the machine you deploy collectors from:
+   `deploy/install-collector.sh` checks and compiles every feed there and in `feeds/`, refuses to deploy a
+   failing one, and ships them to the collector as JSON (collectors never parse TOML).
 
 ## Writing good messages
 

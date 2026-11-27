@@ -219,10 +219,11 @@ stay (they belong to the display) while panel furniture is physical.
   discrete stepped motion (START, STOP, SEEK, HOLD) over eased motion,
   no glassmorphism. Built: the timeline clock (5.6) as a panel instrument.
 - **Unobtrusive first.** The chassis furniture must stay quieter than the
-  data. The clock sits *behind* the streams (z-index 0, no pointer events,
-  translucent, dim lit parts), so a passing entry is never covered. Controls
-  are faint until touched. Add chassis detail only where it does not compete
-  with a stream for attention.
+  data. The clock sits *behind* the streams (z-index 0, no pointer events),
+  so a passing entry is never covered. Add chassis detail only where it does
+  not compete with a stream for attention. *Revised 2026-11-27:* quiet comes
+  from size, position, weight and hue, never from low contrast; "faint until
+  touched" is withdrawn for anything that carries text (4.10).
 
 ### 4.8 Glass (background chooser)
 
@@ -281,6 +282,81 @@ ALM's own entries keep the plain bar.
   active family a band of adjacent lanes, so position as well as shape says
   where activity is. Bands are sized by recent volume and re-sized rarely,
   in steps, never while a stream is crossing.
+
+### 4.10 Legibility (binding on every surface)
+
+*Status: adopted 2026-11-27. Measured by `tools/legibility.py`; enforced as a
+test from P4 on. Applies to the page, the module, the tape, the annunciator,
+the inspect view, the extension's options page and the TUI's colours.*
+
+**Why this exists.** The first module mockup used translucent chassis amber
+for legends: `TRANSPORT` and `LENS` measured 2.3:1 against their plate and
+could not be read at full brightness. Today's page has the same fault in
+places (below). Quiet furniture had been made quiet by lowering contrast.
+That is the wrong lever.
+
+**The rule: quiet by size, position, weight and hue, never by contrast.**
+Furniture stays quieter than the data (4.7) because it is smaller, set in
+uppercase legends, placed at the edge, folded away when unused and drawn in
+chassis amber rather than the bright data colours. Any text that is there to
+be read is readable.
+
+Floors, measured at DIM 1 against the actual surface behind the text:
+
+| What | Floor |
+|---|---|
+| Functional text under 24 px (18.66 px bold) | contrast 4.5:1 |
+| Functional text at or above that | 3:1 |
+| Functional text size | 11 px minimum; 13 px for data on the glass |
+| Letter spacing on 11 to 12 px uppercase legends | at most 0.16 em |
+| Non-text state marks (lamp rings, key borders that show state, dial pointers) | 3:1 |
+
+- **No `opacity` on anything containing functional text**, and no
+  translucent text colour on a translucent plate. Plates that carry text get
+  a solid (or 0.95 and above) background so the contrast is knowable.
+- **Unlit is not invisible.** An unlit lamp is a ring at 3:1 with its legend
+  at 4.5:1; lit adds fill and glow. A zero counter shows `00` at 4.5:1.
+- **Emphasis by addition.** To make something stand out (a traced stream, a
+  caught one, a lit lamp) add cream, glow or a mark to it; do not dim
+  everything else below the floor. A trace desaturates the other streams, it
+  does not fade them.
+- **DIM is a whole-display dimmer** like a monitor's brightness knob. The
+  floors are measured at DIM 1; dimming scales every colour together and is
+  for dark rooms where the eye has adapted. Nothing may rely on DIM to be
+  quiet.
+- **Fonts are served by ALM**, not fetched from Google at run time (P4): a
+  screen without internet otherwise falls back to a different face with
+  different widths and weights, and legibility changes silently.
+
+Text tokens (chassis, on the plate `#0b0f0c`):
+
+| Token | Value | Contrast | Use |
+|---|---|---|---|
+| `--t-legend` | `#B8802E` | 5.7:1 | bank and plate legends, labels, detents, units |
+| `--t-value` | `#E0951F` | 7.8:1 | lit values, active codes, lit lamp legends |
+| `--t-key` | `#B9AB95` | 8.6:1 | key labels, body text in panels |
+| `--t-key-on` | `#F9EDD9` | 16.7:1 | active key labels |
+| `--t-off` | `#958A78` | 5.7:1 | unlit lamp legends, zero counters, muted strips |
+
+Data on the glass (`#0B100D`): info `#58B264` 7.3:1, warn `#F2A73B` 9.5:1,
+error tag `#EA5B34` 5.6:1, debug tag `#6F8A76` 5.1:1, source label `#A3B9A6`
+9.2:1, replay `#E8B84A` 10.5:1. Two values in today's page fail and change:
+debug *message* text `#4B5A4A` (2.6:1) becomes `#7F9283` (5.8:1), and
+`--ink-dim` `#64776A` (4.0:1, used by the brand, filter chips and status
+line) becomes `#7A8E7F` or leaves with the header in P4.
+
+**Exempt, and marked so in the markup** (`data-decorative`, or the `.ghost`
+class): the nameplate and its legend, ghost streams (5.11), scanlines and
+graticule, and the lane edge fade (a stream is meant to dissolve at the
+edges; it is readable across the middle of the glass).
+
+**Baseline, 2026-11-27, today's page** (`tools/legibility.py web/index.html`):
+the `TIMELINE` toggle 1.35:1 at 10 px; brand line, filter chips and status
+line 4.0:1. The mockup (`docs/mockups/module.html`) passes in every state.
+
+**How to check.** `.venv/bin/python tools/legibility.py <page or URL>
+--state "<query>"` for each state you changed. From P4 it runs in the test
+suite over every glass and every module state.
 
 ---
 
@@ -407,6 +483,8 @@ or touching a Stream does **not** end it.
   keys when tapped, and folds away after a choice or a few idle seconds. Same
   control in normal and screensaver mode. Pause and Live sit in the column while
   playing. (Revised 2026-10-30; it was a bottom-centre handle opening on approach.)
+  *Its 1.35:1 contrast fails DESIGN 4.10; it is replaced by the control module
+  (5.10) in P4.*
 
 ### 5.6 Timeline exploration (chronological playback)
 
@@ -538,10 +616,10 @@ the cursor hiding and the exit swipe (5.5) differ.
 - A two-digit counter window in amber: warn and error entries banked while
   held, away or playing ("N live since" today). It is the brighter cue E10
   asked for, and it reads from across a room.
-- Plate and dark lamps sit at about a third of full brightness. Lit lamps are
-  the only bright parts. The module never covers a passing stream: it is
-  translucent, and the lanes keep drawing above its body except where you
-  touch it.
+- The plate is small, solid and drawn in chassis tones; lit lamps are the
+  only bright parts. Its legends and unlit lamps still meet the legibility
+  floor (4.10): an unlit lamp is a ring, not a dark dot. The plate is never
+  dimmed with opacity.
 
 **Unfolded** (on tap, click or `M`): the plate opens upward in discrete
 steps, one bank about every 60 ms, no easing. Each bank has a legend on the

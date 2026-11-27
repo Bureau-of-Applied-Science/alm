@@ -65,6 +65,7 @@ Key facts:
 | `demo.py` | | Invented data for `main.py --demo` and the README media: `seed()` writes a day of history (baseline plus three incidents) into an in-memory `History`, `feed()` drips live entries. Documentation-range addresses only, seeded RNG, entry shapes identical to the real parsers, every signature covered by the shipped explanations (tested). |
 | `tools/screenshots.py` | | Regenerates `docs/img/` (stills and GIFs) by driving `--demo` with headless Chromium. Sanitizes the page text before every capture (IPs outside RFC 5737/3849, denylisted words). See README "Regenerating the media". |
 | `tools/fake_log.py` | | Writes a slowly evolving fake log for demos (`--tail`). |
+| `tools/legibility.py` | | Contrast and size audit of every visible text element on a page (DESIGN 4.10); `--state` per query string. Not yet a test (P4). |
 | `tools/explain.py` | ~75 | `todo` / `import` / `export` for the explanation catalogue (section 12). |
 | `knowledge/explanations.json` | | The committed copy of the explanations stored in `history.db` (193 kinds at 2026-10-30). |
 | `tests/` | | pytest suite (see section 16). |

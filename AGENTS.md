@@ -8,7 +8,8 @@ screens over ssh.
 ## Read in this order
 1. `ARCHITECTURE.md`: topology, module map, the entry pipeline, events, invariants (section 17), recipes.
 2. `DESIGN.md`: the product spec. Read the section you are changing; 4.7 is the house style.
-3. `PLAN.md`: where the architecture is going (feeds, lenses, glass, the control module, installs).
+3. `PLAN.md`: where the architecture is going (feeds, lenses, glass, the control module, installs), and
+   `docs/spec/` for the phase you are working on: follow its steps and acceptance list exactly.
 4. `TODO.md`: open work. `OPERATIONS.md`: running and debugging an install.
 
 ## Rules
@@ -20,6 +21,9 @@ screens over ssh.
   198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32) in code, tests, samples and docs. No real hostnames,
   user names, paths or secrets.
 - Furniture stays quieter than the data (DESIGN 4.7). A chassis control never uses a level colour.
+- **Legibility (DESIGN 4.10)**: quiet by size, position and hue, never by contrast. Text meant to be read is
+  at least 4.5:1 and 11 px. Run `.venv/bin/python tools/legibility.py <page> --state "<query>"` on every
+  state you changed.
 - Plain commit messages, small steps. No build step anywhere: Python on the engine side, plain HTML, CSS and
   JS in the browser.
 - Prose in docs: plain and direct, no em dashes.
