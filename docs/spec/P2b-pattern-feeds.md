@@ -1,7 +1,7 @@
 # P2b: pattern feeds, families, feed tools, the feed catalogue
 
-Status: built 2026-11-27 (commits e0bb081 families, d44b62e bursts, 6e40e4f sanitiser, 9433f2e pattern feeds,
-bae48a1 CLI, 32bb073 collector, 90692a1 hello, plus docs), except the person-plus-AI acceptance test, which is
+Status: built 2026-11-27 (commits e0bb081 families, d44b62e bursts, b80cb39 sanitiser, d2ce405 pattern feeds,
+fcfa5f5 CLI, c1639f0 collector, d14e847 hello, plus docs), except the person-plus-AI acceptance test, which is
 still to run (see As built 12). Depends on P2a. Blocks P3 (lenses address families) and P4 (glyphs).
 
 ## Goal
