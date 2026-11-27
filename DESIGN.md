@@ -728,7 +728,8 @@ Rules:
 
 ### 5.12 The tape (timeline explorer) and how playback looks
 
-*Status: proposed 2026-11-25 (PLAN 9). Mockup: `docs/mockups/module.html?play=1`.*
+*Status: proposed 2026-11-25 (PLAN 9). Mockup: `docs/mockups/module.html?play=1`. The full specification
+(states, gestures, zoom levels, data, numbers) is `docs/spec/P8-tape.md`, which supersedes details here.*
 
 The timeline (5.6) answers "the last N, ending now". The **tape** answers
 "show me that moment". It is the whole retained record drawn as a strip of
