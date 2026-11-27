@@ -11,6 +11,35 @@ from __future__ import annotations
 from alm.entry import Context, Entry
 from alm.feed import Feed
 
+# The family of a journal identifier nobody else claims (docs/spec/P2b-pattern-feeds.md). Exact names first,
+# then prefixes ending in "*"; anything else is "app". A feed that claims an identifier sets its own family.
+FAMILY_EXACT = {
+    **dict.fromkeys(("sudo", "su", "login", "systemd-logind", "polkitd"), "security"),
+    **dict.fromkeys(("CRON", "cron", "anacron", "systemd-tmpfiles", "restic", "borg"), "jobs"),
+    **dict.fromkeys(("kernel", "systemd", "smartd", "apt", "dpkg", "unattended-upgrade"), "system"),
+    **dict.fromkeys(("tailscaled", "NetworkManager", "systemd-networkd", "systemd-resolved", "dnsmasq", "wg-quick"),
+                    "network"),
+    **dict.fromkeys(("postgres", "postgresql", "mysqld", "mariadbd", "redis-server"), "data"),
+    **dict.fromkeys(("dovecot", "opendkim"), "mail"),
+}
+FAMILY_PREFIX = (("systemd-", "system"), ("postfix/", "mail"))
+
+
+def family_of(identifier: str) -> str:
+    if identifier in FAMILY_EXACT:
+        return FAMILY_EXACT[identifier]
+    return next((fam for prefix, fam in FAMILY_PREFIX if identifier.startswith(prefix)), "app")
+
+
+def family_for_source(source: str) -> str:
+    """Best guess from a source name alone, for entries from a collector too old to send their family."""
+    if source in ("sshd", "ufw") or source.startswith("f2b:"):
+        return "security"
+    if source == "caddy":
+        return "web"
+    return family_of(source)
+
+
 # journald PRIORITY (syslog severity) -> level
 PRIORITY = {0: "error", 1: "error", 2: "error", 3: "error", 4: "warn", 5: "info", 6: "info", 7: "debug"}
 
@@ -34,12 +63,12 @@ def generic(d: dict) -> Entry | None:
             ts = int(us) / 1e6
         except (TypeError, ValueError, OverflowError):
             pass
-    return Entry(level, str(source), str(msg), ts, feed="journal")
+    return Entry(level, str(source), str(msg), ts, feed="journal", family=family_of(str(source)))
 
 
 def parse_record(d: dict, entry: Entry, ctx: Context) -> Entry | None:
     return entry
 
 
-FEED = Feed(name="journal", title="systemd journal (anything no other feed claims)", parse_record=parse_record,
+FEED = Feed(name="journal", title="systemd journal (anything no other feed claims)", family="app", parse_record=parse_record,
             order=1000)

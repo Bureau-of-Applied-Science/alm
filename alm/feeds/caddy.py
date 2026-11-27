@@ -143,12 +143,12 @@ class CaddyFold:
         t = rec[3] if rec[3] is not None else time.time()
         if verb == "loaded" and 0 <= t - self._viewing.get(key, -1e18) <= self.FOLD_S:
             self._viewing[key] = t
-            return Entry(*rec, feed="caddy", fields=fields, quiet=True)
+            return Entry(*rec, feed="caddy", family="web", fields=fields, quiet=True, probe=rec[0] != "info")
         if verb == "viewed":
             self._viewing[key] = t
             if len(self._viewing) > self.MAX_VISITORS:
                 self._viewing = {k: v for k, v in self._viewing.items() if t - v <= self.FOLD_S}
-        return Entry(*rec, feed="caddy", fields=fields)
+        return Entry(*rec, feed="caddy", family="web", fields=fields, probe=rec[0] != "info")
 
 
 def parse_record(d: dict, entry: Entry, ctx: Context) -> Entry | None:
@@ -156,14 +156,15 @@ def parse_record(d: dict, entry: Entry, ctx: Context) -> Entry | None:
     got = _caddy(entry.message)
     if got:
         level, _, msg, _ = got[0]
-        return entry.replace(level=level, message=msg, feed="caddy", fields=got[3])
+        return entry.replace(level=level, message=msg, feed="caddy", family="web", fields=got[3],
+                             probe=level != "info")
     svc = caddy_service(entry.message)
     if svc:
         level, msg = svc
         subject = msg.partition(" · ")[2]
-        return entry.replace(level=level, message=msg, feed="caddy", fields=facts(subject=subject))
-    return entry.replace(feed="caddy")
+        return entry.replace(level=level, message=msg, feed="caddy", family="web", fields=facts(subject=subject))
+    return entry.replace(feed="caddy", family="web")
 
 
-FEED = Feed(name="caddy", title="Caddy web server", state=CaddyFold, parse_record=parse_record,
+FEED = Feed(name="caddy", title="Caddy web server", family="web", state=CaddyFold, parse_record=parse_record,
             match={"identifier": "caddy"}, order=30)

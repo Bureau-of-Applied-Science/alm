@@ -68,20 +68,34 @@ def test_every_entry_names_a_registered_feed():
 def test_journal_feeds_extract_fields():
     rows = _entries("journal")
     e = _find(rows, "Invalid user oracle from 198.51.100.7 port 41000")
-    assert (e.feed, dict(e.fields)) == ("sshd", {"ip": "198.51.100.7", "port": 41000, "user": "oracle"})
+    assert (e.feed, e.family, e.probe, dict(e.fields)) == ("sshd", "security", True, {"ip": "198.51.100.7", "user": "oracle"})
     assert _find(rows, "Failed password for invalid user admin").fields["user"] == "admin"
-    assert dict(_find(rows, "Accepted publickey for user1").fields) == {"ip": "203.0.113.5", "port": 52011, "user": "user1"}
+    login = _find(rows, "Accepted publickey for user1")
+    assert dict(login.fields) == {"ip": "203.0.113.5", "user": "user1"} and not login.probe
     assert _find(rows, "rhost=198.51.100.9").fields["ip"] == "198.51.100.9"
     assert _find(rows, "Invalid user test from 2001:db8::5").fields["ip"] == "2001:db8::5"
     ufw = _find(rows, "SRC=198.51.100.7 DST=192.0.2.1 LEN=44")
     assert (ufw.feed, dict(ufw.fields)) == ("ufw", {"ip": "198.51.100.7", "port": 5432, "proto": "TCP", "action": "block"})
+    assert ufw.family == "security" and ufw.probe and ufw.level == "info"          # every UFW entry counts
     assert "port" not in _find(rows, "PROTO=ICMP").fields
     nvme = _find(rows, "nvme0: temperature")
-    assert (nvme.feed, dict(nvme.fields)) == ("journal", {})
+    assert (nvme.feed, nvme.family, dict(nvme.fields)) == ("journal", "system", {})
     access = _find(rows, "curl/8.5.0")
     assert access.feed == "caddy" and dict(access.fields) == {"ip": "198.51.100.7", "path": "/.env", "status": 404,
                                                               "who": "curl", "verb": "probed"}
     assert _find(rows, "renewing certificate").fields["subject"] == "www.example.com"
+    assert access.family == "web" and access.probe
+
+
+def test_journal_families_follow_the_table():
+    rows = _entries("journal")
+    fam = lambda needle: _find(rows, needle).family
+    assert fam("cron:session") == "jobs" and fam("apt-daily") == "system" and fam("COMMAND=/usr/bin/apt") == "security"
+    assert fam("tailscale peer") == "network" and fam("comm only") == "app"
+    from alm.feeds.journal import family_of, family_for_source
+    assert family_of("systemd-networkd") == "network" and family_of("systemd-udevd") == "system"
+    assert family_of("postfix/smtpd") == "mail" and family_of("whatever") == "app"
+    assert family_for_source("f2b:sshd") == "security" and family_for_source("caddy") == "web"
 
 
 def test_file_feeds_extract_fields():

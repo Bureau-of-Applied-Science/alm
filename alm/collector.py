@@ -31,7 +31,7 @@ from alm import follow
 from alm.burst import BurstDetector
 from alm import feed
 from alm.entry import EMPTY, Context, Entry, fields_json
-from alm.history import add_columns
+from alm.history import ENTRY_COLUMNS, add_columns
 
 DEFAULT_DB = os.environ.get("ALM_COLLECTOR_DB", "~/.local/share/alm-collector/collector.db")
 MAX_MESSAGE = 4000
@@ -53,7 +53,7 @@ class Store:
         self._db.execute("CREATE TABLE IF NOT EXISTS entries(seq INTEGER PRIMARY KEY AUTOINCREMENT, "
                          "t REAL NOT NULL, level TEXT NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, "
                          "quiet INTEGER NOT NULL DEFAULT 0)")
-        add_columns(self._db, "entries", {"feed": "TEXT NOT NULL DEFAULT ''", "fields": "TEXT NOT NULL DEFAULT ''"})
+        add_columns(self._db, "entries", ENTRY_COLUMNS)
         self._db.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_entries ON entries(t, source, message)")
         self._db.execute("CREATE INDEX IF NOT EXISTS ix_entries_t ON entries(t)")
         self._db.execute("CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)")
@@ -65,8 +65,9 @@ class Store:
 
     # -- writing (buffered; flush() commits entries and cursors together) --------------------------------------
     def add(self, t: float, level: str, source: str, message: str, quiet: bool = False, feed: str = "",
-            fields=EMPTY) -> None:
-        self._buf.append((float(t), level, source, message[:MAX_MESSAGE], 1 if quiet else 0, feed, fields_json(fields)))
+            fields=EMPTY, family: str = "", kind: str = "") -> None:
+        self._buf.append((float(t), level, source, message[:MAX_MESSAGE], 1 if quiet else 0, feed, fields_json(fields),
+                          family, kind))
 
     def get_cursor(self, key: str) -> str | None:
         if key in self._cur:
@@ -83,8 +84,8 @@ class Store:
         if not buf and not cur:
             return 0
         if buf:
-            self._db.executemany("INSERT OR IGNORE INTO entries(t,level,source,message,quiet,feed,fields) "
-                                 "VALUES (?,?,?,?,?,?,?)", buf)
+            self._db.executemany("INSERT OR IGNORE INTO entries(t,level,source,message,quiet,feed,fields,family,kind) "
+                                 "VALUES (?,?,?,?,?,?,?,?,?)", buf)
         for k, v in cur.items():
             if v is None:
                 self._db.execute("DELETE FROM meta WHERE k=?", ("cur:" + k,))
@@ -105,7 +106,7 @@ class Store:
 
     # -- reading -----------------------------------------------------------------------------------------------
     def after(self, seq: int, limit: int = 5000) -> list[tuple]:
-        return self._db.execute("SELECT seq, t, level, source, message, quiet, feed, fields FROM entries WHERE seq > ? "
+        return self._db.execute("SELECT seq, t, level, source, message, quiet, feed, fields, family, kind FROM entries WHERE seq > ? "
                                 "ORDER BY seq LIMIT ?", (seq, limit)).fetchall()
 
     def seq_before(self, since: float) -> int:
@@ -142,7 +143,7 @@ class Sink:
 
     def record_entry(self, e: Entry) -> None:
         self.history.add(e.t if isinstance(e.t, (int, float)) else time.time(), e.level, e.source, e.message, e.quiet,
-                         e.feed, e.fields)
+                         e.feed, e.fields, e.family, e.kind)
 
     def ingest_entry(self, e: Entry) -> None:
         self.record_entry(e)
@@ -220,13 +221,17 @@ def stream(args) -> None:
     last_beat = 0.0
     while True:
         rows = store.after(seq)
-        for s, t, level, source, message, quiet, feed_name, fields in rows:
+        for s, t, level, source, message, quiet, feed_name, fields, family, kind in rows:
             seq = s
             line = {"c": f"{store.id}:{s}", "t": t, "l": level, "o": source, "m": message, "q": quiet}
             if feed_name:
                 line["f"] = feed_name                  # optional keys: older screens ignore them
             if fields:
                 line["x"] = json.loads(fields)
+            if family:
+                line["g"] = family
+            if kind:
+                line["k"] = kind
             print(json.dumps(line, separators=(",", ":")), flush=True)
         if len(rows) < 5000:
             if args.once:

@@ -32,8 +32,10 @@ def parse_record(d: dict, entry: Entry, ctx: Context) -> Entry | None:
     if not got:
         return entry
     level, source, message = got
-    return entry.replace(level=level, source=source, message=message, feed="ufw", fields=ufw_fields(entry.message))
+    # every UFW entry counts toward bursts, whatever its level (a block is info but is still someone knocking)
+    return entry.replace(level=level, source=source, message=message, feed="ufw", family="security",
+                         fields=ufw_fields(entry.message), probe=True)
 
 
-FEED = Feed(name="ufw", title="UFW firewall (kernel)", parse_record=parse_record, match={"identifier": "kernel"},
+FEED = Feed(name="ufw", title="UFW firewall (kernel)", family="security", parse_record=parse_record, match={"identifier": "kernel"},
             claims=lambda e: "[UFW " in e.message, order=10)

@@ -160,7 +160,7 @@ def test_feed_and_fields_travel_the_stream_and_old_lines_still_parse(tmp_path):
     old.commit(); old.close()
     s = ac.Store(str(db))
     s.add(2.0, "warn", "sshd", "Invalid user x from 198.51.100.7 port 22", feed="sshd",
-          fields={"ip": "198.51.100.7", "port": 22, "user": "x"})
+          fields={"ip": "198.51.100.7", "port": 22, "user": "x"}, family="security", kind="")
     s.flush()
     lines = run_stream(db)
     assert "f" not in lines[0] and "x" not in lines[0]                  # nothing to say: keys left out
@@ -169,4 +169,8 @@ def test_feed_and_fields_travel_the_stream_and_old_lines_still_parse(tmp_path):
     assert (e.feed, dict(e.fields)) == ("sshd", {"ip": "198.51.100.7", "port": 22, "user": "x"})
     legacy = sync.parse_collector('{"c":"a:1","t":5.0,"l":"warn","o":"sshd","m":"hi","q":0}')
     assert (legacy.feed, dict(legacy.fields)) == ("", {})
+    assert lines[1]["g"] == "security" and "k" not in lines[1] and e.family == "security"
+    assert legacy.family == "security"                                   # guessed from the source for old collectors
+    odd = sync.parse_collector('{"c":"a:1","t":5.0,"l":"info","o":"x","m":"m","g":"nonsense","k":"feed:x:0"}')
+    assert (odd.family, odd.kind) == ("app", "feed:x:0")
     assert sync.parse_collector('{"c":"a:1","t":5.0,"l":"info","o":"x","m":"m","x":"not an object"}').fields == {}

@@ -35,7 +35,7 @@ def parse_line(line: str) -> tuple[str, str, str, str | None]:
 
 
 def parse(line: str, ctx: Context) -> Entry | None:
-    return Entry(*parse_line(line), feed="plain") if line.strip() else None
+    return Entry(*parse_line(line), feed="plain", family="app") if line.strip() else None
 
 
-FEED = Feed(name="plain", title="Plain log file", parse_line=parse, timed=False)
+FEED = Feed(name="plain", title="Plain log file", family="app", parse_line=parse, timed=False)

@@ -17,6 +17,10 @@ MAX_MESSAGE = 4000
 Row = tuple[float, str, str, str]       # epoch, level, source, message (feed and fields are stored, read in P3)
 
 
+# columns added after the first release, each by an additive migration on open (P2a: feed, fields; P2b: family, kind)
+ENTRY_COLUMNS = {name: "TEXT NOT NULL DEFAULT ''" for name in ("feed", "fields", "family", "kind")}
+
+
 def add_columns(db: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
     """Additive migration: add each column the table lacks. SQLite adds a defaulted column without rewriting
     the table, so this is instant even on millions of rows."""
@@ -40,8 +44,9 @@ class History:
             self._db.execute("PRAGMA synchronous=NORMAL")
         self._db.execute("CREATE TABLE IF NOT EXISTS entries("
                          "t REAL NOT NULL, level TEXT NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL, "
-                         "feed TEXT NOT NULL DEFAULT '', fields TEXT NOT NULL DEFAULT '')")
-        add_columns(self._db, "entries", {"feed": "TEXT NOT NULL DEFAULT ''", "fields": "TEXT NOT NULL DEFAULT ''"})
+                         "feed TEXT NOT NULL DEFAULT '', fields TEXT NOT NULL DEFAULT '', "
+                         "family TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '')")
+        add_columns(self._db, "entries", ENTRY_COLUMNS)
         self._db.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_entries ON entries(t, source, message)")
         self._db.execute("CREATE TABLE IF NOT EXISTS explanations("
                          "sig TEXT PRIMARY KEY, source TEXT NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, "
@@ -51,11 +56,12 @@ class History:
         self._buf: list[Row] = []
         self._cur: dict[str, str | None] = {}       # pending cursor writes, committed with the entries
 
-    def add(self, t: float, level: str, source: str, message: str, feed: str = "", fields=EMPTY) -> None:
-        self._buf.append((float(t), level, source, message[:MAX_MESSAGE], feed, fields_json(fields)))
+    def add(self, t: float, level: str, source: str, message: str, feed: str = "", fields=EMPTY,
+            family: str = "", kind: str = "") -> None:
+        self._buf.append((float(t), level, source, message[:MAX_MESSAGE], feed, fields_json(fields), family, kind))
 
     def add_many(self, rows: Iterable[Row]) -> None:
-        self._buf.extend((float(t), l, s, m[:MAX_MESSAGE], "", "") for t, l, s, m in rows)
+        self._buf.extend((float(t), l, s, m[:MAX_MESSAGE], "", "", "", "") for t, l, s, m in rows)
 
     # -- sync cursors: where each source's follower stopped (journal cursor, or last epoch for files) ----------
     def get_cursor(self, key: str) -> str | None:
@@ -76,8 +82,8 @@ class History:
             if not buf and not cur:
                 return 0
             if buf:
-                self._db.executemany("INSERT OR IGNORE INTO entries(t, level, source, message, feed, fields) "
-                                     "VALUES (?,?,?,?,?,?)", buf)
+                self._db.executemany("INSERT OR IGNORE INTO entries(t, level, source, message, feed, fields, family, kind) "
+                                     "VALUES (?,?,?,?,?,?,?,?)", buf)
             for k, v in cur.items():
                 if v is None:
                     self._db.execute("DELETE FROM cursors WHERE key = ?", (k,))

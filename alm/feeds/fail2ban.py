@@ -37,8 +37,9 @@ def parse_line(line: str, ctx: Context) -> Entry | None:
             ts = calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)) - ctx.tz_offset
     m = F2B.search(line)
     fields = facts(ip=m["ip"], jail=m["jail"], action=m["act"].lower().replace("restore ban", "restore"))
-    return Entry(rec[0], rec[1], rec[2], ts, feed="fail2ban", fields=fields)
+    return Entry(rec[0], rec[1], rec[2], ts, feed="fail2ban", fields=fields, family="security",
+                 probe=rec[0] in ("warn", "error"))
 
 
-FEED = Feed(name="fail2ban", title="fail2ban jails", parse_line=parse_line, needs=("tz_offset",),
+FEED = Feed(name="fail2ban", title="fail2ban jails", family="security", parse_line=parse_line, needs=("tz_offset",),
             timed=lambda ctx: ctx.tz_offset is not None)

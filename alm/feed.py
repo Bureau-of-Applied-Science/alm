@@ -22,6 +22,8 @@ RecordParser = Callable[[dict, Entry, Context], Optional[Entry]]
 class Feed:
     name: str                                   # lowercase; also the PARSER name in --file / --ssh-file
     title: str
+    family: str = "app"                         # one of entry.FAMILIES (the journal feed decides per identifier)
+    kind: str = "python"                        # "python" (in-tree code) or "pattern" (a TOML file, P2b)
     parse_line: Optional[LineParser] = None     # file and command transports
     parse_record: Optional[RecordParser] = None  # journal: (decoded record, the generic entry for it, context)
     match: Mapping[str, str] = field(default_factory=lambda: EMPTY)  # journal: {"identifier": "sshd"}, `*` suffix ok

@@ -8,7 +8,8 @@ import re
 import shlex
 import time
 
-from alm.entry import Entry, fields_from
+from alm.entry import FAMILIES, Entry, fields_from
+from alm.feeds import journal
 from alm.follow import follow_command, ssh_argv
 
 
@@ -24,8 +25,10 @@ def parse_collector(line: str) -> Entry | None:
         return None
     if not isinstance(d, dict) or "m" not in d:
         return None
+    source = str(d.get("o", "?"))
+    family = d["g"] if d.get("g") in FAMILIES else journal.family_for_source(source)   # older collectors send none
     return Entry(d.get("l", "info"), str(d.get("o", "?")), str(d["m"]), d.get("t"), feed=str(d.get("f", "")),
-                 fields=fields_from(d.get("x")), quiet=bool(d.get("q")))
+                 fields=fields_from(d.get("x")), quiet=bool(d.get("q")), family=family, kind=str(d.get("k", "")))
 
 
 def collector_cursor(text: str, rec) -> str | None:

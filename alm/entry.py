@@ -13,6 +13,9 @@ from types import MappingProxyType
 from typing import Mapping, Union
 
 LEVELS = ("debug", "info", "warn", "error")
+# Eight fixed families (DESIGN 4.9): the glyph on the glass and the grouping in the module. Not extensible on
+# purpose: a small vocabulary is what makes shapes readable at a glance. Anything that fits nowhere is "app".
+FAMILIES = ("security", "web", "network", "system", "jobs", "data", "mail", "app")
 ALIASES = {"warning": "warn", "err": "error", "fatal": "error", "critical": "error", "trace": "debug"}
 EMPTY: Mapping[str, Union[str, int]] = MappingProxyType({})
 
@@ -23,10 +26,12 @@ class Entry:
 
     `t` is the time the log itself gives: an epoch float, or for plain text lines only a `HH:MM:SS` label
     without a date (shown as is, recorded at arrival time), or None (arrival time is used).
-    `feed` names the feed that produced it. `fields` holds structured facts with fixed names where they apply
-    (`ip`, `port`, `user`, `path`, `status`, `proto`, `jail`, `action`, `who`, `verb`, `subject`); lenses, trace
-    and the burst detector read these instead of message text. `quiet` means record it but never display it
-    (a Caddy asset folded into the page view that loaded it).
+    `feed` names the feed that produced it and `family` its family (one of FAMILIES). `fields` holds structured
+    facts with fixed names where they apply (`ip` the remote address, `port` the local port being reached,
+    `user`, `path`, `status`, `proto`, `jail`, `action`, `who`, `verb`, `subject`); lenses, trace and the burst
+    detector read these instead of message text. `probe` marks an entry that counts toward burst detection for
+    its `ip`. `kind` is the explanation signature a pattern feed assigns (`feed:<name>:<rule>`), empty otherwise.
+    `quiet` means record it but never display it (a Caddy asset folded into the page view that loaded it).
     """
     level: str
     source: str
@@ -35,6 +40,9 @@ class Entry:
     feed: str = ""
     fields: Mapping[str, Union[str, int]] = field(default_factory=lambda: EMPTY)
     quiet: bool = False
+    family: str = "app"
+    probe: bool = False
+    kind: str = ""
 
     def replace(self, **changes) -> "Entry":
         """A copy with some attributes changed (dataclasses.replace, kept short at call sites)."""
