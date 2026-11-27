@@ -60,7 +60,7 @@ def test_sink_raises_a_burst_alert_as_an_entry(tmp_path):
 def run_stream(db, *extra):
     out = subprocess.run([sys.executable, os.path.join(ROOT, "alm_collector.py"), "stream", "--db", str(db),
                           "--once", *extra], capture_output=True, text=True, timeout=30)
-    return [json.loads(line) for line in out.stdout.splitlines() if line.strip()]
+    return [r for r in (json.loads(line) for line in out.stdout.splitlines() if line.strip()) if "hello" not in r]
 
 
 def test_stream_resumes_after_a_cursor_and_restarts_when_the_store_changed(tmp_path):
@@ -206,3 +206,32 @@ async def test_a_collector_follows_a_file_with_a_compiled_pattern_feed(tmp_path)
     finally:
         daemon.terminate()
         await daemon.wait()
+
+
+def test_the_stream_opens_with_a_hello_that_names_the_collectors_feeds(tmp_path):
+    db = tmp_path / "c.db"
+    ac.Store(str(db)).flush()
+    out = subprocess.run([sys.executable, os.path.join(ROOT, "alm_collector.py"), "stream", "--db", str(db), "--once"],
+                         capture_output=True, text=True, timeout=30).stdout.splitlines()
+    first = json.loads(out[0])["hello"]
+    assert first["v"] == 2 and first["store"] == ac.Store(str(db)).id
+    names = {f["name"]: f for f in first["feeds"]}
+    assert names["sshd"] == {"name": "sshd", "title": "OpenSSH server", "family": "security", "kind": "python"}
+    assert names["postfix"]["kind"] == "pattern" and len(names["postfix"]["rev"]) == 6
+
+
+def test_a_screen_keeps_the_catalogue_and_warns_once_about_a_newer_collector():
+    from alm.engine import RainEngine
+    e = RainEngine(mock=False)
+    w = sync.CollectorWatch(e, "myserver")
+    hello = {"hello": {"v": 2, "store": "abc", "feeds": [{"name": "postfix", "title": "Postfix mail server",
+                                                          "family": "mail", "kind": "pattern", "rev": "eab68e"}]}}
+    assert w(json.dumps(hello, separators=(",", ":"))) is None
+    assert e.snapshot()["feeds"] == {"myserver": [{"name": "postfix", "title": "Postfix mail server", "family": "mail",
+                                                   "kind": "pattern", "rev": "eab68e"}]}
+    newer = json.dumps({"hello": {"v": 3, "feeds": []}}, separators=(",", ":"))
+    w(newer)
+    w(newer)
+    assert [s.message for s in e.streams if s.source == "alm"] == [
+        "collector on myserver speaks protocol 3, this screen 2: update this screen"]
+    assert w('{"hello": "garbage"}') is None

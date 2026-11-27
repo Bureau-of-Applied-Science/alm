@@ -45,9 +45,13 @@ class CollectorWatch:
 
     def __init__(self, engine, label: str) -> None:
         self.engine, self.label, self.stale = engine, label, False
+        self.warned_version = False
 
     def __call__(self, line: str):
         rec = parse_collector(line)
+        if rec is None and line.startswith('{"hello"'):
+            self._hello(line)
+            return None
         if rec is None and '"hb"' in line:
             try:
                 d = json.loads(line)
@@ -63,6 +67,23 @@ class CollectorWatch:
                 self.engine.ingest("info", "alm", f"collector on {self.label} is collecting again")
             self.stale = stale
         return rec
+
+    def _hello(self, line: str) -> None:
+        try:
+            h = json.loads(line)["hello"]
+        except (ValueError, KeyError, TypeError):
+            return
+        if not isinstance(h, dict):
+            return
+        feeds = [f for f in h.get("feeds") or [] if isinstance(f, dict) and isinstance(f.get("name"), str)]
+        self.engine.set_catalogue(self.label, feeds)
+        v = h.get("v")
+        if isinstance(v, int) and v > PROTOCOL and not self.warned_version:
+            self.warned_version = True
+            self.engine.ingest("warn", "alm", f"collector on {self.label} speaks protocol {v}, this screen {PROTOCOL}: update this screen")
+
+
+PROTOCOL = 2        # what this screen understands of a collector stream (alm/collector.py PROTOCOL)
 
 
 async def tail_collector(engine: RainEngine, host: str | None, backfill_hours: float = 24,

@@ -205,6 +205,18 @@ def _follow_file(sink: Sink, path: str, parser: str, sudo: bool):
                                cursor_of=follow.time_cursor, resume="time")
 
 
+PROTOCOL = 2        # 1: entry lines and heartbeats; 2: adds this hello line and the optional f, x, g, k keys
+
+
+def hello(store: "Store") -> dict:
+    """The first line of every stream: the protocol version, the store, and the feeds this collector runs, so a
+    screen can name and group feeds it has no code for (docs/spec/P2b-pattern-feeds.md). Screens that predate
+    it ignore it: it has no `m`."""
+    feeds = [{"name": f.name, "title": f.title, "family": f.family, "kind": f.kind,
+              **({"rev": f.spec["rev"]} if f.spec else {})} for f in sorted(feed.all_feeds().values(), key=lambda f: f.name)]
+    return {"hello": {"v": PROTOCOL, "store": store.id, "feeds": feeds}}
+
+
 def stream(args) -> None:
     """Print entries after the cursor as JSON lines, then follow. Heartbeats show the link is alive."""
     path = os.path.expanduser(args.db)
@@ -218,6 +230,7 @@ def stream(args) -> None:
             seq = int(n)
     if seq is None:
         seq = store.seq_before(args.since) if args.since else 0
+    print(json.dumps(hello(store), separators=(",", ":")), flush=True)
     last_beat = 0.0
     while True:
         rows = store.after(seq)

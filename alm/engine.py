@@ -168,6 +168,7 @@ class RainEngine:
         self._paused_wall = 0.0                  # wall time the live pause began: where the catch-up replay starts
         self._away_since: Optional[float] = None
         self.burst = BurstDetector()
+        self.catalogue: dict[str, list] = {}   # collector link -> the feeds it runs (sync.CollectorWatch)
         self.local_bursts = True       # False when a collector on the watched host raises the alerts
         self._tokens = INFO_PER_SEC     # token bucket for info/debug ingest
         self._tokens_at = time.monotonic()
@@ -569,4 +570,11 @@ class RainEngine:
             "live_paused": self.live_paused,
             "playback": self._playback_event("snapshot") if self.playback is not None else None,
             "streams": [s.to_dict(now) for s in self.streams],
+            "feeds": self.catalogue,
         }
+
+    def set_catalogue(self, link: str, feeds: list) -> None:
+        """The feeds a followed collector runs (its stream's hello line), for naming and grouping (P3, P4)."""
+        self.catalogue[link] = [{k: f.get(k) for k in ("name", "title", "family", "kind", "rev") if f.get(k) is not None}
+                                for f in feeds]
+        self._broadcast({"type": "feeds", "feeds": self.catalogue})
