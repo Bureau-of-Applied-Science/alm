@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from alm.entry import Context, Entry
+from alm.entry import Context, Entry, facts
 from alm.feed import Feed
 
 UFW = re.compile(r"\[UFW (?P<act>\w+)\].*?SRC=(?P<src>\S+).*?PROTO=(?P<proto>\w+)(?:.*?DPT=(?P<dpt>\d+))?")
@@ -22,12 +22,17 @@ def parse_ufw(msg: str) -> tuple[str, str, str] | None:
     return "info", "ufw", f"{m['act'].lower()} {m['proto']} {m['src']}{where}"
 
 
+def ufw_fields(msg: str):
+    m = UFW.search(msg)
+    return facts(ip=m["src"], port=int(m["dpt"]) if m["dpt"] else None, proto=m["proto"], action=m["act"].lower())
+
+
 def parse_record(d: dict, entry: Entry, ctx: Context) -> Entry | None:
     got = parse_ufw(entry.message)
     if not got:
         return entry
     level, source, message = got
-    return entry.replace(level=level, source=source, message=message, feed="ufw")
+    return entry.replace(level=level, source=source, message=message, feed="ufw", fields=ufw_fields(entry.message))
 
 
 FEED = Feed(name="ufw", title="UFW firewall (kernel)", parse_record=parse_record, match={"identifier": "kernel"},

@@ -148,3 +148,25 @@ def test_store_liveness_age(tmp_path):
     assert s.alive_age() is None
     s.touch()
     assert 0 <= s.alive_age() < 2
+
+
+def test_feed_and_fields_travel_the_stream_and_old_lines_still_parse(tmp_path):
+    import sqlite3
+    db = tmp_path / "c.db"
+    old = sqlite3.connect(db)                           # a collector store from before P2a
+    old.execute("CREATE TABLE entries(seq INTEGER PRIMARY KEY AUTOINCREMENT, t REAL NOT NULL, level TEXT NOT NULL, "
+                "source TEXT NOT NULL, message TEXT NOT NULL, quiet INTEGER NOT NULL DEFAULT 0)")
+    old.execute("INSERT INTO entries(t, level, source, message) VALUES (1.0, 'info', 'x', 'before')")
+    old.commit(); old.close()
+    s = ac.Store(str(db))
+    s.add(2.0, "warn", "sshd", "Invalid user x from 198.51.100.7 port 22", feed="sshd",
+          fields={"ip": "198.51.100.7", "port": 22, "user": "x"})
+    s.flush()
+    lines = run_stream(db)
+    assert "f" not in lines[0] and "x" not in lines[0]                  # nothing to say: keys left out
+    assert lines[1]["f"] == "sshd" and lines[1]["x"] == {"ip": "198.51.100.7", "port": 22, "user": "x"}
+    e = tail.parse_collector(json.dumps(lines[1]))
+    assert (e.feed, dict(e.fields)) == ("sshd", {"ip": "198.51.100.7", "port": 22, "user": "x"})
+    legacy = tail.parse_collector('{"c":"a:1","t":5.0,"l":"warn","o":"sshd","m":"hi","q":0}')
+    assert (legacy.feed, dict(legacy.fields)) == ("", {})
+    assert tail.parse_collector('{"c":"a:1","t":5.0,"l":"info","o":"x","m":"m","x":"not an object"}').fields == {}

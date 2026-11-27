@@ -117,3 +117,32 @@ async def test_journal_first_sync_loads_the_backlog_into_history_only(monkeypatc
     assert [r[3] for r in h.between(0, 2e9) if r[2] == "x"] == [f"old {i}" for i in range(5)]
     assert not [s for s in e.streams if s.message.startswith("old")]      # history only, nothing displayed
     assert h.get_cursor("journal:local") == "c4"
+
+
+def test_an_old_history_file_gains_feed_and_fields_and_keeps_its_rows(tmp_path):
+    import sqlite3
+    path = tmp_path / "old.db"
+    db = sqlite3.connect(path)                          # the schema before P2a
+    db.execute("CREATE TABLE entries(t REAL NOT NULL, level TEXT NOT NULL, source TEXT NOT NULL, message TEXT NOT NULL)")
+    db.execute("CREATE UNIQUE INDEX ux_entries ON entries(t, source, message)")
+    db.execute("INSERT INTO entries VALUES (1.0, 'warn', 'sshd', 'old row')")
+    db.commit(); db.close()
+    h = History(path)
+    h.add(2.0, "warn", "sshd", "new row", "sshd", {"ip": "198.51.100.7", "port": 22})
+    assert h.between(0, 10) == [(1.0, "warn", "sshd", "old row"), (2.0, "warn", "sshd", "new row")]
+    rows = sqlite3.connect(path).execute("SELECT message, feed, fields FROM entries ORDER BY t").fetchall()
+    assert rows == [("old row", "", ""), ("new row", "sshd", '{"ip":"198.51.100.7","port":22}')]
+    History(path)                                       # opening again migrates nothing twice
+
+
+def test_the_engine_stores_an_entrys_feed_and_fields():
+    import sqlite3  # noqa: F401
+    from alm.entry import Entry, facts
+    e = RainEngine(mock=False, history=History(":memory:"))
+    e.ingest_entry(Entry("warn", "sshd", "Invalid user x from 198.51.100.7 port 22", 5.0, feed="sshd",
+                         fields=facts(ip="198.51.100.7", port=22)))
+    e.record_entry(Entry("info", "caddy", "quiet asset", 6.0, feed="caddy", fields=facts(verb="loaded"), quiet=True))
+    e.history.flush()
+    rows = e.history._db.execute("SELECT message, feed, fields FROM entries ORDER BY t").fetchall()
+    assert rows == [("Invalid user x from 198.51.100.7 port 22", "sshd", '{"ip":"198.51.100.7","port":22}'),
+                    ("quiet asset", "caddy", '{"verb":"loaded"}')]

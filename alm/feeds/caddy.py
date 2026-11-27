@@ -18,7 +18,7 @@ import json
 import re
 import time
 
-from alm.entry import Context, Entry
+from alm.entry import Context, Entry, facts
 from alm.feed import Feed
 
 BOT_UA = re.compile(r"([A-Za-z][\w.\-]*?(?:bot|crawler|spider|slurp|externalhit|scanner))\b", re.I)
@@ -78,7 +78,9 @@ def _caddy(line: str):
     note = " (cached)" if status == 304 else f" ({status})" if status >= 300 else ""
     ip = req.get("client_ip") or req.get("remote_ip", "")
     ts = float(d["ts"]) if isinstance(d.get("ts"), (int, float)) else None
-    return (level, "caddy", f"{who_caddy(ua)} {verb} {path}{note} from {ip}", ts), (ip, ua), verb
+    who = who_caddy(ua)
+    fields = facts(ip=ip, path=uri[:200], status=status, who=who, verb=verb)
+    return (level, "caddy", f"{who} {verb} {path}{note} from {ip}", ts), (ip, ua), verb, fields
 
 
 SERVICE_SUBJECT_KEYS = ("identifier", "identifiers", "names", "subjects", "server_name", "storage", "remote")
@@ -137,16 +139,16 @@ class CaddyFold:
         got = _caddy(line)
         if not got:
             return None
-        rec, key, verb = got
+        rec, key, verb, fields = got
         t = rec[3] if rec[3] is not None else time.time()
         if verb == "loaded" and 0 <= t - self._viewing.get(key, -1e18) <= self.FOLD_S:
             self._viewing[key] = t
-            return Entry(*rec, feed="caddy", quiet=True)
+            return Entry(*rec, feed="caddy", fields=fields, quiet=True)
         if verb == "viewed":
             self._viewing[key] = t
             if len(self._viewing) > self.MAX_VISITORS:
                 self._viewing = {k: v for k, v in self._viewing.items() if t - v <= self.FOLD_S}
-        return Entry(*rec, feed="caddy")
+        return Entry(*rec, feed="caddy", fields=fields)
 
 
 def parse_record(d: dict, entry: Entry, ctx: Context) -> Entry | None:
@@ -154,11 +156,12 @@ def parse_record(d: dict, entry: Entry, ctx: Context) -> Entry | None:
     got = _caddy(entry.message)
     if got:
         level, _, msg, _ = got[0]
-        return entry.replace(level=level, message=msg, feed="caddy")
+        return entry.replace(level=level, message=msg, feed="caddy", fields=got[3])
     svc = caddy_service(entry.message)
     if svc:
         level, msg = svc
-        return entry.replace(level=level, message=msg, feed="caddy")
+        subject = msg.partition(" · ")[2]
+        return entry.replace(level=level, message=msg, feed="caddy", fields=facts(subject=subject))
     return entry.replace(feed="caddy")
 
 

@@ -5,6 +5,9 @@ Standard library only: the collector imports this on servers that have nothing e
 """
 from __future__ import annotations
 
+import ipaddress
+import json
+import re
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Mapping, Union
@@ -42,6 +45,36 @@ class Entry:
 def facts(**kw) -> Mapping[str, Union[str, int]]:
     """Fields without the empty ones, read-only."""
     return MappingProxyType({k: v for k, v in kw.items() if v not in (None, "")})
+
+
+def fields_json(fields: Mapping) -> str:
+    """Fields as stored and streamed: compact JSON, or "" when there are none."""
+    return json.dumps(dict(fields), sort_keys=True, separators=(",", ":")) if fields else ""
+
+
+def fields_from(value) -> Mapping[str, Union[str, int]]:
+    """Fields back from storage or the wire: a JSON object (string or already decoded), anything else is none."""
+    if isinstance(value, str) and value:
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return EMPTY
+    if not isinstance(value, dict):
+        return EMPTY
+    return MappingProxyType({str(k): v for k, v in value.items() if isinstance(v, (str, int)) and not isinstance(v, bool)})
+
+
+_ADDR = re.compile(r"(?<![\w.:/])((?:\d{1,3}\.){3}\d{1,3}|[0-9A-Fa-f]{0,4}:[0-9A-Fa-f:.]*[0-9A-Fa-f])(?![\w.:])")
+
+
+def first_ip(text: str) -> Union[str, None]:
+    """The first IPv4 or IPv6 address in a text, validated, or None."""
+    for m in _ADDR.finditer(text):
+        try:
+            return str(ipaddress.ip_address(m.group(1)))
+        except ValueError:
+            continue
+    return None
 
 
 @dataclass

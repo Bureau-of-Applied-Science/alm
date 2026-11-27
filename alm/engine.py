@@ -297,7 +297,7 @@ class RainEngine:
         """History only: no display, no burst detection. Used for sync. `quiet` marks a folded Caddy asset;
         the engine does not need it (sinks that store it, like the collector, do)."""
         if self.history:
-            self.history.add(self._epoch_and_label(e.t)[0], e.level, e.source, e.message)
+            self.history.add(self._epoch_and_label(e.t)[0], e.level, e.source, e.message, e.feed, e.fields)
 
     DESK_KINDS = {"opened": "info", "input": "warn", "dismissed": "warn"}
 
@@ -319,7 +319,7 @@ class RainEngine:
         level, source, message = e.level, e.source, e.message
         epoch, ts = self._epoch_and_label(e.t)
         if self.history:
-            self.history.add(epoch, level, source, message)     # before any gating: playback needs the evidence
+            self.history.add(epoch, level, source, message, e.feed, e.fields)   # before any gating: playback needs the evidence
         alert = (self.burst.observe(time.monotonic(), level, source, message)   # before sampling can drop evidence
                  if self.local_bursts else None)
         if alert:

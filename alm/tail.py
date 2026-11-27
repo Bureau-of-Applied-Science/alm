@@ -14,7 +14,7 @@ import tempfile
 import time
 
 from alm import feed
-from alm.entry import Context, Entry, as_entry
+from alm.entry import Context, Entry, as_entry, fields_from
 from alm.feed import route
 from alm.feeds import journal, plain
 
@@ -226,7 +226,8 @@ def parse_collector(line: str) -> Entry | None:
         return None
     if not isinstance(d, dict) or "m" not in d:
         return None
-    return Entry(d.get("l", "info"), str(d.get("o", "?")), str(d["m"]), d.get("t"), quiet=bool(d.get("q")))
+    return Entry(d.get("l", "info"), str(d.get("o", "?")), str(d["m"]), d.get("t"), feed=str(d.get("f", "")),
+                 fields=fields_from(d.get("x")), quiet=bool(d.get("q")))
 
 
 def collector_cursor(text: str, rec) -> str | None:
