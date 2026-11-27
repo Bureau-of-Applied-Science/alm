@@ -1,0 +1,23 @@
+# Packaging for `uv tool install` / `pip install` (P5 adds the collector and screen roles to the same command).
+# The checkout still runs without installing: `.venv/bin/python main.py`, `.venv/bin/python -m alm feed ...`.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "alm"
+version = "0.2.0"
+description = "ALM-1 Ambient Log Monitor: server logs as ambient digital rain"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"           # the collector role; screens and the feed tools need 3.11 (tomllib)
+dependencies = []                     # the collector needs only the standard library
+
+[project.optional-dependencies]
+screen = ["textual>=0.60", "fastapi", "uvicorn[standard]", "websockets"]
+
+[project.scripts]
+alm = "alm.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["alm*"]

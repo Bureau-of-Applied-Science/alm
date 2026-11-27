@@ -1,0 +1,28 @@
+connect from unknown[203.0.113.9]
+NOQUEUE: reject: RCPT from unknown[203.0.113.9]: 554 5.7.1 Service unavailable; Client host [203.0.113.9] blocked using zen.example.org; from=<x@example.org> to=<user@example.com> proto=ESMTP helo=<example.org>
+disconnect from unknown[203.0.113.9] ehlo=1 mail=1 rcpt=0/1 quit=1 commands=3/4
+connect from mail.example.net[192.0.2.25]
+3F2A81C0D2: client=mail.example.net[192.0.2.25]
+3F2A81C0D2: message-id=<20270115080001.3F2A81C0D2@example.net>
+3F2A81C0D2: from=<user@example.net>, size=2314, nrcpt=1 (queue active)
+3F2A81C0D2: to=<user@example.com>, relay=local, delay=0.12, delays=0.1/0/0/0.02, dsn=2.0.0, status=sent (delivered to mailbox)
+3F2A81C0D2: removed
+disconnect from mail.example.net[192.0.2.25] ehlo=2 starttls=1 mail=1 rcpt=1 data=1 quit=1 commands=7
+connect from unknown[198.51.100.23]
+warning: unknown[198.51.100.23]: SASL LOGIN authentication failed: UGFzc3dvcmQ6
+lost connection after AUTH from unknown[198.51.100.23]
+disconnect from unknown[198.51.100.23] ehlo=1 auth=0/1 commands=1/2
+connect from unknown[198.51.100.23]
+warning: unknown[198.51.100.23]: SASL PLAIN authentication failed:
+lost connection after AUTH from unknown[198.51.100.23]
+disconnect from unknown[198.51.100.23] ehlo=1 auth=0/1 commands=1/2
+7B1C40A112: to=<user@example.org>, relay=mx.example.org[192.0.2.30]:25, delay=3.1, delays=0.1/0/3/0, dsn=4.7.1, status=deferred (host mx.example.org[192.0.2.30] said: 450 4.7.1 try again later)
+7B1C40A112: to=<nobody@example.org>, relay=mx.example.org[192.0.2.30]:25, delay=1.2, delays=0.1/0/1/0, dsn=5.1.1, status=bounced (host mx.example.org[192.0.2.30] said: 550 5.1.1 user unknown)
+9D3E5F0A21: to=<user@example.net>, relay=mx.example.net[192.0.2.25]:25, delay=0.8, delays=0.1/0/0.4/0.3, dsn=2.0.0, status=sent (250 2.0.0 OK)
+connect from unknown[2001:db8::44]
+lost connection after CONNECT from unknown[2001:db8::44]
+disconnect from unknown[2001:db8::44] commands=0/0
+connect from unknown[203.0.113.77]
+NOQUEUE: reject: RCPT from unknown[203.0.113.77]: 450 4.7.25 Client host rejected: cannot find your hostname, [203.0.113.77]; from=<x@example.org> to=<user@example.com> proto=ESMTP helo=<example.org>
+disconnect from unknown[203.0.113.77] ehlo=1 mail=1 rcpt=0/1 quit=1 commands=3/4
+warning: hostname host1.example does not resolve to address 203.0.113.77: Name or service not known

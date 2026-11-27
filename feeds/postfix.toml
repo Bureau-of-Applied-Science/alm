@@ -1,0 +1,88 @@
+# The worked example for docs/adding-a-feed.md. Lines reach it through the journal, so a rule sees the message
+# only (`journalctl -t postfix/smtpd -o cat` shows exactly that), not the "postfix/smtpd[1234]:" prefix.
+name   = "postfix"
+title  = "Postfix mail server"
+family = "mail"
+about  = """
+Postfix logs every connection, rejection and delivery through syslog, one identifier per daemon
+(postfix/smtpd, postfix/smtp, postfix/qmgr...). Rejections before a message is queued (NOQUEUE) and failed
+SMTP logins are almost always spam sources or password guessing, so they are warn and count toward bursts.
+Connect and disconnect lines are constant background and are shown at info and debug.
+"""
+
+[source]
+journal = { SYSLOG_IDENTIFIER = "postfix/*" }
+
+[[rule]]
+match = 'NOQUEUE: reject: RCPT from [^\[]*\[(?P<ip>[0-9a-fA-F.:]+)\]: (?P<status>\d{3})'
+level = "warn"
+say   = "rejected mail from {ip} ({status})"
+probe = true
+what  = "The mail server refused a message before accepting it."
+why   = "Usually a spam source, a blocklisted address or a sender that failed a check such as SPF or a bad HELO."
+
+[[rule]]
+match = '\[(?P<ip>[0-9a-fA-F.:]+)\]: SASL (?P<mech>\w+) authentication failed'
+level = "warn"
+say   = "failed mail login from {ip}"
+probe = true
+what  = "Someone tried to log in to send mail through this server and the password was wrong."
+why   = "Almost always a bot guessing passwords for common account names."
+
+[[rule]]
+match = 'to=<(?P<to>[^>]+)>.*status=sent'
+level = "info"
+say   = "delivered mail to {to}"
+what  = "A message left this server and the receiving server accepted it."
+why   = "Normal outgoing or relayed mail."
+
+[[rule]]
+match = 'to=<(?P<to>[^>]+)>.*status=deferred'
+level = "warn"
+say   = "mail to {to} is delayed"
+what  = "The receiving server could not take a message right now; Postfix will try again later."
+why   = "The other side is busy, greylisting, or temporarily unreachable. It becomes a bounce only after days."
+
+[[rule]]
+match = 'to=<(?P<to>[^>]+)>.*status=bounced'
+level = "error"
+say   = "mail to {to} bounced"
+what  = "A message could not be delivered and was returned to its sender."
+why   = "The address does not exist, the mailbox is full, or the receiving server refused it for good."
+
+[[rule]]
+match = '^connect from [^\[]*\[(?P<ip>[0-9a-fA-F.:]+)\]'
+level = "info"
+say   = "mail connection from {ip}"
+what  = "Another server or a client opened an SMTP connection."
+why   = "Every incoming message, and every spam attempt, starts with one."
+
+[[rule]]
+match = '^lost connection after (?P<stage>[A-Z]+) from [^\[]*\[(?P<ip>[0-9a-fA-F.:]+)\]'
+level = "info"
+say   = "{ip} dropped the mail connection after {stage}"
+what  = "The other side hung up in the middle of the SMTP conversation."
+why   = "Scanners do this on purpose; so do clients that changed their mind or lost their network."
+
+[[rule]]
+match = '^disconnect from [^\[]*\[(?P<ip>[0-9a-fA-F.:]+)\]'
+level = "debug"
+say   = "{ip} disconnected from mail"
+what  = "An SMTP connection ended normally."
+why   = "Postfix logs the end of every connection with a summary of the commands used."
+
+[otherwise]
+level = "debug"
+say   = "{line}"
+
+[[sample]]
+line   = "NOQUEUE: reject: RCPT from unknown[203.0.113.9]: 554 5.7.1 Service unavailable; Client host [203.0.113.9] blocked"
+expect = { level = "warn", message = "rejected mail from 203.0.113.9 (554)", ip = "203.0.113.9", status = 554 }
+
+[[sample]]
+line   = "warning: unknown[198.51.100.23]: SASL LOGIN authentication failed: UGFzc3dvcmQ6"
+expect = { level = "warn", message = "failed mail login from 198.51.100.23", ip = "198.51.100.23" }
+
+[[sample]]
+line   = "3F2A81C0D2: to=<user@example.com>, relay=mx.example.net[192.0.2.25]:25, delay=0.9, status=sent (250 2.0.0 OK)"
+expect = { level = "info", message = "delivered mail to user@example.com", to = "user@example.com" }
