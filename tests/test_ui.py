@@ -5,7 +5,7 @@ import time
 import pytest
 from PIL import Image
 
-from test_browser import Server, browser, page_for  # noqa: F401  (browser is a fixture)
+from test_browser import Server, browser, click_uncovered, page_for  # noqa: F401  (browser is a fixture)
 
 
 @pytest.fixture
@@ -107,7 +107,7 @@ def test_screensaver_streams_are_interactive(server, browser):
     assert pg.evaluate("getComputedStyle(document.querySelector('.stream')).pointerEvents") != "none"
     assert not pg.locator("header.chrome").is_visible()
     pause_mid_lane(pg)                 # a drifting target is never "stable" to Playwright
-    pg.locator(".stream").first.click()
+    click_uncovered(pg, pg.locator(".stream").first)
     pg.wait_for_selector("#detailPanel:not(.hidden)")
     pg.mouse.move(300, 300); pg.mouse.move(900, 500)           # plain movement does not leave
     assert not left(pg)
@@ -207,7 +207,7 @@ def test_closing_the_window_that_caught_a_drop_releases_it(server, browser):
     server.emit("error", "t", "caught then abandoned")
     pg.wait_for_selector(".stream")
     pause_mid_lane(pg)
-    pg.locator(".stream").first.click()
+    click_uncovered(pg, pg.locator(".stream").first)
     pg.wait_for_selector("#detailPanel:not(.hidden)")
     assert len(caught_in_state(server)) == 1
     pg.context.close()                                      # the window goes away without releasing
@@ -227,7 +227,7 @@ def test_leaving_the_screensaver_with_a_catch_open_does_not_strand_it(server, br
     server.emit("error", "t", "swipe away while reading")
     pg.wait_for_selector(".stream")
     pause_mid_lane(pg)
-    pg.locator(".stream").first.click()
+    click_uncovered(pg, pg.locator(".stream").first)
     pg.wait_for_selector("#detailPanel:not(.hidden)")
     swipe(pg, (W - 3, 600), (W - 140, 605))
     assert left(pg)

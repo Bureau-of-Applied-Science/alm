@@ -5,6 +5,7 @@ import pytest
 
 from alm.history import History
 from alm.engine import RainEngine
+from conftest import cancel_and_reap  # noqa: E402
 
 
 def test_roundtrip_ordering_and_window():
@@ -111,8 +112,7 @@ async def test_journal_first_sync_loads_the_backlog_into_history_only(monkeypatc
         await asyncio.sleep(0.01)
         if h.get_cursor("journal:local") == "c4":
             break
-    t.cancel()
-    await asyncio.gather(t, return_exceptions=True)
+    await cancel_and_reap(t)
     assert seen[0][seen[0].index("--since") + 1] == "24 hours ago"      # no cursor yet: first-run window
     assert [r[3] for r in h.between(0, 2e9) if r[2] == "x"] == [f"old {i}" for i in range(5)]
     assert not [s for s in e.streams if s.message.startswith("old")]      # history only, nothing displayed

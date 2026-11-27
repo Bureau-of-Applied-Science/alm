@@ -5,6 +5,7 @@ import pytest
 
 from alm.engine import RainEngine
 from alm.tail import parse_journal, parse_line, tail_file
+from conftest import cancel_and_reap  # noqa: E402
 
 
 def test_parse_plain():
@@ -49,7 +50,7 @@ async def test_tail_file_follows_appends_and_truncation(tmp_path):
     p.write_text("[01:00:03] ERROR s after truncate\n")
     await asyncio.sleep(0.5)
     assert e.streams[-1].message == "after truncate"
-    t.cancel()
+    await cancel_and_reap(t)
 
 
 # ---- remote-source parsers, using line shapes sampled from a real Ubuntu server ----
@@ -141,7 +142,7 @@ async def test_follow_command_ingests_then_announces_loss_and_restarts(monkeypat
         msgs = [s.message for s in e.streams]
         if "lost fake host, retrying" in msgs and msgs.count("hello") >= 2:
             break
-    t.cancel()
+    await cancel_and_reap(t)
     msgs = [s.message for s in e.streams]
     assert msgs[:2] == ["hello", "world"]
     assert "lost fake host, retrying" in msgs
@@ -153,12 +154,12 @@ async def test_follow_command_records_history_only_records_without_displaying(mo
     seen = []
     e.record = lambda *a, **kw: seen.append(a + (kw.get("quiet"),))
     parse = lambda ln: HistoryOnly(("info", "t", ln.strip(), None)) if ln.strip() else None
-    t = asyncio.create_task(follow_command(e, ["sh", "-c", "echo quiet; sleep 5"], parse, "h"))
+    t = asyncio.create_task(follow_command(e, ["sh", "-c", "echo quiet; exec sleep 5"], parse, "h"))
     for _ in range(100):
         await asyncio.sleep(0.02)
         if seen:
             break
-    t.cancel()
+    await cancel_and_reap(t)
     assert seen == [("info", "t", "quiet", None, True)] and not any(s.message == "quiet" for s in e.streams)
 
 
@@ -168,7 +169,7 @@ async def test_follow_command_survives_missing_binary(monkeypatch):
     monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
     t = asyncio.create_task(follow_command(e, ["definitely-not-a-command-xyz"], lambda l: None, "ghost"))
     await asyncio.sleep(0.2)
-    t.cancel()
+    await cancel_and_reap(t)
     assert [s.message for s in e.streams][:1] == ["lost ghost, retrying"]
 
 
@@ -265,9 +266,7 @@ async def test_journal_sync_records_old_entries_shows_fresh_ones_and_stores_the_
     t = asyncio.create_task(tail.follow_command(e, ["sh", "-c", script], parse_journal, "h",
                                                 key="k", cursor_of=tail.journal_cursor))
     await asyncio.sleep(0.3)
-    t.cancel()
-    await asyncio.gather(t, return_exceptions=True)
-    await asyncio.sleep(0.2)                           # let the shielded child reap finish
+    await cancel_and_reap(t)
     assert e.history.get_cursor("k") == "c2"
     assert e.history.count() >= 2
     msgs = [s.message for s in e.streams]
@@ -290,9 +289,7 @@ async def test_follow_command_passes_the_stored_cursor_to_each_restart(monkeypat
         if len(seen) >= 3:
             break
         await asyncio.sleep(0.01)
-    t.cancel()
-    await asyncio.gather(t, return_exceptions=True)
-    await asyncio.sleep(0.2)                           # let the shielded child reap finish
+    await cancel_and_reap(t)
     assert seen[:3] == ["start", "c1", "c2"]
 
 
@@ -305,9 +302,7 @@ async def test_a_cursor_the_journal_rejects_is_dropped(monkeypatch):
     t = asyncio.create_task(tail.follow_command(e, ["sh", "-c", "exit 1"], parse_journal, "h",
                                                 key="k", cursor_of=tail.journal_cursor))
     await asyncio.sleep(0.3)
-    t.cancel()
-    await asyncio.gather(t, return_exceptions=True)
-    await asyncio.sleep(0.2)                           # let the shielded child reap finish
+    await cancel_and_reap(t)
     assert e.history.get_cursor("k") is None
 
 
@@ -320,12 +315,10 @@ async def test_time_resume_skips_what_history_already_has(monkeypatch):
     e.history.set_cursor("k", repr(now - 5000))
     recs = {"a": ("info", "x", "a", now - 9000), "b": ("info", "x", "b", now - 4000)}
     monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
-    t = asyncio.create_task(tail.follow_command(e, ["sh", "-c", "echo a; echo b; sleep 5"], lambda l: recs[l.strip()],
+    t = asyncio.create_task(tail.follow_command(e, ["sh", "-c", "echo a; echo b; exec sleep 5"], lambda l: recs[l.strip()],
                                                 "h", key="k", cursor_of=tail.time_cursor, resume="time"))
     await asyncio.sleep(0.3)
-    t.cancel()
-    await asyncio.gather(t, return_exceptions=True)
-    await asyncio.sleep(0.2)                           # let the shielded child reap finish
+    await cancel_and_reap(t)
     assert [r[3] for r in e.history.between(0, now + 1)] == ["b"]
     assert float(e.history.get_cursor("k")) == now - 4000
 

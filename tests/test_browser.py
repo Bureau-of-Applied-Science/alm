@@ -84,6 +84,22 @@ def page_for(browser, url):
     return pg
 
 
+def click_uncovered(pg, locator):
+    """Click a point of the element that is really on top. A stream can sit under fixed furniture (the
+    timeline toggle at the lower right covered the middle of a caught stream in a bottom lane: a real
+    flake, 2026-11-27), and a person would click the part they can see."""
+    pt = locator.evaluate("""e => {
+        const r = e.getBoundingClientRect(), y = r.top + r.height / 2;
+        for (let x = r.left + 4; x < r.right; x += 8) {
+            if (x < 0 || x >= innerWidth) continue;
+            const hit = document.elementFromPoint(x, y);
+            if (hit && e.contains(hit)) return [x, y];
+        }
+        return null; }""")
+    assert pt, "the element is entirely covered"
+    pg.mouse.click(*pt)
+
+
 def first_spawn_id(ws):
     json.loads(ws.recv())                         # snapshot
     while True:
@@ -107,7 +123,7 @@ def test_caught_on_connect(server, browser):
         x1 = caught.first.evaluate("e=>e.getBoundingClientRect().left")
         time.sleep(1.5)
         assert caught.first.evaluate("e=>e.getBoundingClientRect().left") == pytest.approx(x1, abs=0.5)
-        caught.first.click()                       # already caught: opens detail directly
+        click_uncovered(pg, caught.first)          # already caught: opens detail directly
         assert pg.locator("#detailPanel:not(.hidden)").count() == 1
         pg.mouse.click(5, 5)                        # click outside releases
         time.sleep(0.5)

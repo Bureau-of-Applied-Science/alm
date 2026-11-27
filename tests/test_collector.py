@@ -15,6 +15,7 @@ from alm import collector as ac  # noqa: E402
 from alm import tail  # noqa: E402
 from alm.history import History  # noqa: E402
 from alm.engine import RainEngine  # noqa: E402
+from conftest import cancel_and_reap  # noqa: E402
 
 
 def caddy_line(ts, uri="/", ip="8.8.8.8", status=200):
@@ -115,8 +116,7 @@ async def test_end_to_end_collector_follows_a_file_and_the_client_syncs_it(tmp_p
     finally:
         for t in (task,):
             if t:
-                t.cancel()
-                await asyncio.gather(t, return_exceptions=True)
+                await cancel_and_reap(t)
         daemon.terminate()
         await daemon.wait()
         left = subprocess.run(["pgrep", "-f", f"tail -F -n .* {log}"], capture_output=True, text=True).stdout.strip()

@@ -13,6 +13,12 @@ async def test_tui_click_catch_and_escape_release():
         await pilot.pause(1.0)
         view = app.query_one(RainView)
         lane = view.display_lane[s.id]
+        # Hold the live view first so the target stands still. Aiming at a moving stream (about 14 columns a
+        # second) failed whenever the machine was slow enough for the head to pass the aimed column before the
+        # click landed (a real flake, 2026-11-27). What this test proves is that a click on a stream's cells
+        # catches that stream, not how fast the machine is.
+        assert engine.pause_live()
+        await pilot.pause(0.2)
         x = int(head_col(s, time.monotonic(), view.size.width)) + 3     # inside the head/source block
         assert 0 <= x < view.size.width, "stream should be on screen by now"
         await pilot.click(RainView, offset=(x, lane))
