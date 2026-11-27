@@ -17,7 +17,8 @@ screens over ssh.
   before any gating, desk events never go live, the extension never closes the saver on `active`, child
   processes are reaped, tests never touch the real history DB or the global monotonic clock.
 - Log text is untrusted. Escape it in the DOM, validate every action in the engine.
-- The repo is public. Use `myserver` for hosts and documentation addresses (192.0.2.0/24,
+- The repo is public. Run the tests with `ALM_MEDIA_DENY` set to your own host and user names (comma separated):
+  `tests/test_public.py` then fails if any tracked file contains one. Use `myserver` for hosts and documentation addresses (192.0.2.0/24,
   198.51.100.0/24, 203.0.113.0/24, 2001:db8::/32) in code, tests, samples and docs. No real hostnames,
   user names, paths or secrets.
 - Furniture stays quieter than the data (DESIGN 4.7). A chassis control never uses a level colour.
