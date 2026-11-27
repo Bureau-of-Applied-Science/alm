@@ -59,7 +59,11 @@ Key facts:
 | `alm/feed.py` | ~90 | The `Feed` contract and registry: discovers `alm/feeds/*.py`, `get(name)`, `file_feeds()` (the PARSER choices), `route(generic)` for journal records. |
 | `alm/feeds/` | | One module per source, each exposing `FEED` with a docstring saying what is surprising about it: `journal` (generic records, the fallback), `sshd`, `ufw`, `caddy` (access sentences, the asset fold, the service log), `fail2ban`, `plain`. See section 10. |
 | `alm/follow.py` | ~230 | Transports: `tail_file`, `parse_journal` (decode, route, parse), `follow_command` (subprocess follower with backoff, cursor sync, child reaping), ssh and journal helpers, `host_tz_offset`, `tail_ssh_file`. No parsing of its own. |
-| `alm/sync.py` | ~80 | The collector client: `parse_collector`, `CollectorWatch` (liveness), `tail_collector`, `COLLECTOR_CMD`. |
+| `alm/sync.py` | ~100 | The collector client: `parse_collector`, `CollectorWatch` (liveness, the hello line and its feed catalogue, protocol check), `tail_collector`, `COLLECTOR_CMD`. |
+| `alm/pattern.py` | ~400 | Pattern feeds (TOML, no code): `validate` (every problem with a fix), `fill` (only `{name}`), `lint_pattern`, `compile_spec` (JSON with a revision), `Runner`, `feed_from_spec`, `slow_rules`. |
+| `alm/cli.py`, `alm/__main__.py` | ~300 | The `alm` command (`python -m alm` in a checkout): `alm feed list/sample/check/compile/new/try`. Roles arrive in P5. |
+| `alm/sanitize.py` | ~150 | Keeping real addresses and names out: `leaks`, `denied` (media and feed checks) and `Sanitizer` (rewrites real samples consistently). |
+| `feeds/` | | Pattern feeds shipped with ALM, one `<name>.toml` plus `<name>.sample.log` each (`postfix` is the worked example). Personal ones live in `~/.config/alm/feeds/`. Guide: `docs/adding-a-feed.md`. |
 | `alm/web.py` | ~105 | `create_app(engine, token)`: FastAPI. `GET /`, `GET /api/state`, `WS /ws`. Translates JSON actions into engine calls, forwards every engine event to the socket. |
 | `alm/tui.py` | ~350 | Textual terminal client (`LogRainApp`, `RainView`, `DetailScreen`). |
 | `alm/main.py` | ~140 | CLI flags (`cli()`); wires sources, engine, web server and TUI into one asyncio loop. |
@@ -142,6 +146,7 @@ A `Stream` is one displayed entry. The server does **not** track position. It st
 | `flagged_count` | `count, reason?` | Banked warn/error count. `reason` is `away` or `playback`. |
 | `playback` | `state` (`start/pause/resume/stop/end/snapshot`), `window_s, v_start, v_end, rate, virtual_now, paused, skipped, flagged_only` | A timeline anchor. Clients derive the clock from it; the server never ticks the clock. |
 | `playback_stats` | `skipped, shown` | 1 Hz while a playback runs. |
+| `feeds` | `feeds` (collector link -> list of feeds) | A collector's hello arrived; the same map is in the snapshot as `feeds`. Clients ignore it until P4. |
 
 Subscribe with `engine.subscribe()` (returns an `asyncio.Queue`); always `unsubscribe` in a `finally`.
 
@@ -214,9 +219,19 @@ fold, get one parser instance per followed file; feeds that `need` the host's UT
 The journal transport decodes each record once into a generic entry (`feeds/journal.py`), then `feed.route` hands
 it to the first feed whose `match` (on the derived identifier: `SYSLOG_IDENTIFIER`, else `_COMM`) and `claims` fit,
 in this order: `ufw` (identifier `kernel` and `[UFW `), `sshd`, `caddy`, then the generic `journal` feed. Every
-feed fills `fields` where it can (sshd `ip/port/user`; ufw `ip/port/proto/action`; caddy `ip/path/status/who/verb`,
-or `subject` for its service log; fail2ban `ip/jail/action`). `tests/corpus/` pins what every parser made of
-every branch before the refactor (`tools/characterize.py`).
+feed fills `fields` where it can (sshd `ip/user`; ufw `ip/port/proto/action`; caddy `ip/path/status/who/verb`,
+or `subject` for its service log; fail2ban `ip/jail/action`), its `family` (one of eight, DESIGN 4.9; the generic
+journal feed maps identifiers through a table in `feeds/journal.py`) and `probe` (section 11). `tests/corpus/`
+pins what every parser made of every branch before the refactor (`tools/characterize.py`).
+
+**Pattern feeds** (P2b, `alm/pattern.py`, `docs/adding-a-feed.md`): one TOML file per source in `feeds/` or
+`~/.config/alm/feeds/`, validated, then compiled to JSON. They register after the Python feeds; a journal
+pattern feed is routed at order 50 (after ufw, sshd and caddy, before the generic feed); a file pattern feed is a
+PARSER for `--file`/`--ssh-file`. Each rule is a kind (`feed:<name>:<index>`) whose `what`/`why` explain a caught
+entry (`explain.lookup_kind`; replays fall back to signatures until P3 reads kinds back). Collectors read
+`feeds.json` (beside the deployed package, or `ALM_FEEDS_JSON`), compiled and gated by the installer, so they
+need neither TOML nor Python 3.11. A broken personal feed is skipped, never fatal (`feed.PROBLEMS`, shown by
+`alm feed list`).
 
 Parser behavior worth knowing:
 - Journal: `PRIORITY` 0-3 error, 4 warn, 5-6 info, 7 debug; source is `SYSLOG_IDENTIFIER` (or `_COMM`). Kernel lines containing `[UFW ...]` become source `ufw`, text `block TCP 1.2.3.4 -> :5432`, level info. `sshd` info lines matching probing patterns (Failed, Invalid user, authentication failure, bad negotiation, ...) are raised to **warn**.
@@ -227,13 +242,13 @@ Parser behavior worth knowing:
 ### Collector (`alm/collector.py`, run as `alm_collector.py` on the watched host)
 The durable record lives on the host, so a screen can be asleep, off or new and still sync everything. Stdlib only (Python 3.10), deployed as the `alm` package beside the `alm_collector.py` entry point (`deploy/install-collector.sh HOST`, a user systemd unit; nothing needs root). Redeploy after changing anything the collector imports (`alm/collector.py`, `alm/tail.py`, `alm/burst.py`).
 - `run`: follows the host's journal and log files with the same parsers and `follow_command` (a `Sink` stands in for the engine), stores every entry in SQLite with a sequence number (`entries(seq, t, level, source, message, quiet)`), keeps its own follower cursors, prunes (14 days, 3M rows), and raises **burst alerts** itself as ordinary `alm` error entries, so they exist while nobody watches. `quiet` marks Caddy assets folded into a page view. SIGTERM cancels the followers so their children are reaped.
-- `stream --after <storeid>:<seq> --since EPOCH`: what a client runs over ssh. One JSON line per entry (`c` cursor, `t`, `l`, `o`, `m`, `q`, and when set `f` feed and `x` fields; older screens ignore the last two), then follows, with `{"hb": ...}` heartbeats every 15 s. A cursor from a different store id (db reset) restarts from `--since`.
+- `stream --after <storeid>:<seq> --since EPOCH`: what a client runs over ssh. It opens with a hello line, `{"hello": {"v": 2, "store", "feeds": [{name, title, family, kind, rev?}]}}`: the protocol and the feeds this collector runs, kept by the screen as the catalogue (snapshot `feeds`, event `feeds`); a newer protocol gets one `alm` warn; older screens ignore the line. Then one JSON line per entry (`c` cursor, `t`, `l`, `o`, `m`, `q`, and when set `f` feed, `x` fields, `g` family, `k` kind; older screens ignore those), then follows, with `{"hb": ...}` heartbeats every 15 s. A cursor from a different store id (db reset) restarts from `--since`.
 - Client (`alm/sync.py`): `main.py --collector HOST` (replaces `--ssh`/`--ssh-file` for that host). `tail_collector` is one resumable `follow_command` (cursor key `collector:HOST`) over the shared ssh connection; the engine sets `local_bursts = False` so alerts are not raised twice. Old entries arrive history-only, fresh ones are shown, folded ones are `HistoryOnly`.
 - Failure model: collector down means the client still shows `lost HOST collector, retrying` and resumes by cursor when it returns; the client down means nothing is lost.
 
 ## 11. Burst detector (`alm/burst.py`)
 
-Counts per public IP: every `ufw` entry at any level, plus warn/error from `sshd`, `caddy`, `f2b:*`. Private, loopback and multicast addresses are ignored (documentation ranges such as 203.0.113.x are also non-global, so tests use real public IPs). Eight hits in 60 s produce one synthetic **error** from source `alm`: `1.2.3.4 hit us 12x in 60s (3 ports, sshd+ufw)`. Cooldown 300 s, re-alerting earlier only if the pace quadruples. It runs inside `ingest` before sampling. Known issue: an sshd probe and the matching fail2ban "found" count twice.
+Counts entries a feed marked `probe` by their `ip` field (since P2b; it reads no message text): every `ufw` entry at any level, warn/error from `sshd`, `caddy` access lines and fail2ban, and any pattern-feed rule with `probe = true`. `port` (the local port reached, ufw only) makes the "N ports" note. Private, loopback and multicast addresses are ignored (documentation ranges such as 203.0.113.x are non-global too, so burst tests use scanme.nmap.org). IPv6 addresses count (the old IPv4-only regex missed them; the one deliberate corpus change). Entries that did not come through a feed (ALM's own, the demo, tests) get `probe` and fields inferred from source and text by `feed.infer`. Eight hits in 60 s produce one synthetic **error** from source `alm`: `1.2.3.4 hit us 12x in 60s (3 ports, sshd+ufw)`. Cooldown 300 s, re-alerting earlier only if the pace quadruples. It runs inside `ingest` before sampling. Known issue: an sshd probe and the matching fail2ban "found" count twice.
 
 ## 12. Web client (`web/index.html`)
 
@@ -287,7 +302,8 @@ Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 140 tes
 | `test_explain.py` | entry signatures, placeholder fill, lookup, the shipped catalogue is complete |
 | `test_package.py` | the package layout: importing `alm.collector` loads no screen dependency and parses as Python 3.10; the deployed entry point answers |
 | `test_tail.py` | feeds and transports: every parser (including Caddy access sentences and Caddy's own service log), followers, cursor sync, child reaping |
-| `test_corpus.py` | every corpus line becomes exactly what it became before the feed refactor; fields and feed names; journal routing |
+| `test_corpus.py` | every corpus line becomes exactly what it became before the feed refactor; fields, families, probes; journal routing |
+| `test_pattern.py`, `test_cli.py`, `test_sanitize.py` | pattern-feed schema, formatter, pattern safety, registration, explanations; the `alm feed` tools as a contributor runs them (every shipped feed passes `check`); the sanitiser |
 | `test_demo.py`, `test_screenshots.py` | demo data (deterministic, documentation addresses only, fully explained); the media pipeline's sanitizer and GIF assembly (the capture itself is run by hand) |
 | `test_install.py` | `install.sh` (sandboxed HOME and a fake `systemctl`), the collector installer dry run, doctor parsing, env-driven collector choice |
 | `test_collector.py` | collector store/stream/burst, client parse, an end-to-end collector plus client over a real file |
@@ -319,7 +335,7 @@ Patterns and traps:
 
 ## 18. Recipes
 
-- **Add a log source**: a module in `alm/feeds/` exposing `FEED = Feed(...)` (`alm/feed.py`): `parse_line(line, ctx) -> Entry | None` for file-shaped sources (it then appears as a PARSER for `--file`/`--ssh-file`), or `parse_record(record, generic, ctx)` with a `match` for a journal identifier. Copy the nearest feed, keep its docstring style, fill `fields` with the fixed names, and add corpus lines plus tests. Pattern feeds in TOML (no code) arrive with P2b (`docs/adding-a-feed.md`).
+- **Add a log source**: usually a pattern feed, by `docs/adding-a-feed.md` (one TOML file and a sanitised sample; `alm feed check` is the gate). Only when patterns cannot do it, a module in `alm/feeds/` exposing `FEED = Feed(...)` (`alm/feed.py`): `parse_line(line, ctx) -> Entry | None` for file-shaped sources (it then appears as a PARSER for `--file`/`--ssh-file`), or `parse_record(record, generic, ctx)` with a `match` for a journal identifier. Copy the nearest feed, keep its docstring style, fill `fields` with the fixed names, and add corpus lines plus tests.
 - **Explanations** (section 12 detail view): `engine.explain(stream)` computes the entry's signature and reads the `explanations` table in `history.db` (never pruned; same file, separate table). The page sends `explain{id}` after a catch and the server answers that socket only with `{type:"explain", found, category, title, what, why}`; the TUI calls `engine.explain` directly. Stored text uses `{ip}`, `{n}`, `{user}`, `{path}`, `{cmd}`... which `fill` replaces from the entry. `found:false` shows "Not catalogued yet". The pass that writes them is `tools/explain.py todo|import|export`, with the copy kept in git at `knowledge/explanations.json`. **Seam for the API-key future:** `explain.lookup` is the one place that sees a miss; generate there and store with `put_explanation(..., by="api")`.
 - **Add a websocket action**: handle it in `alm/web.py`'s dispatch, implement it as an engine method (validate input), broadcast an event if other clients need to know, handle the event in `web/index.html` `onMessage` and in `alm/tui.py` if relevant, test both ends.
 - **Add an engine event**: broadcast from the engine only; document it in section 6; make `snapshot()` carry any state a late joiner needs.

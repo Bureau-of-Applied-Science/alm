@@ -1,6 +1,8 @@
 # P2b: pattern feeds, families, feed tools, the feed catalogue
 
-Status: ready after P2a, 2026-11-27. Depends on P2a. Blocks P3 (lenses address families) and P4 (glyphs).
+Status: built 2026-11-27 (commits e0bb081 families, d44b62e bursts, 6e40e4f sanitiser, 9433f2e pattern feeds,
+bae48a1 CLI, 32bb073 collector, 90692a1 hello, plus docs), except the person-plus-AI acceptance test, which is
+still to run (see As built 12). Depends on P2a. Blocks P3 (lenses address families) and P4 (glyphs).
 
 ## Goal
 
@@ -201,3 +203,34 @@ New screens store the catalogue per collector (engine state, in the snapshot as 
 
 1. Should `alm feed check` also require that every rule matches at least one sample line? Proposed: yes,
    a rule no sample exercises is untested.
+
+## As built (differences from the text above, and why)
+
+1. **Routing order.** Python feeds keep their places (ufw 10, sshd 20, caddy 30); journal pattern feeds route at
+   50, before the generic feed. `alm feed check` refuses a pattern feed whose identifier a Python feed already
+   handles, because it would never see a line.
+2. **Timing runs in a child process** with a 10 s limit: Python cannot interrupt a running regular expression, so
+   an in-process time budget alone could hang the checker on a pathological pattern. The lint is also broader
+   than "a group whose body ends in a quantifier": any unbounded repeat inside an unboundedly repeated group is
+   refused (`(\w+\s?)+`), and `(?:\.\d+)?` style optional groups stay allowed.
+3. **`port` means the local port reached.** sshd's fields drop the client's source port (P2a extracted it); ufw's
+   `port` is the destination port. That keeps the burst note "N ports" what it was.
+4. **Bursts.** Exactly one expectation line changed (an IPv6 address hammering sshd now alerts). Caddy's own
+   service-log lines no longer count (no `ip` field). Entries that bypass feeds (ALM's own, the demo, tests) get
+   `probe` and the burst fields from `feed.infer`, which applies the old source rules once, outside the detector.
+5. **Explanations of pattern-feed kinds** use the family as category and the feed title as title. Streams carry
+   `kind`; replays rebuild streams from history rows, which do not return `kind` until P3, so a replayed
+   pattern-feed entry falls back to the signature lookup.
+6. **Screens load pattern feeds too** (TOML from `feeds/` and `~/.config/alm/feeds/`): a file pattern feed is a
+   PARSER for `--file`/`--ssh-file`, and a journal one claims lines from `--journal`/`--ssh`.
+7. **`pyproject.toml`** exists with an empty dependency list (the collector role) and a `screen` extra; the `alm`
+   script has only the `feed` group.
+8. **The sanitiser** keeps names after "Invalid user" (an attacker's guesses, not local accounts), maps
+   `/home/<name>`, and leaves the generic media denylist (`/home/`, `ubuntu@`) to the media check only.
+   `alm feed sample` redacts `ALM_MEDIA_DENY` plus `--words`.
+9. **The catalogue** is kept per collector link in engine state (snapshot `feeds`, event `feeds`). Old
+   collectors send no hello, so their link has no catalogue.
+10. **Journal feed samples are the message only** (`journalctl -o cat`); the guide says how to take one.
+11. **Open question 1 decided:** a rule that no sample line exercises fails the check.
+12. **Acceptance test pending:** "a fresh AI session given only `docs/adding-a-feed.md` and a sanitised sample
+    writes a passing feed" needs a second, independent session and has not been run.

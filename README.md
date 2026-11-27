@@ -168,5 +168,10 @@ The pictures and animations at the top of this file come from `tools/screenshots
 
 Generic leaks (`/home/`, `/Users/`, `ubuntu@`) always abort; add your own host and user names with `ALM_MEDIA_DENY=myhost,myname` (comma separated) so a stray one can never reach an image. It starts `main.py --demo` (invented data from `demo.py`, seeded so every run looks the same) in memory, drives it with headless Chromium, and checks the page text before every capture: any IP address outside the documentation ranges, or a name on its denylist, aborts the run. Look at the images before committing them. To change what the demo shows, edit the scenarios in `demo.py` (a day of baseline noise plus three incidents); to add a capture, add a step to `main_async` in `tools/screenshots.py`. The replay is recorded in real time, which is why the run is slow.
 
+## Adding a log source
+
+Most sources are one TOML file of patterns in `feeds/`, no code: see `docs/adding-a-feed.md`, written so a person
+or an AI assistant can follow it alone. `.venv/bin/python -m alm feed check NAME` says whether it is ready.
+
 ## Layout
 Python lives in the `alm` package: `alm/engine.py` state and lifecycle, `alm/demo.py` invented data for `--demo` and the media, `alm/web.py` FastAPI and WebSocket, `alm/tui.py` terminal client, `alm/feeds/` one parser per log source, `alm/follow.py` how lines arrive (files, journald, ssh), `alm/sync.py` the collector client, `alm/collector.py` the collector that runs on the watched host (started there as `alm_collector.py`); `main.py` is the entry point. Also `tools/screenshots.py` the media generator, `web/index.html` browser client, `extension/` Chromebook saver, `install.sh` and `deploy/` (service units, settings example, collector installer), `tools/doctor.py` the diagnostics.

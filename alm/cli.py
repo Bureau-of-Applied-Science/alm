@@ -66,8 +66,8 @@ def cmd_list(a) -> int:
 
 def cmd_sample(a) -> int:
     from alm.sanitize import Sanitizer
-    words = [w for w in (a.words or "").split(",") if w] or None
-    s = Sanitizer(words=words)
+    from alm.sanitize import deny_words
+    s = Sanitizer(words=deny_words() + [w.strip() for w in (a.words or "").split(",") if w.strip()])
     with open(a.file, errors="replace") as f:
         for i, line in enumerate(f):
             if a.lines and i >= a.lines:

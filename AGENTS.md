@@ -39,7 +39,7 @@ screens over ssh.
 |---|---|
 | Entry gating, lifecycle, presence, events | `alm/engine.py` |
 | Timeline digest and pacing | `alm/playback.py` |
-| A log source or parser | a feed module in `alm/feeds/` (contract: `alm/feed.py`; ARCHITECTURE 18); after P2b a TOML file in `feeds/`, following `docs/adding-a-feed.md` |
+| A log source or parser | a TOML pattern feed in `feeds/`, following `docs/adding-a-feed.md` (`python -m alm feed check NAME` is the gate); a Python feed in `alm/feeds/` only when patterns cannot do it |
 | How lines arrive (files, journal, ssh) | `alm/follow.py`; the collector client is `alm/sync.py` |
 | WebSocket actions, auth | `alm/web.py` |
 | Look, motion, screensaver gestures, timeline UI | `web/index.html` |

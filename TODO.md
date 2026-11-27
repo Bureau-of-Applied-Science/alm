@@ -54,7 +54,7 @@ held cue).
 - [x] **P1. Package move** behind a `main.py` shim; fast and browser test tiers; collector deploy ships the package. Spec `docs/spec/P1-package.md`.
 - [ ] **Legibility (every phase).** DESIGN 4.10; `tools/legibility.py` on every state a change touches; a test from P4. Baseline failures in today's page: `TIMELINE` toggle 1.35:1, brand, chips and status 4.0:1.
 - [x] **P2a. Feed contract.** `Entry`, `Feed`, today's parsers ported with identical output (corpus first). Spec `docs/spec/P2a-feed-contract.md`.
-- [ ] **P2b. Pattern feeds.** Families, `alm feed` tools, catalogue in the handshake, probe-flag bursts. Spec `docs/spec/P2b-pattern-feeds.md`.
+- [x] **P2b. Pattern feeds.** (Guide test with a fresh AI session still to run.) Families, `alm feed` tools, catalogue in the handshake, probe-flag bursts. Spec `docs/spec/P2b-pattern-feeds.md`.
 - [ ] **P3. Preferences and lenses** replace the level filter; digest honours the lens.
 - [ ] **P4. Control module and glasses** in the page; link health in the engine.
 - [ ] **P5. `alm` CLI and enrollment** (forced command, registry, scope, handshake v2, Linux one-liners).
