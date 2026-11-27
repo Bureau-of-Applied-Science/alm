@@ -51,7 +51,7 @@ Direction and phase table in `PLAN.md` 12; specs in DESIGN 4.8, 5.10 to 5.13 (pr
 absorbed by P4 (the control module replaces the header, footer and timeline column; its counter is the
 held cue).
 - [x] **P0. Plan.** `PLAN.md`, DESIGN proposals, `AGENTS.md`, mockup `docs/mockups/module.html`, Windows research.
-- [ ] **P1. Package move** behind a `main.py` shim; fast and browser test tiers; collector deploy ships the package. Spec `docs/spec/P1-package.md`.
+- [x] **P1. Package move** behind a `main.py` shim; fast and browser test tiers; collector deploy ships the package. Spec `docs/spec/P1-package.md`.
 - [ ] **Legibility (every phase).** DESIGN 4.10; `tools/legibility.py` on every state a change touches; a test from P4. Baseline failures in today's page: `TIMELINE` toggle 1.35:1, brand, chips and status 4.0:1.
 - [ ] **P2a. Feed contract.** `Entry`, `Feed`, today's parsers ported with identical output (corpus first). Spec `docs/spec/P2a-feed-contract.md`.
 - [ ] **P2b. Pattern feeds.** Families, `alm feed` tools, catalogue in the handshake, probe-flag bursts. Spec `docs/spec/P2b-pattern-feeds.md`.

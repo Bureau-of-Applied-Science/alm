@@ -1,6 +1,6 @@
 # P1: package move, test tiers, collector ships the package
 
-Status: ready, 2026-11-27. Depends on nothing. Blocks P2a.
+Status: built 2026-11-27 (commits ac5f105 tiers, aec21a9 move, 90f2643 collector install, plus docs). Depends on nothing. Blocks P2a.
 
 ## Goal
 

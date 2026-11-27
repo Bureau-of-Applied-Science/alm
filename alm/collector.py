@@ -6,13 +6,14 @@ node that syncs and reviews.
     alm_collector.py stream [--db PATH] [--after CURSOR] [--since EPOCH] [--once]
     alm_collector.py status [--db PATH]
 
-`run` follows the host's journal and log files with the same parsers ALM uses (tail.py), stores every
+`run` follows the host's journal and log files with the same parsers ALM uses (alm/tail.py), stores every
 entry in SQLite with a sequence number, and raises burst alerts (burst.py) as ordinary `alm` entries, so
 they exist even while no screen is watching. `stream` is what a client runs over ssh: it prints every
 entry after a cursor as one JSON line, then follows. A cursor is `<store id>:<seq>`; a client that
 presents a cursor from a different store (the file was reset) is restarted from `--since`.
 
-Needs only Python 3.10+ and the standard library, plus tail.py and burst.py from this repo beside it.
+Needs only Python 3.10+ and the standard library. Deployed as the `alm` package beside the `alm_collector.py`
+entry point (deploy/install-collector.sh); the usage lines above run that entry point.
 """
 from __future__ import annotations
 

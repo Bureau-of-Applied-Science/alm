@@ -101,7 +101,7 @@ Without a collector the engine runs here and follows the remote machine through 
 
 Demo: `python3 tools/fake_log.py /tmp/alm.log` in one terminal, `main.py --tail /tmp/alm.log` in another.
 Log line formats for `--tail`: JSON with `level/source/message`, or `[HH:MM:SS] LEVEL source message`; anything else shows as info.
-Info/debug lines are rate-limited (`INFO_PER_SEC` in `rain_engine.py`); warn and error always pass.
+Info/debug lines are rate-limited (`INFO_PER_SEC` in `alm/engine.py`); warn and error always pass.
 
 `http://host:8000/?screensaver=1` is the screensaver mode: no header, cursor hides when idle, streams stay interactive. Leave with an inward swipe from any screen edge (24 px zone, 64 px travel) or Escape. `?token=` carries the secret.
 
@@ -169,4 +169,4 @@ The pictures and animations at the top of this file come from `tools/screenshots
 Generic leaks (`/home/`, `/Users/`, `ubuntu@`) always abort; add your own host and user names with `ALM_MEDIA_DENY=myhost,myname` (comma separated) so a stray one can never reach an image. It starts `main.py --demo` (invented data from `demo.py`, seeded so every run looks the same) in memory, drives it with headless Chromium, and checks the page text before every capture: any IP address outside the documentation ranges, or a name on its denylist, aborts the run. Look at the images before committing them. To change what the demo shows, edit the scenarios in `demo.py` (a day of baseline noise plus three incidents); to add a capture, add a step to `main_async` in `tools/screenshots.py`. The replay is recorded in real time, which is why the run is slow.
 
 ## Layout
-`rain_engine.py` state and lifecycle, `demo.py` invented data for `--demo` and the media, `tools/screenshots.py` the media generator, `rain_web.py` FastAPI and WebSocket, `rain_tui.py` terminal client, `web/index.html` browser client, `tail.py` file and journald sources, `extension/` Chromebook saver, `alm_collector.py` the collector that runs on the watched host, `install.sh` and `deploy/` (service units, settings example, collector installer), `tools/doctor.py` the diagnostics.
+Python lives in the `alm` package: `alm/engine.py` state and lifecycle, `alm/demo.py` invented data for `--demo` and the media, `alm/web.py` FastAPI and WebSocket, `alm/tui.py` terminal client, `alm/tail.py` file and journald sources, `alm/collector.py` the collector that runs on the watched host (started there as `alm_collector.py`); `main.py` is the entry point. Also `tools/screenshots.py` the media generator, `web/index.html` browser client, `extension/` Chromebook saver, `install.sh` and `deploy/` (service units, settings example, collector installer), `tools/doctor.py` the diagnostics.

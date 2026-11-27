@@ -24,13 +24,13 @@ Shape of the code: **one headless engine owns all state; every UI is a thin clie
         v
  Chromebook, Crostini container (Debian 12)   <- systemd user service `alm`
  +----------------------------------------------------------------------------+
- |  main.py                                                                   |
- |    tail.py ---------> RainEngine.ingest() --+--> History (SQLite, 7 days)  |
- |    (followers,        (rain_engine.py)      |                              |
+ |  main.py -> alm/main.py                                                    |
+ |    alm/tail.py -----> RainEngine.ingest() --+--> History (SQLite, 7 days)  |
+ |    (followers,        (alm/engine.py)       |                              |
  |     parsers,                |               +--> BurstDetector            |
  |     backfill)               | pub/sub events                               |
- |                             +--> rain_web.py  (FastAPI: /, /ws, /api/state)|
- |                             +--> rain_tui.py  (Textual, only without       |
+ |                             +--> alm/web.py   (FastAPI: /, /ws, /api/state)|
+ |                             +--> alm/tui.py   (Textual, only without       |
  |                                                --web-only)                 |
  +-----------------------------|----------------------------------------------+
                                | ws://localhost:8000/ws  (Crostini forwards the port to ChromeOS)
@@ -50,19 +50,22 @@ Key facts:
 
 | File | Lines | Responsibility |
 |---|---|---|
-| `rain_engine.py` | ~550 | `Stream` dataclass and `RainEngine`: the sole state authority. Ingest gating, lifecycle (catch/release/dismiss/exit), presence/away, pub/sub, playback orchestration, desk events, snapshot, plus the mock data generator. |
-| `playback.py` | ~220 | Pure timeline logic (no asyncio, takes the clock as an argument): windows, durations, the digest planner (`select_bucket`), `Playback` class, label helpers. |
-| `history.py` | ~105 | `History`: SQLite store, buffered writes, unique index, retention. |
-| `burst.py` | ~55 | `BurstDetector`: N suspicious events from one public IP in a window become one synthetic alert. |
-| `explain.py` | ~100 | Entry signatures (source plus message with addresses, numbers, users and paths replaced by placeholders), `lookup`, `fill`. What an entry is and why it is there. |
-| `tail.py` | ~360 | Everything that feeds the engine: `parse_line`, per-source parsers, `tail_file`, `follow_command` (subprocess follower with backoff), ssh/journal helpers, cursor sync. |
-| `rain_web.py` | ~105 | `create_app(engine, token)`: FastAPI. `GET /`, `GET /api/state`, `WS /ws`. Translates JSON actions into engine calls, forwards every engine event to the socket. |
-| `rain_tui.py` | ~350 | Textual terminal client (`LogRainApp`, `RainView`, `DetailScreen`). |
-| `main.py` | ~100 | CLI flags; wires sources, engine, web server and TUI into one asyncio loop. |
+| `alm/engine.py` | ~550 | `Stream` dataclass and `RainEngine`: the sole state authority. Ingest gating, lifecycle (catch/release/dismiss/exit), presence/away, pub/sub, playback orchestration, desk events, snapshot, plus the mock data generator. |
+| `alm/playback.py` | ~220 | Pure timeline logic (no asyncio, takes the clock as an argument): windows, durations, the digest planner (`select_bucket`), `Playback` class, label helpers. |
+| `alm/history.py` | ~105 | `History`: SQLite store, buffered writes, unique index, retention. |
+| `alm/burst.py` | ~55 | `BurstDetector`: N suspicious events from one public IP in a window become one synthetic alert. |
+| `alm/explain.py` | ~100 | Entry signatures (source plus message with addresses, numbers, users and paths replaced by placeholders), `lookup`, `fill`. What an entry is and why it is there. |
+| `alm/tail.py` | ~520 | Everything that feeds the engine: `parse_line`, per-source parsers, `tail_file`, `follow_command` (subprocess follower with backoff), ssh/journal helpers, cursor sync. |
+| `alm/web.py` | ~105 | `create_app(engine, token)`: FastAPI. `GET /`, `GET /api/state`, `WS /ws`. Translates JSON actions into engine calls, forwards every engine event to the socket. |
+| `alm/tui.py` | ~350 | Textual terminal client (`LogRainApp`, `RainView`, `DetailScreen`). |
+| `alm/main.py` | ~140 | CLI flags (`cli()`); wires sources, engine, web server and TUI into one asyncio loop. |
+| `alm/collector.py` | ~250 | The collector that runs on the watched host (section 10). |
+| `alm/__init__.py` | | Docstring only. It must import nothing: the collector ships the package to servers with only the standard library. |
+| `main.py`, `alm_collector.py` | | Entry-point shims kept at their old paths: the service unit runs `main.py`, and screens run `~/alm-collector/alm_collector.py stream` over ssh, so that path is part of the protocol. |
 | `web/index.html` | ~780 | The whole browser client (CSS + JS in one file): lanes, rendering, catch UI, timeline clock, screensaver behavior, desk events, auto-reconnect. |
 | `extension/` | | Chrome MV3 extension: `manifest.json`, `background.js` (service worker), `options.html` + `options.js`. |
 | `install.sh`, `deploy/`, `tools/doctor.py` | | first-run experience: `install.sh` (venv, `--service`, `--check`, `--uninstall`), `deploy/alm.service` and `alm-collector.service` (unit templates rendered by the installers), `alm.env.example`, `install-collector.sh`; `doctor.py` read-only diagnostics. |
-| `demo.py` | | Invented data for `main.py --demo` and the README media: `seed()` writes a day of history (baseline plus three incidents) into an in-memory `History`, `feed()` drips live entries. Documentation-range addresses only, seeded RNG, entry shapes identical to the real parsers, every signature covered by the shipped explanations (tested). |
+| `alm/demo.py` | | Invented data for `main.py --demo` and the README media: `seed()` writes a day of history (baseline plus three incidents) into an in-memory `History`, `feed()` drips live entries. Documentation-range addresses only, seeded RNG, entry shapes identical to the real parsers, every signature covered by the shipped explanations (tested). |
 | `tools/screenshots.py` | | Regenerates `docs/img/` (stills and GIFs) by driving `--demo` with headless Chromium. Sanitizes the page text before every capture (IPs outside RFC 5737/3849, denylisted words). See README "Regenerating the media". |
 | `tools/fake_log.py` | | Writes a slowly evolving fake log for demos (`--tail`). |
 | `tools/legibility.py` | | Contrast and size audit of every visible text element on a page (DESIGN 4.10); `--state` per query string. Not yet a test (P4). |
@@ -71,7 +74,9 @@ Key facts:
 | `tests/` | | pytest suite (see section 16). |
 | `DESIGN.md` | | Product spec. |
 
-Dependency direction (no cycles): `main` -> `rain_web`, `rain_tui`, `tail`, `rain_engine`, `history`; `rain_engine` -> `burst`, `history`, `playback`; `playback` -> `history` (for the `Row` type); `tail` -> `rain_engine` (type only, it calls `engine.ingest` / `engine.record`). The engine imports nothing from the UI or ingestion layers.
+All modules live in the `alm` package (moved 2026-11-27, `docs/spec/P1-package.md`; follow a file's older history with `git log --follow --find-copies-harder -- alm/collector.py`). Imports are absolute (`from alm.history import History`).
+
+Dependency direction (no cycles): `main` -> `web`, `tui`, `tail`, `engine`, `history`; `engine` -> `burst`, `history`, `playback`; `playback` -> `history` (for the `Row` type); `tail` -> `engine` (type only, it calls `engine.ingest` / `engine.record`); `collector` -> `tail`, `burst` and nothing that needs a third-party package (tested). The engine imports nothing from the UI or ingestion layers.
 
 ## 4. The entry pipeline
 
@@ -79,7 +84,7 @@ Every real log line follows one path. The **order of the gates matters** and is 
 
 ```
 source line
-  -> parser (tail.py)            -> (level, source, message, ts)
+  -> parser (alm/tail.py)        -> (level, source, message, ts)
   -> engine.ingest():
        1. history.add()          ALWAYS first. Playback needs the evidence even for entries never shown.
        2. burst.observe()        BEFORE sampling, so rate-limiting cannot hide a scan. A hit may call ingest() again with a synthetic "alm" error.
@@ -150,7 +155,7 @@ Two clocks, never mixed:
 - **Monotonic** (`time.monotonic()`): stream positions, lanes, rate limiting, burst windows, playback pacing. Immune to wall-clock jumps.
 - **Wall epoch** (`time.time()` floats): history rows, playback windows, display labels. Sources that supply a real timestamp (journal `__REALTIME_TIMESTAMP`, Caddy `ts`) pass it through; otherwise arrival time is used. `fmt_ts` renders `HH:MM:SS`, with a weekday prefix for entries from another day during playback.
 
-Tests substitute a fake clock only for the `time` name inside `rain_engine` (section 16).
+Tests substitute a fake clock only for the `time` name inside `alm.engine` (section 16).
 
 ## 8. Presence
 
@@ -162,7 +167,7 @@ Presence is toggled manually (a header button or `a` in the TUI). Detecting it f
 
 ## 9. History and timeline playback
 
-### History (`history.py`)
+### History (`alm/history.py`)
 - SQLite table `entries(t REAL, level, source, message)` with a unique index on `(t, source, message)` (so backfill overlapping live ingest does not duplicate). WAL mode.
 - Writes are buffered in memory and flushed by the engine's 0.25s reap loop and before every read. Messages are capped at 4000 chars.
 - Retention 7 days (`--keep-days`), pruned hourly, and capped at 5M rows (`--max-rows`, oldest dropped first). Default file `~/.local/share/alm/history.db` (`--db`). `--no-history` disables history and with it the timeline.
@@ -175,7 +180,7 @@ The engine is a replica of what the watched host already keeps (journald, Caddy 
 - Arrival older than `LIVE_WINDOW_S` (60 s) means sync: `engine.record` (history only, no display, no burst detector, the known gap). Fresh entries are shown as before.
 - One shared ssh connection per host (`ControlMaster=auto`, socket in `$XDG_RUNTIME_DIR`): servers commonly rate-limit new ssh logins (ufw LIMIT on 22, `MaxStartups`), and a four-login reconnect storm was observed being refused.
 
-### Playback (`playback.py`, driven by the engine)
+### Playback (`alm/playback.py`, driven by the engine)
 A virtual clock sweeps `[now - window, now]` over a fixed real duration: 5m in 30 s, 30m in 60 s, 1h in 90 s, 6h in 150 s, 12h in 180 s, 24h in 240 s (other windows, as in away-return, interpolate; minimum 15 s). Entries appear when the virtual clock reaches their timestamp, so the little clock in the UI is the time the entries "happened".
 
 Playback is a **digest**, not a transcript. At construction the whole plan is computed up front, one bucket per second of playback, per-bucket cap about 2 (`BUDGET_PER_S`):
@@ -188,7 +193,7 @@ The `skipped` count (`+37` on the clock) is entries the clock passed that were n
 
 During playback: live info is hidden; live warn/error are banked and the UI shows "N live since". On stop or end they replay like an away-return. `pause_playback` / `resume_playback` / `stop_playback` are engine methods; the engine runs `_playback_loop` at 0.25 s (plus a 1 Hz stats event).
 
-## 10. Ingestion (`tail.py`)
+## 10. Ingestion (`alm/tail.py`)
 
 | Source | Flag | Mechanism |
 |---|---|---|
@@ -205,14 +210,14 @@ Parser behavior worth knowing:
 - Caddy access JSON: 5xx error, 4xx warn, else info, source `caddy`, message is a sentence: `<who> <verb> <path> [(status)] from <ip>`, e.g. `Safari on iPhone viewed / from 1.2.3.4`, `GPTBot loaded /fonts/a.woff2 from ...`, `curl probed /.env (404) from ...`. Who comes from the User-Agent (bot name, tool, or browser on OS); verbs: viewed, loaded (assets), probed (scanner paths, dotfiles), requested (other 4xx), was redirected at, sent POST to. Assets (`loaded`) a visitor fetches within 10 s of viewing a page are folded into that view by `CaddyFold` (stateful, one per followed file): they go to history only (`HistoryOnly` records, `engine.record`), never to the rain. Host is dropped (one site per log today), paths cap at 60 chars.
 - Caddy's own service log (certificates, ACME, reverse proxy) arrives via the journal as JSON; `tail.caddy_service` turns it into `logger: msg · subject` (the subject, a host or request, comes after ` · ` and is left out of the explanation signature). Lines of 100+ characters are cut at 110 plus 80 for the subject. History rows written before 2026-10-30 were rewritten in place to this form.
 
-### Collector (`alm_collector.py`, runs on the watched host)
-The durable record lives on the host, so a screen can be asleep, off or new and still sync everything. Stdlib only (Python 3.10), deployed with `tail.py` and `burst.py` beside it (`deploy/install-collector.sh HOST`, a user systemd unit; nothing needs root).
+### Collector (`alm/collector.py`, run as `alm_collector.py` on the watched host)
+The durable record lives on the host, so a screen can be asleep, off or new and still sync everything. Stdlib only (Python 3.10), deployed as the `alm` package beside the `alm_collector.py` entry point (`deploy/install-collector.sh HOST`, a user systemd unit; nothing needs root). Redeploy after changing anything the collector imports (`alm/collector.py`, `alm/tail.py`, `alm/burst.py`).
 - `run`: follows the host's journal and log files with the same parsers and `follow_command` (a `Sink` stands in for the engine), stores every entry in SQLite with a sequence number (`entries(seq, t, level, source, message, quiet)`), keeps its own follower cursors, prunes (14 days, 3M rows), and raises **burst alerts** itself as ordinary `alm` error entries, so they exist while nobody watches. `quiet` marks Caddy assets folded into a page view. SIGTERM cancels the followers so their children are reaped.
 - `stream --after <storeid>:<seq> --since EPOCH`: what a client runs over ssh. One JSON line per entry (`c` cursor, `t`, `l`, `o`, `m`, `q`), then follows, with `{"hb": ...}` heartbeats every 15 s. A cursor from a different store id (db reset) restarts from `--since`.
 - Client: `main.py --collector HOST` (replaces `--ssh`/`--ssh-file` for that host). `tail_collector` is one resumable `follow_command` (cursor key `collector:HOST`) over the shared ssh connection; the engine sets `local_bursts = False` so alerts are not raised twice. Old entries arrive history-only, fresh ones are shown, folded ones are `HistoryOnly`.
 - Failure model: collector down means the client still shows `lost HOST collector, retrying` and resumes by cursor when it returns; the client down means nothing is lost.
 
-## 11. Burst detector (`burst.py`)
+## 11. Burst detector (`alm/burst.py`)
 
 Counts per public IP: every `ufw` entry at any level, plus warn/error from `sshd`, `caddy`, `f2b:*`. Private, loopback and multicast addresses are ignored (documentation ranges such as 203.0.113.x are also non-global, so tests use real public IPs). Eight hits in 60 s produce one synthetic **error** from source `alm`: `1.2.3.4 hit us 12x in 60s (3 ports, sshd+ufw)`. Cooldown 300 s, re-alerting earlier only if the pace quadruples. It runs inside `ingest` before sampling. Known issue: an sshd probe and the matching fail2ban "found" count twice.
 
@@ -234,7 +239,7 @@ One file, no framework. Structure: CSS, markup (header, `#lanes`, timeline contr
 - **Screensaver mode** (`?screensaver=1`, optional `&ext=<extension id>&token=...`): header and cursor hidden after 3 s of calm; streams stay interactive (full-lane-height hit area, hover highlight); the timeline toggle sits at the lower right (inboard of the exit zones) and opens on tap. **Exit** = inward swipe from any edge (24 px zone, 64 px travel, Pointer Events) or Escape. `leave()` sends the desk `dismissed` event, then after 150 ms tells the extension to close the window, with `window.close()` only as a delayed fallback (closing first raced the extension's message).
 - Query parameters: `screensaver`, `token`, `ext`, `deskquiet` (milliseconds, test override for the 30 s quiet gap).
 
-## 13. Terminal client (`rain_tui.py`)
+## 13. Terminal client (`alm/tui.py`)
 
 Textual app. Computes cell positions locally from `elapsed`, same as the browser. Keys: `a` away/present, `1-4` filter (all/info/warn/error), `t` cycle timeline (live, 5m ... 24h, live), `p` pause, `x` back to live, `q` quit. Clicking a stream catches it (owner `"tui"`) and opens `DetailScreen`. The status bar shows the playback clock (via `playback.clock_label`) and "N live since". It is only started when `--web-only` is not given; the live service runs web-only.
 
@@ -258,7 +263,7 @@ While the saver is up the page reports `opened` (first websocket open), `input` 
 
 ## 16. Tests
 
-`.venv/bin/pytest` runs the whole suite (170 tests at last run, roughly ten minutes; the extension and browser ones are the slow part). Browsers: Playwright Chromium (`playwright install chromium`).
+Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 140 tests, under a minute): everything except the browser files. `.venv/bin/pytest -m browser` runs the **browser tier** (Playwright and the extension, the slow part); `.venv/bin/pytest -m ""` runs everything (210 tests, over ten minutes). The browser files are marked by name in `tests/conftest.py` (`BROWSER_FILES`). Browsers: Playwright Chromium (`playwright install chromium`).
 
 | File | Covers |
 |---|---|
@@ -266,6 +271,7 @@ While the saver is up the page reports `opened` (first websocket open), `input` 
 | `test_playback.py` | digest planner, fairness, noisy demotion, clock/labels, engine playback (fake clock), away-return |
 | `test_history.py`, `test_burst.py` | store semantics (including the row cap); burst thresholds |
 | `test_explain.py` | entry signatures, placeholder fill, lookup, the shipped catalogue is complete |
+| `test_package.py` | the package layout: importing `alm.collector` loads no screen dependency and parses as Python 3.10; the deployed entry point answers |
 | `test_tail.py` | all parsers (including Caddy access sentences and Caddy's own service log), followers, cursor sync, child reaping |
 | `test_demo.py`, `test_screenshots.py` | demo data (deterministic, documentation addresses only, fully explained); the media pipeline's sanitizer and GIF assembly (the capture itself is run by hand) |
 | `test_install.py` | `install.sh` (sandboxed HOME and a fake `systemctl`), the collector installer dry run, doctor parsing, env-driven collector choice |
@@ -276,7 +282,7 @@ While the saver is up the page reports `opened` (first websocket open), `input` 
 | `test_extension.py` | the unpacked extension loaded into real Chromium, driven through its message hook |
 
 Patterns and traps:
-- `tests/conftest.py` `clock` fixture is a `Clock` whose `.t` is monotonic time and `.wall()` the fake epoch. It is installed as a **shim for `rain_engine.time` only**. Patching the global `time.monotonic` freezes asyncio.
+- `tests/conftest.py` `clock` fixture is a `Clock` whose `.t` is monotonic time and `.wall()` the fake epoch. It is installed as a **shim for `alm.engine.time` only**. Patching the global `time.monotonic` freezes asyncio.
 - Real `chrome.idle` transitions and ChromeOS keep-awake cannot be tested here; they go through `test-idle`. Only the Chromebook can answer the README checklist.
 - Headless Playwright keeps stale `Page` objects for closed windows; extension tests ask Chrome (`chrome.windows.getAll`) via `window_count()`.
 - Clicking a moving stream times out; pause animations mid-lane first (`pause_mid_lane`).
@@ -298,12 +304,12 @@ Patterns and traps:
 
 ## 18. Recipes
 
-- **Add a log source**: write a `parse_*(line) -> (level, source, message, ts|None) | None` in `tail.py`; register it in `FILE_PARSERS` if it is file-shaped, or call `follow_command(engine, argv, parse, label)` from a new `tail_*`; add the CLI flag in `main.py`. Add parser tests with sample lines.
+- **Add a log source**: write a `parse_*(line) -> (level, source, message, ts|None) | None` in `alm/tail.py`; register it in `FILE_PARSERS` if it is file-shaped, or call `follow_command(engine, argv, parse, label)` from a new `tail_*`; add the CLI flag in `main.py`. Add parser tests with sample lines.
 - **Explanations** (section 12 detail view): `engine.explain(stream)` computes the entry's signature and reads the `explanations` table in `history.db` (never pruned; same file, separate table). The page sends `explain{id}` after a catch and the server answers that socket only with `{type:"explain", found, category, title, what, why}`; the TUI calls `engine.explain` directly. Stored text uses `{ip}`, `{n}`, `{user}`, `{path}`, `{cmd}`... which `fill` replaces from the entry. `found:false` shows "Not catalogued yet". The pass that writes them is `tools/explain.py todo|import|export`, with the copy kept in git at `knowledge/explanations.json`. **Seam for the API-key future:** `explain.lookup` is the one place that sees a miss; generate there and store with `put_explanation(..., by="api")`.
-- **Add a websocket action**: handle it in `rain_web.py`'s dispatch, implement it as an engine method (validate input), broadcast an event if other clients need to know, handle the event in `web/index.html` `onMessage` and in `rain_tui.py` if relevant, test both ends.
+- **Add a websocket action**: handle it in `alm/web.py`'s dispatch, implement it as an engine method (validate input), broadcast an event if other clients need to know, handle the event in `web/index.html` `onMessage` and in `alm/tui.py` if relevant, test both ends.
 - **Add an engine event**: broadcast from the engine only; document it in section 6; make `snapshot()` carry any state a late joiner needs.
-- **Tune the digest**: constants in `playback.py` (`BUDGET_PER_S`, `NOISY_MIN`, `NOISY_SHARE`, `NOISY_SLOT_EVERY`, `DURATIONS`). Check against real data by playing 24h through a scratch `History` copy, not by reasoning.
-- **Change speed or feel**: `ENTRY_BASE_DURATION_S` and `ENTRY_LENGTH_COEF_S` in `rain_engine.py`; the rest of DESIGN section 8 lists the calibrated parameters.
+- **Tune the digest**: constants in `alm/playback.py` (`BUDGET_PER_S`, `NOISY_MIN`, `NOISY_SHARE`, `NOISY_SLOT_EVERY`, `DURATIONS`). Check against real data by playing 24h through a scratch `History` copy, not by reasoning.
+- **Change speed or feel**: `ENTRY_BASE_DURATION_S` and `ENTRY_LENGTH_COEF_S` in `alm/engine.py`; the rest of DESIGN section 8 lists the calibrated parameters.
 - **Ship an extension change**: bump `version` in `manifest.json`, run `tests/test_extension.py`, commit, then reload the extension at `chrome://extensions` (Chrome does not do it for you; the options page title shows the version).
 - **Ship an engine change to the live service**: run the tests, commit, `systemctl --user restart alm`, confirm `curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/` returns 200.
 
