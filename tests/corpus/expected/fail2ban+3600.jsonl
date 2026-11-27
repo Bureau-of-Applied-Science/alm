@@ -1,0 +1,9 @@
+{"n": 0, "out": {"level": "warn", "message": "found 198.51.100.7", "quiet": false, "source": "f2b:sshd", "t": 1799996401}}
+{"n": 1, "out": {"level": "error", "message": "ban 198.51.100.7", "quiet": false, "source": "f2b:sshd", "t": 1799996405}}
+{"n": 2, "out": {"level": "info", "message": "unban 198.51.100.7", "quiet": false, "source": "f2b:sshd", "t": 1799997005}}
+{"n": 3, "out": {"level": "error", "message": "restore ban 198.51.100.8", "quiet": false, "source": "f2b:sshd", "t": 1799997060}}
+{"n": 4, "out": {"level": "warn", "message": "found 2001:db8::9", "quiet": false, "source": "f2b:nginx-http-auth", "t": 1799997120}}
+{"n": 5, "out": null}
+{"n": 6, "out": {"level": "error", "message": "ban 198.51.100.7", "quiet": false, "source": "f2b:recidive", "t": 1799997240}}
+{"n": 7, "out": {"level": "warn", "message": "found 198.51.100.10", "quiet": false, "source": "f2b:sshd", "t": null}}
+{"n": 8, "out": null}

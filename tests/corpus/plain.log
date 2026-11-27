@@ -1,0 +1,15 @@
+{"level": "error", "source": "app", "message": "database unreachable", "ts": 1800000100.5}
+{"level": "warning", "source": "app", "message": "slow query"}
+{"level": "fatal", "message": "no source given"}
+{"level": "trace", "source": "app", "message": "very chatty"}
+{"level": "nonsense", "source": "app", "message": "unknown level"}
+{"source": "app"}
+{this is not json
+[12:00:01] ERROR app something failed
+WARN app no timestamp
+12:00:02 INFO web.api-v2 dotted and dashed source
+[12:00:03] err app alias for error
+HELLO app a word that is not a level
+just some text
+   
+

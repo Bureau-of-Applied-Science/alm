@@ -1,0 +1,7 @@
+{"n": 0, "out": {"level": "warn", "message": "Invalid user x from 198.51.100.7 port 1", "quiet": false, "source": "sshd", "t": 1800000000.0}}
+{"n": 1, "out": {"level": "info", "message": "Firefox on Linux loaded /a.css from 203.0.113.40", "quiet": true, "source": "caddy", "t": 1800000001.0}}
+{"n": 2, "out": {"level": "info", "message": "not quiet", "quiet": false, "source": "caddy", "t": 1800000002.0}}
+{"n": 3, "out": {"level": "info", "message": "minimal", "quiet": false, "source": "?", "t": null}}
+{"n": 4, "out": null}
+{"n": 5, "out": null}
+{"n": 6, "out": null}

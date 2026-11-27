@@ -1,0 +1,7 @@
+{"c": "abc123:1", "t": 1800000000.0, "l": "warn", "o": "sshd", "m": "Invalid user x from 198.51.100.7 port 1"}
+{"c": "abc123:2", "t": 1800000001.0, "l": "info", "o": "caddy", "m": "Firefox on Linux loaded /a.css from 203.0.113.40", "q": 1}
+{"c": "abc123:3", "t": 1800000002.0, "l": "info", "o": "caddy", "m": "not quiet", "q": 0}
+{"c": "abc123:4", "m": "minimal"}
+{"hb": 1800000003.0, "c": "abc123:4", "age": 0.4}
+["a", "list"]
+not json

@@ -1,0 +1,15 @@
+{"n": 0, "out": {"level": "error", "message": "database unreachable", "quiet": false, "source": "app", "t": 1800000100.5}}
+{"n": 1, "out": {"level": "warn", "message": "slow query", "quiet": false, "source": "app", "t": null}}
+{"n": 2, "out": {"level": "error", "message": "no source given", "quiet": false, "source": "log", "t": null}}
+{"n": 3, "out": {"level": "debug", "message": "very chatty", "quiet": false, "source": "app", "t": null}}
+{"n": 4, "out": {"level": "info", "message": "unknown level", "quiet": false, "source": "app", "t": null}}
+{"n": 5, "out": {"level": "info", "message": "{\"source\": \"app\"}", "quiet": false, "source": "app", "t": null}}
+{"n": 6, "out": {"level": "info", "message": "{this is not json", "quiet": false, "source": "log", "t": null}}
+{"n": 7, "out": {"level": "error", "message": "something failed", "quiet": false, "source": "app", "t": "12:00:01"}}
+{"n": 8, "out": {"level": "warn", "message": "no timestamp", "quiet": false, "source": "app", "t": null}}
+{"n": 9, "out": {"level": "info", "message": "dotted and dashed source", "quiet": false, "source": "web.api-v2", "t": "12:00:02"}}
+{"n": 10, "out": {"level": "error", "message": "alias for error", "quiet": false, "source": "app", "t": "12:00:03"}}
+{"n": 11, "out": {"level": "info", "message": "HELLO app a word that is not a level", "quiet": false, "source": "log", "t": null}}
+{"n": 12, "out": {"level": "info", "message": "just some text", "quiet": false, "source": "log", "t": null}}
+{"n": 13, "out": null}
+{"n": 14, "out": null}

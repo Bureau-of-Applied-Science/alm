@@ -1,0 +1,9 @@
+2027-01-15 08:00:01,123 fail2ban.filter         [1234]: INFO    [sshd] Found 198.51.100.7 - 2027-01-15 08:00:01
+2027-01-15 08:00:05,456 fail2ban.actions        [1234]: NOTICE  [sshd] Ban 198.51.100.7
+2027-01-15 08:10:05,789 fail2ban.actions        [1234]: NOTICE  [sshd] Unban 198.51.100.7
+2027-01-15 08:11:00,000 fail2ban.actions        [1234]: NOTICE  [sshd] Restore Ban 198.51.100.8
+2027-01-15 08:12:00,000 fail2ban.filter         [1234]: INFO    [nginx-http-auth] Found 2001:db8::9 - 2027-01-15 08:12:00
+2027-01-15 08:13:00,000 fail2ban.server         [1234]: INFO    Starting Fail2ban v1.0.2
+2027-01-15 08:14:00,000 fail2ban.filter         [1234]: INFO    [recidive] Ban 198.51.100.7
+[sshd] Found 198.51.100.10 without a leading timestamp
+

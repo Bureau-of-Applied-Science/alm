@@ -1,0 +1,37 @@
+{"n": 0, "out": {"level": "info", "message": "Firefox on Linux viewed / from 203.0.113.40", "quiet": false, "source": "caddy", "t": 1800000000.0}}
+{"n": 1, "out": {"level": "info", "message": "Firefox on Linux loaded /css/site.css from 203.0.113.40", "quiet": true, "source": "caddy", "t": 1800000001.0}}
+{"n": 2, "out": {"level": "info", "message": "Firefox on Linux loaded /fonts/a.woff2 from 203.0.113.40", "quiet": true, "source": "caddy", "t": 1800000004.0}}
+{"n": 3, "out": {"level": "info", "message": "Firefox on Linux loaded /img/logo.png from 203.0.113.40", "quiet": true, "source": "caddy", "t": 1800000013.0}}
+{"n": 4, "out": {"level": "info", "message": "Firefox on Linux loaded /img/late.png from 203.0.113.40", "quiet": false, "source": "caddy", "t": 1800000030.0}}
+{"n": 5, "out": {"level": "info", "message": "Firefox on Linux loaded /css/site.css from 203.0.113.41", "quiet": false, "source": "caddy", "t": 1800000031.0}}
+{"n": 6, "out": {"level": "info", "message": "Firefox on Linux loaded /font-by-type from 203.0.113.40", "quiet": false, "source": "caddy", "t": 1800000032.0}}
+{"n": 7, "out": {"level": "info", "message": "Safari on iPhone viewed /blog/launch-notes from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000040.0}}
+{"n": 8, "out": {"level": "info", "message": "Safari on iPhone viewed / (cached) from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000041.0}}
+{"n": 9, "out": {"level": "info", "message": "Safari on iPhone was redirected at /old (301) from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000042.0}}
+{"n": 10, "out": {"level": "warn", "message": "Safari on iPhone requested /missing (404) from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000043.0}}
+{"n": 11, "out": {"level": "info", "message": "Safari on iPhone sent POST to /api/save from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000044.0}}
+{"n": 12, "out": {"level": "info", "message": "Safari on iPhone viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000045.0}}
+{"n": 13, "out": {"level": "error", "message": "Safari on iPhone requested /boom (500) from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000046.0}}
+{"n": 14, "out": {"level": "warn", "message": "curl probed /.env (404) from 198.51.100.7", "quiet": false, "source": "caddy", "t": 1800000047.0}}
+{"n": 15, "out": {"level": "warn", "message": "python-requests probed /wp-login.php (404) from 198.51.100.7", "quiet": false, "source": "caddy", "t": 1800000048.0}}
+{"n": 16, "out": {"level": "warn", "message": "Go-http-client probed /.git/config (404) from 198.51.100.7", "quiet": false, "source": "caddy", "t": 1800000049.0}}
+{"n": 17, "out": {"level": "info", "message": "curl viewed /.well-known/security.txt from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000050.0}}
+{"n": 18, "out": {"level": "warn", "message": "a client with no User-Agent probed /admin/ (403) from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000051.0}}
+{"n": 19, "out": {"level": "warn", "message": "a client with no User-Agent probed /../../etc/passwd (400) from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000052.0}}
+{"n": 20, "out": {"level": "info", "message": "GPTBot viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000053.0}}
+{"n": 21, "out": {"level": "info", "message": "bingbot viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000054.0}}
+{"n": 22, "out": {"level": "info", "message": "Chrome on Android viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000055.0}}
+{"n": 23, "out": {"level": "info", "message": "Edge on Windows viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000056.0}}
+{"n": 24, "out": {"level": "info", "message": "Firefox on Mac viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000057.0}}
+{"n": 25, "out": {"level": "info", "message": "Chrome on ChromeOS viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000058.0}}
+{"n": 26, "out": {"level": "info", "message": "headless Chrome on Linux viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000059.0}}
+{"n": 27, "out": {"level": "info", "message": "Opera on Windows viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000060.0}}
+{"n": 28, "out": {"level": "info", "message": "iPad browser viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000061.0}}
+{"n": 29, "out": {"level": "info", "message": "a browser viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000062.0}}
+{"n": 30, "out": {"level": "info", "message": "Safari on iPhone viewed /very/long/segment/segment/segment/segment/segment/segment/… from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000063.0}}
+{"n": 31, "out": {"level": "info", "message": "Safari on iPhone viewed /caf?/? from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000064.0}}
+{"n": 32, "out": {"level": "info", "message": "Safari on iPhone viewed /no-ts from 203.0.113.20", "quiet": false, "source": "caddy", "t": null}}
+{"n": 33, "out": {"level": "info", "message": "Safari on iPhone viewed /remote-ip-only from 203.0.113.50", "quiet": false, "source": "caddy", "t": 1800000066.0}}
+{"n": 34, "out": {"level": "info", "message": "Safari on iPhone viewed / from 2001:db8::20", "quiet": false, "source": "caddy", "t": 1800000067.0}}
+{"n": 35, "out": null}
+{"n": 36, "out": null}

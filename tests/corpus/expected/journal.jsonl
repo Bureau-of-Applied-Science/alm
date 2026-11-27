@@ -1,0 +1,53 @@
+{"n": 0, "out": {"level": "info", "message": "Accepted publickey for user1 from 203.0.113.5 port 52011 ssh2: ED25519 SHA256:abc", "quiet": false, "source": "sshd", "t": 1800000001.0}}
+{"n": 1, "out": {"level": "warn", "message": "Failed password for invalid user admin from 198.51.100.7 port 40022 ssh2", "quiet": false, "source": "sshd", "t": 1800000002.0}}
+{"n": 2, "out": {"level": "warn", "message": "Invalid user oracle from 198.51.100.7 port 41000", "quiet": false, "source": "sshd", "t": 1800000003.0}}
+{"n": 3, "out": {"level": "warn", "message": "pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=198.51.100.9", "quiet": false, "source": "sshd", "t": 1800000004.0}}
+{"n": 4, "out": {"level": "warn", "message": "Connection closed by invalid user pi 192.0.2.10 port 5555 [preauth]", "quiet": false, "source": "sshd", "t": 1800000005.0}}
+{"n": 5, "out": {"level": "warn", "message": "Connection closed by authenticating user root 192.0.2.11 port 5556 [preauth]", "quiet": false, "source": "sshd", "t": 1800000006.0}}
+{"n": 6, "out": {"level": "warn", "message": "Unable to negotiate with 203.0.113.70 port 4444: no matching key exchange method found.", "quiet": false, "source": "sshd", "t": 1800000007.0}}
+{"n": 7, "out": {"level": "warn", "message": "Bad protocol version identification 'GET / HTTP/1.1' from 203.0.113.71 port 4445", "quiet": false, "source": "sshd", "t": 1800000008.0}}
+{"n": 8, "out": {"level": "error", "message": "error: kex_exchange_identification: Connection closed by remote host", "quiet": false, "source": "sshd", "t": 1800000009.0}}
+{"n": 9, "out": {"level": "warn", "message": "error: kex_exchange_identification: read: Connection reset by peer", "quiet": false, "source": "sshd", "t": 1800000010.0}}
+{"n": 10, "out": {"level": "info", "message": "Received disconnect from 203.0.113.5 port 52011:11: disconnected by user", "quiet": false, "source": "sshd", "t": 1800000011.0}}
+{"n": 11, "out": {"level": "warn", "message": "Failed password for root from 198.51.100.8 port 40023 ssh2", "quiet": false, "source": "sshd", "t": 1800000012.0}}
+{"n": 12, "out": {"level": "warn", "message": "Invalid user test from 2001:db8::5 port 1234", "quiet": false, "source": "sshd", "t": 1800000013.0}}
+{"n": 13, "out": {"level": "info", "message": "Connection closed by 192.0.2.12 port 5557", "quiet": false, "source": "sshd", "t": 1800000014.0}}
+{"n": 14, "out": {"level": "info", "message": "Server listening on 0.0.0.0 port 22.", "quiet": false, "source": "sshd", "t": 1800000015.0}}
+{"n": 15, "out": {"level": "info", "message": "block TCP 198.51.100.7 -> :5432", "quiet": false, "source": "ufw", "t": 1800000020.0}}
+{"n": 16, "out": {"level": "info", "message": "block ICMP 198.51.100.7", "quiet": false, "source": "ufw", "t": 1800000021.0}}
+{"n": 17, "out": {"level": "info", "message": "allow TCP 203.0.113.5 -> :22", "quiet": false, "source": "ufw", "t": 1800000022.0}}
+{"n": 18, "out": {"level": "info", "message": "audit UDP 203.0.113.6 -> :40000", "quiet": false, "source": "ufw", "t": 1800000023.0}}
+{"n": 19, "out": {"level": "info", "message": "block TCP 2001:db8::7 -> :22", "quiet": false, "source": "ufw", "t": 1800000024.0}}
+{"n": 20, "out": {"level": "warn", "message": "[UFW BLOCK] something unexpected without the usual fields", "quiet": false, "source": "kernel", "t": 1800000025.0}}
+{"n": 21, "out": {"level": "warn", "message": "nvme0: temperature 71C above threshold, cpu clock throttled", "quiet": false, "source": "kernel", "t": 1800000026.0}}
+{"n": 22, "out": {"level": "info", "message": "EXT4-fs (sda1): re-mounted. Quota mode: none.", "quiet": false, "source": "kernel", "t": 1800000027.0}}
+{"n": 23, "out": {"level": "info", "message": "Safari on iPhone viewed / from 203.0.113.20", "quiet": false, "source": "caddy", "t": 1800000030.0}}
+{"n": 24, "out": {"level": "warn", "message": "curl probed /.env (404) from 198.51.100.7", "quiet": false, "source": "caddy", "t": 1800000031.0}}
+{"n": 25, "out": {"level": "info", "message": "tls.renew: renewing certificate · www.example.com", "quiet": false, "source": "caddy", "t": 1800000032.0}}
+{"n": 26, "out": {"level": "info", "message": "tls.obtain: certificate obtained successfully · www.example.com, example.com", "quiet": false, "source": "caddy", "t": 1800000033.0}}
+{"n": 27, "out": {"level": "error", "message": "reverse_proxy: aborting with incomplete response · GET app.example.com/api/stream?x=1 from 203.0.113.30", "quiet": false, "source": "caddy", "t": 1800000034.0}}
+{"n": 28, "out": {"level": "warn", "message": "tls: stapling OCSP · www.example.com", "quiet": false, "source": "caddy", "t": 1800000035.0}}
+{"n": 29, "out": {"level": "error", "message": "http.acme_client: challenge failed · no such host", "quiet": false, "source": "caddy", "t": 1800000036.0}}
+{"n": 30, "out": {"level": "info", "message": "serving initial configuration", "quiet": false, "source": "caddy", "t": 1800000037.0}}
+{"n": 31, "out": {"level": "error", "message": "admin: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx · srv0", "quiet": false, "source": "caddy", "t": 1800000038.0}}
+{"n": 32, "out": {"level": "info", "message": "http: enabling automatic HTTP->HTTPS redirects · srv0", "quiet": false, "source": "caddy", "t": 1800000039.0}}
+{"n": 33, "out": {"level": "info", "message": "{\"ts\": 1800000000.0, \"logger\": \"http\", \"msg\": \"no level key\"}", "quiet": false, "source": "caddy", "t": 1800000040.0}}
+{"n": 34, "out": {"level": "info", "message": "{\"ts\": 1800000000.0, \"level\": \"info\", \"logger\": \"http\", \"msg\": \"\"}", "quiet": false, "source": "caddy", "t": 1800000041.0}}
+{"n": 35, "out": {"level": "info", "message": "{not json at all", "quiet": false, "source": "caddy", "t": 1800000042.0}}
+{"n": 36, "out": {"level": "info", "message": "Caddy started without a structured message", "quiet": false, "source": "caddy", "t": 1800000043.0}}
+{"n": 37, "out": {"level": "info", "message": "reverse_proxy: upstream ok · GET app.example.com/long/long/long/long/long/long/long/lon… from 203.0.113.31", "quiet": false, "source": "caddy", "t": 1800000044.0}}
+{"n": 38, "out": {"level": "info", "message": "pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)", "quiet": false, "source": "CRON", "t": 1800000050.0}}
+{"n": 39, "out": {"level": "info", "message": "Started apt-daily.service - Daily apt download activities.", "quiet": false, "source": "systemd", "t": 1800000051.0}}
+{"n": 40, "out": {"level": "info", "message": "user1 : TTY=pts/0 ; PWD=/home/user1 ; USER=root ; COMMAND=/usr/bin/apt update", "quiet": false, "source": "sudo", "t": 1800000052.0}}
+{"n": 41, "out": {"level": "info", "message": "Starting the thing", "quiet": false, "source": "systemd", "t": 1800000053.0}}
+{"n": 42, "out": {"level": "info", "message": "odd priority", "quiet": false, "source": "systemd", "t": 1800000054.0}}
+{"n": 43, "out": {"level": "info", "message": "comm only", "quiet": false, "source": "myapp", "t": 1800000055.0}}
+{"n": 44, "out": {"level": "info", "message": "no identifier at all", "quiet": false, "source": "journal", "t": 1800000056.0}}
+{"n": 45, "out": {"level": "info", "message": "hi�!", "quiet": false, "source": "myapp", "t": 1800000057.0}}
+{"n": 46, "out": null}
+{"n": 47, "out": {"level": "info", "message": "no time", "quiet": false, "source": "myapp", "t": null}}
+{"n": 48, "out": {"level": "info", "message": "bad time", "quiet": false, "source": "myapp", "t": null}}
+{"n": 49, "out": {"level": "debug", "message": "debug chatter", "quiet": false, "source": "myapp", "t": 1800000061.0}}
+{"n": 50, "out": {"level": "error", "message": "emergency", "quiet": false, "source": "myapp", "t": 1800000062.0}}
+{"n": 51, "out": null}
+{"n": 52, "out": {"level": "info", "message": "tailscale peer connected", "quiet": false, "source": "tailscaled", "t": 1800000063.0}}
