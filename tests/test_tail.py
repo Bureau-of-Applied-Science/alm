@@ -152,7 +152,7 @@ async def test_follow_command_ingests_then_announces_loss_and_restarts(monkeypat
 async def test_follow_command_records_history_only_records_without_displaying(monkeypatch):
     e = RainEngine(mock=False)
     seen = []
-    e.record = lambda *a, **kw: seen.append(a + (kw.get("quiet"),))
+    e.record_entry = lambda en: seen.append((en.level, en.source, en.message, en.t, en.quiet))
     parse = lambda ln: HistoryOnly(("info", "t", ln.strip(), None)) if ln.strip() else None
     t = asyncio.create_task(follow_command(e, ["sh", "-c", "echo quiet; exec sleep 5"], parse, "h"))
     for _ in range(100):

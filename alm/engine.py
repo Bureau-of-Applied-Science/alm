@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Optional, Union
 
 from alm.burst import BurstDetector
+from alm.entry import Entry
 from alm.history import History
 from alm.playback import WINDOWS, Playback
 
@@ -289,10 +290,14 @@ class RainEngine:
 
     def record(self, level: str, source: str, message: str, ts: Union[str, float, None] = None,
                quiet: bool = False) -> None:
+        """History only, from parts (ALM's own entries and tests). Feeds go through `record_entry`."""
+        self.record_entry(Entry(level, source, message, ts, quiet=quiet))
+
+    def record_entry(self, e: Entry) -> None:
         """History only: no display, no burst detection. Used for sync. `quiet` marks a folded Caddy asset;
         the engine does not need it (sinks that store it, like the collector, do)."""
         if self.history:
-            self.history.add(self._epoch_and_label(ts)[0], level, source, message)
+            self.history.add(self._epoch_and_label(e.t)[0], e.level, e.source, e.message)
 
     DESK_KINDS = {"opened": "info", "input": "warn", "dismissed": "warn"}
 
@@ -305,8 +310,14 @@ class RainEngine:
         self.record(level, "desk", " ".join(detail.split())[:200])
 
     def ingest(self, level: str, source: str, message: str, ts: Union[str, float, None] = None) -> Optional[Stream]:
-        """Real-data entry point; same gating as the mock spawner."""
-        epoch, ts = self._epoch_and_label(ts)
+        """An entry from parts: ALM's own messages (source `alm`), the demo and tests. Feeds go through
+        `ingest_entry`."""
+        return self.ingest_entry(Entry(level, source, message, ts))
+
+    def ingest_entry(self, e: Entry) -> Optional[Stream]:
+        """Real-data entry point; same gating as the mock spawner (ARCHITECTURE 4)."""
+        level, source, message = e.level, e.source, e.message
+        epoch, ts = self._epoch_and_label(e.t)
         if self.history:
             self.history.add(epoch, level, source, message)     # before any gating: playback needs the evidence
         alert = (self.burst.observe(time.monotonic(), level, source, message)   # before sampling can drop evidence

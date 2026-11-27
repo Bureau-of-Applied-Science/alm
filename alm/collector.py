@@ -29,6 +29,7 @@ import uuid
 
 from alm import tail
 from alm.burst import BurstDetector
+from alm.entry import Entry
 
 DEFAULT_DB = os.environ.get("ALM_COLLECTOR_DB", "~/.local/share/alm-collector/collector.db")
 MAX_MESSAGE = 4000
@@ -129,11 +130,17 @@ class Sink:
         self.burst = BurstDetector()
 
     def record(self, level: str, source: str, message: str, ts=None, quiet: bool = False) -> None:
-        self.history.add(ts if isinstance(ts, (int, float)) else time.time(), level, source, message, quiet)
+        self.record_entry(Entry(level, source, message, ts, quiet=quiet))
 
     def ingest(self, level: str, source: str, message: str, ts=None) -> None:
-        self.record(level, source, message, ts)
-        alert = self.burst.observe(time.monotonic(), level, source, message)
+        self.ingest_entry(Entry(level, source, message, ts))
+
+    def record_entry(self, e: Entry) -> None:
+        self.history.add(e.t if isinstance(e.t, (int, float)) else time.time(), e.level, e.source, e.message, e.quiet)
+
+    def ingest_entry(self, e: Entry) -> None:
+        self.record_entry(e)
+        alert = self.burst.observe(time.monotonic(), e.level, e.source, e.message)
         if alert:
             self.record(*alert)
 

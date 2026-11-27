@@ -13,6 +13,8 @@ import shlex
 import tempfile
 import time
 
+from alm.entry import as_entry
+
 
 LEVELS = {"debug", "info", "warn", "error"}
 ALIASES = {"warning": "warn", "err": "error", "fatal": "error", "critical": "error", "trace": "debug"}
@@ -293,7 +295,7 @@ def journal_cursor(text: str, rec) -> str | None:
 
 
 def time_cursor(text: str, rec) -> str | None:
-    ts = rec[3] if rec and len(rec) > 3 else None
+    ts = rec.t if rec else None
     return repr(float(ts)) if isinstance(ts, (int, float)) else None
 
 
@@ -325,18 +327,16 @@ async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: st
             async for raw in proc.stdout:
                 lines += 1
                 text = raw.decode("utf-8", "replace")
-                rec = parse(text)
-                ts = rec[3] if rec and len(rec) > 3 else None
+                rec = as_entry(parse(text))
+                ts = rec.t if rec else None
                 numeric = isinstance(ts, (int, float))
                 if hist and resume == "time" and cur and numeric and ts <= float(cur):
                     continue                                   # already have it
                 if rec:
-                    if isinstance(rec, HistoryOnly):
-                        engine.record(*rec, quiet=True)
-                    elif numeric and ts < time.time() - LIVE_WINDOW_S:
-                        engine.record(*rec)
+                    if rec.quiet or (numeric and ts < time.time() - LIVE_WINDOW_S):
+                        engine.record_entry(rec)
                     else:
-                        engine.ingest(*rec)
+                        engine.ingest_entry(rec)
                 if hist and cursor_of:
                     c = cursor_of(text, rec)
                     if c:
