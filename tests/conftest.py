@@ -26,6 +26,16 @@ class Clock:
         return self.EPOCH0 + (self.t - 1000.0)
 
 
+# The slow tier: these files drive a real browser. Marked by file name so the files themselves stay unchanged.
+BROWSER_FILES = {"test_ui.py", "test_timeline_ui.py", "test_extension.py", "test_browser.py", "test_screenshots.py"}
+
+
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        if item.path.name in BROWSER_FILES:
+            item.add_marker(pytest.mark.browser)
+
+
 @pytest.fixture
 def clock(monkeypatch):
     import rain_engine
