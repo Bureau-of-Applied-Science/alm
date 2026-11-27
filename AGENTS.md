@@ -34,7 +34,7 @@ screens over ssh.
 |---|---|
 | Entry gating, lifecycle, presence, events | `rain_engine.py` |
 | Timeline digest and pacing | `playback.py` |
-| A log source or parser | `tail.py` (+ flag in `main.py`); moving to one file per feed, `PLAN.md` 4 |
+| A log source or parser | today `tail.py` (+ flag in `main.py`); after P2 a file in `feeds/`, following `docs/adding-a-feed.md` |
 | WebSocket actions, auth | `rain_web.py` |
 | Look, motion, screensaver gestures, timeline UI | `web/index.html` |
 | Terminal UI | `rain_tui.py` |

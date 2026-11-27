@@ -183,6 +183,50 @@ Rules a feed must follow, checked by tests:
 - `alm feed test <name> [FILE]` runs a feed over a real file and prints entries, level counts and kinds
   with no explanation yet. This is the loop a contributor (or an AI) uses to write a parser.
 
+### Pattern feeds (most contributions)
+
+Most log formats need a few regexes, a level per regex and a sentence. A **pattern feed** is one TOML file
+in `feeds/` holding all of it: identity, family, where the lines come from, rules (pattern, level, `say`
+template, `probe`, and the explanation `what`/`why`), a fallback, and inline samples with expectations.
+The contributor-facing instructions are `docs/adding-a-feed.md`, written before the code as P2's
+acceptance test: an AI given only that file and a log sample must produce a passing feed.
+
+- **No code runs.** `say` is filled by a minimal formatter that replaces `{name}` with a captured group and
+  nothing else (Python's `str.format` would allow `{ip.__class__}` attribute walks). Patterns are linted
+  (no nested quantifiers, no backreferences) and timed on the sample by `alm feed check`. Lines are capped
+  at 4000 characters before matching.
+- **One rule is one kind.** The explanation lives on the rule, so a new feed arrives already explained and
+  `explain.py` stops growing per-source special cases (today it hard-codes Caddy and sudo shapes). The
+  signature of a pattern-feed entry is `feed:rule-index`.
+- **Two homes.** `feeds/*.toml` in the repo (reviewed, shared) and `~/.config/alm/feeds/*.toml` on a
+  collector (personal, no pull request). Same format, same checker.
+- **Samples are sanitised by a tool**, `alm feed sample`, built from the media sanitiser in
+  `tools/screenshots.py`: a consistent mapping of real addresses to documentation ranges, host names to
+  `myserver`, users to `user1..`, plus the contributor's own deny words. People will paste real logs into
+  an AI; the tool makes the safe path the easy one.
+- Python feeds remain for what patterns cannot do (journal routing, UFW kernel lines, the Caddy fold).
+
+### Scaling to many sources
+
+Today's design quietly assumes about five sources. Where it breaks, and the fix:
+
+| Assumes few sources | Fix |
+|---|---|
+| Lens built-ins name sources (`sshd`, `ufw`) | Lenses address **families** first, sources as overrides |
+| One channel strip per source in the module | Strips per family (at most eight); a family folds out into its sources |
+| The burst detector hard-codes `PROBE_SOURCES` | Rules mark `probe = true` and capture `ip`; the detector counts any probe entry |
+| The digest is fair across sources, so forty sources each get a sliver | Fair across families first, then across sources within a family |
+| A source is recognised only by its small text label | A **family glyph** in the stream head, a shape channel beside the colour channels (DESIGN 4.9) |
+| A screen knows only the parsers it has code for | The collector's handshake carries a **feed catalogue** (name, title, family, sources, version), so a screen can name and group feeds it has never seen, including personal ones |
+| Explanations are written in a separate pass per signature | Shipped on each rule |
+
+Families are a fixed list of eight, not user-extensible: the glyph vocabulary has to stay small enough to
+read peripherally, and a ninth family is always better as `app`.
+
+What does **not** scale and should not try to: readable throughput. The glass shows about two readable
+entries a second however many sources exist. More sources means each gets a smaller share of attention;
+ghosts, families, lenses and the annunciator are how that share is spent well, not more lanes.
+
 ### Collector configuration
 
 Feeds a collector follows move from flags to a file, `~/.config/alm/collector.toml`:
@@ -328,7 +372,7 @@ Each phase ships alone, keeps `python main.py` and the live service working, and
 |---|---|---|
 | P0 | This plan, DESIGN proposals, `AGENTS.md`, module mockup (`docs/mockups/module.html`) | review |
 | P1 | Package move behind a `main.py` shim; test tiers; collector deploy ships the package | full suite green, collector dry run |
-| P2 | `Entry` and `Feed`; port every parser to `alm/feeds/` with characterization samples captured **before** the refactor | golden tests identical to current output |
+| P2 | `Entry` and `Feed`; port every parser to `alm/feeds/` with characterization samples captured **before** the refactor; pattern feeds, families, `alm feed sample/check`, catalogue in the handshake, probe-flag bursts | golden tests identical to current output; an AI writes a passing feed from `docs/adding-a-feed.md` alone |
 | P3 | Preferences table and protocol; lenses replace the level filter; digest honours lens | engine and playback tests, `set_filter` alias test |
 | P4 | Control module and glasses in the page; header and footer removed; link health in the engine | Playwright per glass contrast, module states, screensaver exit unchanged |
 | P5 | `alm` CLI, enrollment with forced command, registry, scope, handshake v2, Linux one-liners | collector and install tests, enroll on myserver by hand |
@@ -363,9 +407,8 @@ here as open.
    Open: a `redact` flag in the collector's per-screen scope, so it cannot be undone at the screen,
    masking addresses and users in the stream itself.
 9. **Feeds are code that runs on servers.** A third-party feed is a supply-chain risk on every collector.
-   Open: in-tree, reviewed feeds only; for everyone else, **pattern feeds** declared in TOML (a regex, a
-   level map, a source name, sample lines) that execute nothing and are easy for a person or an AI to
-   write. Most simple log formats need nothing more.
+   Decided: Python feeds in-tree and reviewed only; everyone else writes **pattern feeds** (section 4),
+   which execute nothing.
 10. **The module is detachable.** Because the engine owns state, a phone can be the remote: a `/remote`
     page that is only the module, sending the same actions. Cheap once P4 exists; needs the token on any
     non-loopback bind (already enforced).
@@ -375,6 +418,8 @@ here as open.
 13. **Accessibility.** Level is carried by the text tag as well as colour, which holds. Add a check that
     the folded module and lamps meet a minimum contrast, and keep every stepped animation behind
     `prefers-reduced-motion`.
+14. **The design assumed five sources.** Lenses, strips, burst detection, digest fairness and source
+    recognition all break at forty. Answer: families, glyphs, a feed catalogue in the handshake (section 4).
 
 ## 14. Open
 

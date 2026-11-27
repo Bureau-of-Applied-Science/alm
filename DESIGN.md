@@ -251,6 +251,37 @@ Rules:
 - Changing glass is a cut, not a cross-fade: two or three frames of roll, as
   when the clock engages. Reduced motion gets an instant change.
 
+### 4.9 Families and glyphs (many sources at a glance)
+
+*Status: proposed 2026-11-27 (PLAN 4, "Scaling to many sources").*
+
+With five sources the small `src` label is enough. With forty it is not:
+nobody reads a label peripherally. Every feed belongs to one of eight fixed
+**families**, and each family has a **glyph**, a shape that replaces the thin
+bar at the head of a stream.
+
+| Glyph | Family | | Glyph | Family |
+|---|---|---|---|---|
+| ▲ | security | | ▬ | jobs |
+| ● | web | | ▼ | data |
+| ◆ | network | | ✚ | mail |
+| ■ | system | | ○ | app |
+
+ALM's own entries keep the plain bar.
+
+- **Shape is a fourth channel** beside the three colour channels of 4.5:
+  shape says *where from*, colour says *how bad*. The glyph is drawn in the
+  level colour, so the two never compete. Shape is read before text, so a
+  glance tells "the triangles are busy" without reading a word.
+- The list is fixed at eight. A small vocabulary is what makes it readable;
+  anything that fits nowhere is `app`.
+- The module groups by family (5.11), the tape gives each busy family a
+  track (5.12), and lenses address families before sources.
+- **Banded lanes** (to be judged, not the default): an option to give each
+  active family a band of adjacent lanes, so position as well as shape says
+  where activity is. Bands are sized by recent volume and re-sized rarely,
+  in steps, never while a stream is crossing.
+
 ---
 
 ## 5. Interaction model
@@ -568,7 +599,10 @@ longer read it, but the shape of the traffic stays true. Removing a source
 outright is a separate, deliberate act (mute).
 
 **Channel strips.** The LENS bank of the module (5.10) is a small mixing
-desk, one strip per source seen in the last 24 hours:
+desk. Like a real console it has group strips: one per **family** (4.9) with
+recent traffic, at most eight. Tapping a family's name folds its sources out
+beside it as narrower strips (stepped, as the banks open); tapping again folds
+them back. Each strip, family or source, has:
 - a **meter**: entries per minute, segments stepping up, the top two in amber;
 - a **floor** rotary with three detents, `ERR`, `WARN`, `ALL`: below the floor
   is a ghost;
@@ -582,9 +616,13 @@ desk, one strip per source seen in the last 24 hours:
 | Code | Name | Floors and mutes |
 |---|---|---|
 | L1 | ALL | everything at ALL (today's default) |
-| L2 | WATCH | `*` WARN, `caddy` ALL |
-| L3 | SECURITY | `sshd`, `ufw`, `f2b:*` ALL; `*` ERR; `CRON` muted |
-| L4 | QUIET | `*` ERR; `CRON` muted |
+| L2 | WATCH | `*` WARN, `web` ALL |
+| L3 | SECURITY | `security` ALL; `*` ERR; `jobs` muted |
+| L4 | QUIET | `*` ERR; `jobs` muted |
+
+Floors and mutes are set per family and may be overridden per source (a
+family strip sets all its sources; touching a source strip makes it an
+override, shown by a lit lamp on that strip).
 
 **Trace (follow one thing).** From the inspect view of a caught entry, `TRACE`
 follows its address (later its user or path) across every source: matching
@@ -630,6 +668,11 @@ now (5.6).
 - **Density, not lines.** One bar per five minutes: phosphor green for
   volume, an amber tick when warns were present, an orange-red one for errors.
   The shape of a day is readable at a glance: nights, scans, outages.
+- **Multitrack.** Like a multitrack recorder, the tape has one thin track per
+  busy family (up to four, with its glyph at the left) and one `OTHER` track,
+  so "the web went quiet while security spiked" is visible as two shapes.
+  Landmarks and the IN/OUT marks span all tracks. Density is drawn on a
+  logarithmic scale so a quiet family and a flood fit the same track.
 - **Landmarks**: burst alerts as orange-red notches along the top, desk events
   as cream ticks below the baseline.
 - **Gaps are hatched** and labelled (`NO DATA 1H05`): a link down or a screen
