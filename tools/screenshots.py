@@ -15,10 +15,7 @@ import argparse
 import asyncio
 import base64
 import io
-import ipaddress
 import json
-import os
-import re
 import socket
 import subprocess
 import sys
@@ -29,11 +26,8 @@ from PIL import Image
 from playwright.async_api import async_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC_NETS = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]
-# generic leaks always abort; add your own host names and user names (comma separated) in ALM_MEDIA_DENY
-DENY = re.compile("|".join([r"/home/", r"/Users/", r"ubuntu@"] +
-                           [re.escape(w.strip()) for w in os.environ.get("ALM_MEDIA_DENY", "").split(",") if w.strip()]), re.I)
-IP_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b|\b[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7}\b", re.I)
+sys.path.insert(0, str(ROOT))
+from alm.sanitize import denied, leaks  # noqa: E402
 W, H = 1280, 720
 
 
@@ -51,16 +45,14 @@ def free_port() -> int:
 
 
 def sanitize_text(text: str, where: str) -> None:
-    for m in IP_RE.findall(text):
-        try:
-            ip = ipaddress.ip_address(m)
-        except ValueError:
-            continue
-        if not any(ip in n for n in DOC_NETS):
-            sys.exit(f"sanitize: {m!r} in {where} is not a documentation address")
-    d = DENY.search(text)
+    """Abort on any address outside the documentation ranges (even private ones) or a denylisted word: generic
+    leaks always, plus your own host and user names from ALM_MEDIA_DENY (alm/sanitize.py)."""
+    bad = leaks(text)
+    if bad:
+        sys.exit(f"sanitize: {bad[0]!r} in {where} is not a documentation address")
+    d = denied(text)
     if d:
-        sys.exit(f"sanitize: {d.group()!r} found in {where}")
+        sys.exit(f"sanitize: {d!r} found in {where}")
 
 
 async def page_text(page) -> str:
