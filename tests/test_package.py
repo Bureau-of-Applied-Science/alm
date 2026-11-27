@@ -38,5 +38,9 @@ def test_what_the_collector_imports_parses_as_python_3_10():
         base = os.path.join(ROOT, *m.split("."))
         path = os.path.join(base, "__init__.py") if os.path.isdir(base) else base + ".py"
         src = open(path).read()
-        ast.parse(src, filename=path, feature_version=(3, 10))
-        assert "tomllib" not in src, f"{path} uses tomllib (Python 3.11+)"
+        tree = ast.parse(src, filename=path, feature_version=(3, 10))
+        # tomllib is 3.11+: allowed only where it is never reached on a collector (inside a function, or a
+        # try that handles ImportError), never as a module-level import
+        top = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom))]
+        names = {a.name for n in top for a in getattr(n, "names", [])} | {getattr(n, "module", None) for n in top}
+        assert "tomllib" not in names, f"{path} imports tomllib at module level (Python 3.11+)"

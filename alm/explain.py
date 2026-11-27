@@ -101,6 +101,28 @@ def lookup(history, source: str, message: str) -> dict:
             "what": fill(row["what"], params), "why": fill(row["why"], params), "by": row["by"]}
 
 
+def lookup_kind(kind: str) -> dict | None:
+    """The explanation a pattern feed ships on its rule (`feed:<name>:<index>`), or None. Pattern feeds arrive
+    already explained (docs/spec/P2b-pattern-feeds.md); entries from Python feeds use `lookup`.
+    Known gap until P3: replays rebuild streams from history rows, which do not carry the kind yet, so a replayed
+    pattern-feed entry falls back to `lookup`."""
+    parts = kind.split(":")
+    if len(parts) != 3 or parts[0] != "feed" or not parts[2].isdigit():
+        return None
+    from alm import feed
+    try:
+        f = feed.get(parts[1])
+    except KeyError:
+        return None
+    rules = (f.spec or {}).get("rules") or []
+    i = int(parts[2])
+    if i >= len(rules):
+        return None
+    r = rules[i]
+    return {"found": True, "sig": kind, "category": f.family.capitalize(), "title": f.title,
+            "what": r["what"], "why": r["why"], "by": "feed"}
+
+
 def load_catalogue(history, path: Path = CATALOGUE) -> int:
     """Put the shipped explanations (knowledge/explanations.json) into the history database, so the inspect view
     works on a fresh install. Only signatures the database does not have yet are added, so local edits and

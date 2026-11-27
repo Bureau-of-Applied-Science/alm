@@ -114,6 +114,7 @@ class Stream:
     dismiss_start: Optional[float] = None
     frozen_elapsed: float = 0.0
     held_elapsed: Optional[float] = None  # set while the timeline is paused: the stream stands still, its clock too
+    kind: str = ""                        # a pattern feed's explanation signature (feed:<name>:<rule>), else empty
 
     def elapsed(self, now: float) -> float:
         if self.caught:
@@ -259,12 +260,13 @@ class RainEngine:
                 self._broadcast({"type": "exit", "id": s.id})
         self.streams = keep
 
-    def _add_stream(self, level: str, source: str, message: str, ts: str, replay: bool = False) -> Stream:
+    def _add_stream(self, level: str, source: str, message: str, ts: str, replay: bool = False,
+                    kind: str = "") -> Stream:
         self.next_id += 1
         duration = (ENTRY_BASE_DURATION_S + min(len(message), 110) * ENTRY_LENGTH_COEF_S) * (1.15 if replay else 1.0)
         s = Stream(
             id=self.next_id, level=level, source=source, message=message, ts=ts,
-            spawn_time=time.monotonic(), duration=duration, replay=replay,
+            spawn_time=time.monotonic(), duration=duration, replay=replay, kind=kind,
         )
         if self._held:
             s.held_elapsed = 0.0
@@ -342,7 +344,7 @@ class RainEngine:
             return None
         if len(self.streams) >= MAX_ACTIVE:
             return None
-        return self._add_stream(level, source, message, ts)
+        return self._add_stream(level, source, message, ts, kind=e.kind)
 
     def _flag_reason(self) -> str:
         if self.playback is not None and self.present:
@@ -400,8 +402,8 @@ class RainEngine:
 
     def explain(self, s: Stream) -> dict:
         """What this entry is and why it is there (explain.py); `found` is False until someone has written it."""
-        from alm.explain import lookup
-        return lookup(self.history, s.source, s.message)
+        from alm.explain import lookup, lookup_kind
+        return (lookup_kind(s.kind) if s.kind else None) or lookup(self.history, s.source, s.message)
 
     def catch(self, stream_id: int, owner: Optional[str] = None) -> Optional[Stream]:
         s = self.find(stream_id)

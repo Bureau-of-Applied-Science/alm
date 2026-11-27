@@ -8,8 +8,11 @@ imports this.
 from __future__ import annotations
 
 import importlib
+import json
+import os
 import pkgutil
 import re
+from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Callable, Mapping, Optional, Union
 
@@ -33,6 +36,7 @@ class Feed:
     needs: tuple = ()                           # context the transport must fill, e.g. ("tz_offset",)
     timed: Union[bool, Callable[[Context], bool]] = True  # lines carry their own time (file sync may re-read)
     order: int = 100                            # journal routing order; lower is tried first
+    spec: Optional[dict] = None                 # pattern feeds: the compiled spec (alm/pattern.py)
 
     def line_parser(self) -> LineParser:
         """A parser for one followed source. Stateful feeds get a fresh instance each time."""
@@ -54,6 +58,50 @@ class Feed:
 
 
 _REGISTRY: dict[str, Feed] = {}
+PROBLEMS: list[str] = []          # pattern feeds that were skipped, and why (shown by `alm feed list`)
+
+
+def pattern_dirs() -> list[Path]:
+    """Where pattern feeds (TOML) live: the repo's feeds/ and your own ~/.config/alm/feeds/, or ALM_FEED_DIRS."""
+    if os.environ.get("ALM_FEED_DIRS") is not None:
+        return [Path(p) for p in os.environ["ALM_FEED_DIRS"].split(os.pathsep) if p]
+    config = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
+    return [Path(__file__).resolve().parent.parent / "feeds", config / "alm" / "feeds"]
+
+
+def compiled_path() -> Path:
+    """Compiled pattern feeds for a collector: feeds.json beside the deployed package, or ALM_FEEDS_JSON."""
+    return Path(os.environ.get("ALM_FEEDS_JSON") or Path(__file__).resolve().parent.parent / "feeds.json")
+
+
+def _pattern_specs() -> list[dict]:
+    """Compiled specs from feeds.json when it exists (collectors), else from the TOML files (screens, tools)."""
+    from alm import pattern
+    cp = compiled_path()
+    if cp.is_file():
+        try:
+            return list(json.loads(cp.read_text()).get("feeds", []))
+        except ValueError as e:
+            PROBLEMS.append(f"{cp}: not readable JSON ({e})")
+            return []
+    try:
+        import tomllib  # noqa: F401
+    except ImportError:
+        return []                                # Python 3.10 without feeds.json: Python feeds only
+    specs = []
+    for d in pattern_dirs():
+        for path in sorted(d.glob("*.toml")) if d.is_dir() else []:
+            try:
+                data = pattern.load(path)
+            except Exception as e:                    # noqa: BLE001  (a broken personal file must not stop ALM)
+                PROBLEMS.append(f"{path}: {e}")
+                continue
+            errs = pattern.validate(data, path)
+            if errs:
+                PROBLEMS.append(f"{path}: {len(errs)} problem(s), first: {errs[0]} (run `alm feed check {path.stem}`)")
+                continue
+            specs.append(pattern.compile_spec(data, origin=str(path)))
+    return specs
 
 
 def _discover() -> dict[str, Feed]:
@@ -65,7 +113,19 @@ def _discover() -> dict[str, Feed]:
                 if f.name in _REGISTRY:
                     raise ValueError(f"two feeds are named {f.name!r}")
                 _REGISTRY[f.name] = f
+        from alm import pattern
+        for spec in _pattern_specs():
+            if spec["name"] in _REGISTRY:
+                PROBLEMS.append(f"{spec.get('origin') or spec['name']}: the name {spec['name']!r} is already taken; skipped")
+                continue
+            _REGISTRY[spec["name"]] = pattern.feed_from_spec(spec)
     return _REGISTRY
+
+
+def reset() -> None:
+    """Forget discovered feeds (tests, and tools that change the feed directories)."""
+    _REGISTRY.clear()
+    PROBLEMS.clear()
 
 
 def all_feeds() -> dict[str, Feed]:
