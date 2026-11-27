@@ -25,7 +25,7 @@ from textual.widget import Widget
 from textual.widgets import Static
 from textual import events
 
-from rain_engine import RainEngine, Stream, WINDOW_W
+from alm.engine import RainEngine, Stream, WINDOW_W
 
 # ---------------------------------------------------------------- palette --
 
@@ -140,7 +140,7 @@ class RainView(Widget):
             return
         e = self.engine
         if e.playback is not None:
-            from playback import clock_label
+            from alm.playback import clock_label
             live = f"  ·  {len(e.flagged)} live since" if e.flagged else ""
             status.update(clock_label(e.playback, time.monotonic(), time.strftime("%Y%j"))
                           + live + "  ·  [p] pause  [t] next window  [x] live")
@@ -310,7 +310,7 @@ class LogRainApp(App):
 
     def action_timeline(self) -> None:
         """Cycle live -> 5m -> 30m -> 1h -> 6h -> 12h -> 24h -> live."""
-        from playback import next_window
+        from alm.playback import next_window
         e = self.engine
         if e.history is None:
             self.notify("no history store: start with a real source and without --no-history", severity="warning")

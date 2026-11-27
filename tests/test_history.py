@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from history import History
-from rain_engine import RainEngine
+from alm.history import History
+from alm.engine import RainEngine
 
 
 def test_roundtrip_ordering_and_window():
@@ -90,7 +90,7 @@ def test_record_stores_without_displaying_or_alerting(clock):
 
 
 async def test_journal_first_sync_loads_the_backlog_into_history_only(monkeypatch, tmp_path):
-    import tail
+    from alm import tail
     lines = [json.dumps({"MESSAGE": f"old {i}", "PRIORITY": "3", "SYSLOG_IDENTIFIER": "x", "__CURSOR": f"c{i}",
                          "__REALTIME_TIMESTAMP": str(1_700_000_000_000_000 + i * 1_000_000)}) for i in range(5)]
     script = tmp_path / "fake_journalctl.py"

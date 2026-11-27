@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from rain_engine import RainEngine
-from tail import parse_journal, parse_line, tail_file
+from alm.engine import RainEngine
+from alm.tail import parse_journal, parse_line, tail_file
 
 
 def test_parse_plain():
@@ -53,7 +53,7 @@ async def test_tail_file_follows_appends_and_truncation(tmp_path):
 
 
 # ---- remote-source parsers, using line shapes sampled from a real Ubuntu server ----
-from tail import CaddyFold, HistoryOnly, follow_command, parse_caddy, parse_fail2ban, parse_ufw  # noqa: E402
+from alm.tail import CaddyFold, HistoryOnly, follow_command, parse_caddy, parse_fail2ban, parse_ufw  # noqa: E402
 
 UFW_LINE = ("[1014917.941508] [UFW BLOCK] IN=ens3 OUT= MAC=fa:16 SRC=45.33.32.156 DST=1.1.1.1 LEN=60 "
             "PROTO=TCP SPT=26200 DPT=5432 WINDOW=38898 RES=0x00 SYN URGP=0")
@@ -129,7 +129,7 @@ def test_caddy_fold_folds_assets_into_the_page_view():
 
 
 async def test_follow_command_ingests_then_announces_loss_and_restarts(monkeypatch):
-    import tail
+    from alm import tail
     e = RainEngine(mock=False)
     monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
     runs = []
@@ -163,7 +163,7 @@ async def test_follow_command_records_history_only_records_without_displaying(mo
 
 
 async def test_follow_command_survives_missing_binary(monkeypatch):
-    import tail
+    from alm import tail
     e = RainEngine(mock=False)
     monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
     t = asyncio.create_task(follow_command(e, ["definitely-not-a-command-xyz"], lambda l: None, "ghost"))
@@ -180,7 +180,7 @@ def _fast_sleep(real):
 
 async def test_follow_command_terminates_its_child_when_cancelled():
     import os
-    import tail
+    from alm import tail
     pids = []
     real = asyncio.create_subprocess_exec
 
@@ -222,7 +222,7 @@ def _alive(pid: int) -> bool:
 
 
 def test_caddy_own_log_becomes_a_short_line_not_raw_json():
-    from tail import caddy_service
+    from alm.tail import caddy_service
     raw = ('{"level":"info","ts":1793366272.66,"logger":"tls.renew","msg":"renewing certificate",'
            '"identifier":"sc.example.com","remaining":2597511.3}')
     assert caddy_service(raw) == ("info", "tls.renew: renewing certificate · sc.example.com")
@@ -256,8 +256,8 @@ def _journal_line(i, cursor, age=3600):
 
 
 async def test_journal_sync_records_old_entries_shows_fresh_ones_and_stores_the_cursor(monkeypatch):
-    import tail
-    from history import History
+    from alm import tail
+    from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     old, fresh = _journal_line(1, "c1"), _journal_line(2, "c2", age=1)
     script = f"printf '%s\\n%s\\n' '{old}' '{fresh}'"
@@ -275,8 +275,8 @@ async def test_journal_sync_records_old_entries_shows_fresh_ones_and_stores_the_
 
 
 async def test_follow_command_passes_the_stored_cursor_to_each_restart(monkeypatch):
-    import tail
-    from history import History
+    from alm import tail
+    from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     e.history.set_cursor("k", "start")
     seen = []
@@ -297,8 +297,8 @@ async def test_follow_command_passes_the_stored_cursor_to_each_restart(monkeypat
 
 
 async def test_a_cursor_the_journal_rejects_is_dropped(monkeypatch):
-    import tail
-    from history import History
+    from alm import tail
+    from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     e.history.set_cursor("k", "gone")
     monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
@@ -313,8 +313,8 @@ async def test_a_cursor_the_journal_rejects_is_dropped(monkeypatch):
 
 async def test_time_resume_skips_what_history_already_has(monkeypatch):
     import time as _t
-    import tail
-    from history import History
+    from alm import tail
+    from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     now = _t.time()
     e.history.set_cursor("k", repr(now - 5000))
@@ -332,7 +332,7 @@ async def test_time_resume_skips_what_history_already_has(monkeypatch):
 
 def test_fail2ban_gets_real_epochs_once_the_server_offset_is_known():
     import calendar
-    import tail
+    from alm import tail
     f = tail.Fail2ban()
     line = "2026-11-01 00:12:33,809 fail2ban.filter [1]: INFO    [sshd] Found 213.177.179.52 - 2026-11-01 00:12:33"
     assert f(line)[3] is None and not f.timed
@@ -342,6 +342,6 @@ def test_fail2ban_gets_real_epochs_once_the_server_offset_is_known():
 
 
 def test_ssh_shares_one_connection_per_host():
-    import tail
+    from alm import tail
     argv = tail.ssh_argv("myserver", "true")
     assert "ControlMaster=auto" in argv and any(a.startswith("ControlPath=") and "%C" in a for a in argv)

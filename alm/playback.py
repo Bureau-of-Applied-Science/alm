@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from typing import Optional
 
-from history import Row
+from alm.history import Row
 
 WINDOWS = {"5m": 300, "30m": 1800, "1h": 3600, "6h": 21600, "12h": 43200, "24h": 86400}
 # (window seconds, playback seconds), DESIGN 8. Other windows (away-replay) interpolate between these.

@@ -7,10 +7,10 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import demo  # noqa: E402
-import explain  # noqa: E402
-from history import History  # noqa: E402
-from rain_engine import RainEngine  # noqa: E402
+from alm import demo  # noqa: E402
+from alm import explain  # noqa: E402
+from alm.history import History  # noqa: E402
+from alm.engine import RainEngine  # noqa: E402
 
 NOW = 1_800_000_000.0
 DOC = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]

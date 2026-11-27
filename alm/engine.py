@@ -16,9 +16,9 @@ import time
 from dataclasses import dataclass
 from typing import Optional, Union
 
-from burst import BurstDetector
-from history import History
-from playback import WINDOWS, Playback
+from alm.burst import BurstDetector
+from alm.history import History
+from alm.playback import WINDOWS, Playback
 
 # --------------------------------------------------------------- mock data --
 
@@ -387,7 +387,7 @@ class RainEngine:
 
     def explain(self, s: Stream) -> dict:
         """What this entry is and why it is there (explain.py); `found` is False until someone has written it."""
-        from explain import lookup
+        from alm.explain import lookup
         return lookup(self.history, s.source, s.message)
 
     def catch(self, stream_id: int, owner: Optional[str] = None) -> Optional[Stream]:

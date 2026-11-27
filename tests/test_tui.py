@@ -1,7 +1,7 @@
 import time
 
-from rain_engine import RainEngine
-from rain_tui import LogRainApp, RainView, head_col
+from alm.engine import RainEngine
+from alm.tui import LogRainApp, RainView, head_col
 
 
 async def test_tui_click_catch_and_escape_release():
@@ -25,7 +25,7 @@ async def test_tui_click_catch_and_escape_release():
 
 
 async def test_tui_timeline_keys_cycle_pause_and_return_to_live():
-    from history import History
+    from alm.history import History
     h = History(":memory:")
     engine = RainEngine(mock=False, history=h)
     await engine.start()

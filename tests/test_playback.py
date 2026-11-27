@@ -1,8 +1,8 @@
 import pytest
 
-from history import History
-from playback import BUDGET_PER_S, WINDOWS, Playback, pick_even, playback_duration, signature
-from rain_engine import RainEngine
+from alm.history import History
+from alm.playback import BUDGET_PER_S, WINDOWS, Playback, pick_even, playback_duration, signature
+from alm.engine import RainEngine
 
 
 # ---- pacing table -----------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def test_filter_is_respected_during_playback(eng, clock):
 
 
 def test_max_active_is_respected_and_counted_as_skipped(eng, clock):
-    import rain_engine
+    from alm import engine as rain_engine
     seed(eng, clock, [(2, "error", f"e{i}") for i in range(rain_engine.MAX_ACTIVE + 10)])
     eng.start_playback(300)
     clock.t += 31
@@ -230,7 +230,7 @@ def test_away_return_is_warn_error_playback_since_leaving(eng, clock):
 
 # ---- helpers shared with the TUI -----------------------------------------------------------------
 def test_next_window_cycles_through_all_then_live():
-    from playback import next_window
+    from alm.playback import next_window
     seq, cur = [], None
     while True:
         cur = next_window(cur)
@@ -243,7 +243,7 @@ def test_next_window_cycles_through_all_then_live():
 
 def test_clock_label_shows_window_skipped_pause_and_day_tick():
     import time as t
-    from playback import clock_label
+    from alm.playback import clock_label
     now_epoch = t.time()
     pb = Playback([], v_start=now_epoch - 300, v_end=now_epoch, real_start=0.0)
     pb.shown = 12

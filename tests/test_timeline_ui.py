@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from history import History
+from alm.history import History
 from test_browser import Server, browser, page_for  # noqa: F401
 
 

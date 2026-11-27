@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from explain import fill, lookup, signature
-from history import History
-from rain_engine import RainEngine
+from alm.explain import fill, lookup, signature
+from alm.history import History
+from alm.engine import RainEngine
 
 
 def test_signature_collapses_addresses_numbers_and_users():
@@ -82,8 +82,8 @@ def test_caddy_service_lines_share_a_signature_across_subjects():
 
 
 def test_load_catalogue_fills_a_fresh_database_and_never_overwrites(tmp_path):
-    from explain import load_catalogue
-    from history import History
+    from alm.explain import load_catalogue
+    from alm.history import History
     h = History(":memory:")
     first = load_catalogue(h)
     assert first == len(KNOWN) and h.explanation(KNOWN[0]["sig"])["title"] == KNOWN[0]["title"]

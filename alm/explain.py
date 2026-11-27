@@ -16,7 +16,7 @@ import re
 from pathlib import Path
 from typing import Optional
 
-CATALOGUE = Path(__file__).resolve().parent / "knowledge" / "explanations.json"
+CATALOGUE = Path(__file__).resolve().parent.parent / "knowledge" / "explanations.json"
 
 SIG_MAX = 160
 

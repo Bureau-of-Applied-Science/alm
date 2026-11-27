@@ -11,7 +11,7 @@ import pytest
 
 
 class Clock:
-    """Fake monotonic clock. Installed as a shim for rain_engine's `time` name only; patching the
+    """Fake monotonic clock. Installed as a shim for alm.engine's `time` name only; patching the
     real time.monotonic would freeze asyncio's event loop too."""
 
     def __init__(self):
@@ -38,7 +38,7 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture
 def clock(monkeypatch):
-    import rain_engine
+    from alm import engine as rain_engine
     c = Clock()
     shim = types.SimpleNamespace(monotonic=c, strftime=_time.strftime, time=c.wall, localtime=_time.localtime)
     monkeypatch.setattr(rain_engine, "time", shim)

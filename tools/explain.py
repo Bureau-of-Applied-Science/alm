@@ -17,8 +17,8 @@ import sys
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from explain import signature  # noqa: E402
-from history import History  # noqa: E402
+from alm.explain import signature  # noqa: E402
+from alm.history import History  # noqa: E402
 
 FIELDS = ("sig", "source", "category", "title", "what", "why")
 

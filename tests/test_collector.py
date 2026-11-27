@@ -11,10 +11,10 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import alm_collector as ac  # noqa: E402
-import tail  # noqa: E402
-from history import History  # noqa: E402
-from rain_engine import RainEngine  # noqa: E402
+from alm import collector as ac  # noqa: E402
+from alm import tail  # noqa: E402
+from alm.history import History  # noqa: E402
+from alm.engine import RainEngine  # noqa: E402
 
 
 def caddy_line(ts, uri="/", ip="8.8.8.8", status=200):

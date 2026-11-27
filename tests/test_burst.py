@@ -1,7 +1,7 @@
 import pytest
 
-from burst import BurstDetector
-from rain_engine import RainEngine
+from alm.burst import BurstDetector
+from alm.engine import RainEngine
 
 
 def ufw(ip, port):

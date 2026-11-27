@@ -1,7 +1,7 @@
 import pytest
 
-import rain_engine
-from rain_engine import RainEngine
+from alm import engine as rain_engine
+from alm.engine import RainEngine
 
 
 @pytest.fixture
@@ -177,7 +177,7 @@ def test_expired_catch_resumes_with_elapsed_preserved(engine, clock):
 
 # ---- desk events: history only, never live (someone touched the screensaver) ----------------------------
 def test_desk_events_go_to_history_and_never_to_the_live_view(clock):
-    from history import History
+    from alm.history import History
     h = History(":memory:")
     e = RainEngine(mock=False, history=h)
     q = e.subscribe()
@@ -191,7 +191,7 @@ def test_desk_events_go_to_history_and_never_to_the_live_view(clock):
 
 
 def test_desk_rejects_unknown_kinds_empty_and_oversize_details(clock):
-    from history import History
+    from alm.history import History
     h = History(":memory:")
     e = RainEngine(mock=False, history=h)
     e.desk("exploit", "x"); e.desk("input", ""); e.desk("input", "   "); e.desk("input", None); e.desk(None, "x")

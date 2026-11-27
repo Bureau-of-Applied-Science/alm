@@ -16,10 +16,10 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 
-from playback import WINDOWS
-from rain_engine import RainEngine
+from alm.playback import WINDOWS
+from alm.engine import RainEngine
 
-WEB_DIR = Path(__file__).parent / "web"
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
 def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:

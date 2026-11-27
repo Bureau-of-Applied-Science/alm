@@ -102,7 +102,7 @@ def test_doctor_parses_the_settings_file(tmp_path):
 
 
 def test_collectors_come_from_the_flag_else_the_environment():
-    from main import resolve_collectors
+    from alm.main import resolve_collectors
     assert resolve_collectors(["x"], {"ALM_COLLECTOR": "y"}) == ["x"]
     assert resolve_collectors([], {"ALM_COLLECTOR": "y, z,"}) == ["y", "z"]
     assert resolve_collectors([], {}) == []
