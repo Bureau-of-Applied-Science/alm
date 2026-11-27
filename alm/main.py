@@ -21,7 +21,8 @@ import uvicorn
 
 from alm.engine import RainEngine
 from alm.history import History
-from alm.tail import (COLLECTOR_CMD, FILE_PARSERS, tail_collector, tail_file, tail_journal, tail_ssh_file,
+from alm.feed import file_feeds
+from alm.tail import (COLLECTOR_CMD, tail_collector, tail_file, tail_journal, tail_ssh_file,
                   tail_ssh_journal)
 from alm.tui import LogRainApp
 from alm.web import create_app
@@ -70,8 +71,8 @@ async def run(host: str, port: int, use_web: bool, use_tui: bool, tails: list[st
         asyncio.create_task(tail_ssh_file(engine, remote, "/var/log/fail2ban.log", "fail2ban"))
     for spec in ssh_files:       # host:path:parser[:sudo]
         remote, path, parser, *rest = spec.split(":")
-        if parser not in FILE_PARSERS:
-            raise SystemExit(f"--ssh-file: unknown parser {parser!r}, choose from {sorted(FILE_PARSERS)}")
+        if parser not in file_feeds():
+            raise SystemExit(f"--ssh-file: unknown parser {parser!r}, choose from {sorted(file_feeds())}")
         asyncio.create_task(tail_ssh_file(engine, remote, path, parser, sudo="sudo" in rest))
 
     server_task = None

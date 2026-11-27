@@ -13,30 +13,10 @@ import shlex
 import tempfile
 import time
 
-from alm.entry import as_entry
-
-
-LEVELS = {"debug", "info", "warn", "error"}
-ALIASES = {"warning": "warn", "err": "error", "fatal": "error", "critical": "error", "trace": "debug"}
-PLAIN = re.compile(r"^(?:\[?(?P<ts>\d\d:\d\d:\d\d)\]?\s+)?(?P<level>[A-Za-z]+)\s+(?P<source>[\w:.\-]+)\s+(?P<msg>.*)$")
-
-
-def parse_line(line: str) -> tuple[str, str, str, str | None]:
-    line = line.rstrip("\n")
-    if line.startswith("{"):
-        try:
-            d = json.loads(line)
-            lvl = str(d.get("level", "info")).lower()
-            return ALIASES.get(lvl, lvl if lvl in LEVELS else "info"), str(d.get("source", "log")), str(d.get("message", line)), d.get("ts")
-        except ValueError:
-            pass
-    m = PLAIN.match(line)
-    if m:
-        lvl = m["level"].lower()
-        lvl = ALIASES.get(lvl, lvl)
-        if lvl in LEVELS:
-            return lvl, m["source"], m["msg"], m["ts"]
-    return "info", "log", line, None
+from alm import feed
+from alm.entry import Context, Entry, as_entry
+from alm.feed import route
+from alm.feeds import journal, plain
 
 
 async def tail_file(engine: RainEngine, path: str, from_start: bool = False) -> None:
@@ -55,210 +35,22 @@ async def tail_file(engine: RainEngine, path: str, from_start: bool = False) -> 
                 *lines, buf = buf.split("\n")
                 for ln in lines:
                     if ln.strip():
-                        engine.ingest(*parse_line(ln))
+                        engine.ingest_entry(plain.parse(ln, Context(path=path)))
         except FileNotFoundError:
             pos = 0
         await asyncio.sleep(0.2)
 
 
-# journald PRIORITY (syslog severity) -> level
-PRIORITY = {0: "error", 1: "error", 2: "error", 3: "error", 4: "warn", 5: "info", 6: "info", 7: "debug"}
-
-
-SSHD_BAD = re.compile(r"Failed |Invalid user|authentication failure|Connection closed by (invalid|authenticating)|Unable to negotiate|Bad protocol|kex_exchange")
-UFW = re.compile(r"\[UFW (?P<act>\w+)\].*?SRC=(?P<src>\S+).*?PROTO=(?P<proto>\w+)(?:.*?DPT=(?P<dpt>\d+))?")
-F2B = re.compile(r"\[(?P<jail>[\w-]+)\] (?P<act>Found|Ban|Unban|Restore Ban) (?P<ip>\S+)")
-
-
-def parse_ufw(msg: str) -> tuple[str, str, str] | None:
-    m = UFW.search(msg)
-    if not m:
-        return None
-    where = f" -> :{m['dpt']}" if m["dpt"] else ""
-    return "info", "ufw", f"{m['act'].lower()} {m['proto']} {m['src']}{where}"
-
-
-def parse_fail2ban(line: str) -> tuple[str, str, str, str | None] | None:
-    m = F2B.search(line)
-    if not m:
-        return None
-    level = {"Found": "warn", "Ban": "error", "Restore Ban": "error", "Unban": "info"}[m["act"]]
-    # fail2ban stamps server-local time; drop it so the engine stamps arrival in local time like every other source
-    return level, f"f2b:{m['jail']}", f"{m['act'].lower()} {m['ip']}", None
-
-
-BOT_UA = re.compile(r"([A-Za-z][\w.\-]*?(?:bot|crawler|spider|slurp|externalhit|scanner))\b", re.I)
-OS_UA = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"),
-         ("Mac OS X", "Mac"), ("CrOS", "ChromeOS"), ("Linux", "Linux"))
-PROBE_PATH = re.compile(r"wp-(?:login|admin|content|includes)|xmlrpc|\.env|\.git\b|\.aws|phpmyadmin|\.php\b|cgi-bin|actuator|"
-                        r"/admin|/etc/passwd|boot\.ini|\.\./|/\.(?!well-known)|Dockerfile|phpinfo", re.I)
-ASSET_EXT = re.compile(r"\.(?:css|js|mjs|map|woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico)(?:\?|$)", re.I)
-
-
-def who_caddy(ua: str) -> str:
-    """A short human label for a User-Agent: bot name, tool name, or 'Safari on iPhone'."""
-    if not ua:
-        return "a client with no User-Agent"
-    m = BOT_UA.search(ua)
-    if m:
-        return m[1]
-    if not ua.startswith("Mozilla/"):
-        return ua.split("/")[0].split(" ")[0][:24] or "a client"
-    browser = ("headless Chrome" if "HeadlessChrome" in ua else "Edge" if "Edg/" in ua else "Opera" if "OPR/" in ua else "Firefox" if "Firefox/" in ua else
-               "Chrome" if ("Chrome/" in ua or "CriOS/" in ua) else "Safari" if "Safari/" in ua else "")
-    os_ = next((label for key, label in OS_UA if key in ua), None)
-    return f"{browser} on {os_}" if browser and os_ else browser or f"{os_} browser" if os_ else "a browser"
-
-
-def _caddy(line: str):
-    """Caddy JSON access log as a sentence: `Safari on iPhone viewed / from 1.2.3.4`,
-    `GPTBot loaded /fonts/a.woff2 from 1.2.3.4`, `curl probed /.env (404) from 1.2.3.4`.
-    5xx error, 4xx warn, else info. The verb comes second so templates group by visitor type, not by IP."""
+def parse_journal(line: str, ctx: Context | None = None) -> Entry | None:
+    """One `journalctl -o json` record -> an entry from the feed that claims it (alm/feed.py `route`), or None."""
     try:
         d = json.loads(line)
     except ValueError:
         return None
-    req = d.get("request")
-    if not isinstance(req, dict) or "status" not in d:
+    generic = journal.generic(d)
+    if generic is None:
         return None
-    status = int(d["status"])
-    level = "error" if status >= 500 else "warn" if status >= 400 else "info"
-    hdr = req.get("headers") if isinstance(req.get("headers"), dict) else {}
-    ua = next(iter(hdr.get("User-Agent") or []), "")
-    ctype = next(iter((d.get("resp_headers") or {}).get("Content-Type") or []), "")
-    method = req.get("method", "?")
-    uri = re.sub(r"[^\x20-\x7e]", "?", str(req.get("uri", "")))
-    path = uri if len(uri) <= 60 else uri[:59] + "…"
-    if PROBE_PATH.search(uri):
-        verb = "probed"
-    elif method not in ("GET", "HEAD"):
-        verb = f"sent {method} to"
-    elif status >= 400:
-        verb = "requested"
-    elif 300 <= status < 400 and status != 304:
-        verb = "was redirected at"
-    elif ASSET_EXT.search(uri) or ctype.startswith(("font/", "image/", "text/css", "text/javascript", "application/javascript")):
-        verb = "loaded"
-    else:
-        verb = "viewed"
-    note = " (cached)" if status == 304 else f" ({status})" if status >= 300 else ""
-    ip = req.get("client_ip") or req.get("remote_ip", "")
-    ts = float(d["ts"]) if isinstance(d.get("ts"), (int, float)) else None
-    return (level, "caddy", f"{who_caddy(ua)} {verb} {path}{note} from {ip}", ts), (ip, ua), verb
-
-
-SERVICE_SUBJECT_KEYS = ("identifier", "identifiers", "names", "subjects", "server_name", "storage", "remote")
-SERVICE_LEVEL = {"debug": "debug", "info": "info", "warn": "warn", "error": "error", "fatal": "error", "panic": "error", "dpanic": "error"}
-
-
-def caddy_service(text: str):
-    """Caddy's own structured log (certificates, ACME, reverse proxy), as a short line:
-    `tls.renew: renewing certificate · sc.example.com`. The part after ` · ` is the subject; explain.py leaves it
-    out of the signature. Returns (level, message) or None when `text` is not such a record."""
-    if not text.startswith("{"):
-        return None
-    try:
-        d = json.loads(text)
-    except ValueError:
-        return None
-    if not isinstance(d, dict) or not d.get("msg") or "level" not in d:
-        return None
-    msg = re.sub(r"\s+", " ", str(d["msg"])).strip()
-    logger = str(d.get("logger") or "").replace("http.handlers.", "")
-    head = f"{logger}: {msg}" if logger else msg
-    req = d.get("request") if isinstance(d.get("request"), dict) else None
-    subject = ""
-    if req:
-        uri = re.sub(r"[^\x20-\x7e]", "?", str(req.get("uri", "")))
-        uri = uri if len(uri) <= 40 else uri[:39] + "…"
-        subject = f"{req.get('method', '?')} {req.get('host', '')}{uri} from {req.get('client_ip') or req.get('remote_ip', '')}"
-    else:
-        for k in SERVICE_SUBJECT_KEYS:
-            v = d.get(k)
-            if v:
-                subject = ", ".join(map(str, v)) if isinstance(v, list) else str(v)
-                break
-    if d.get("error") and not subject:
-        subject = str(d["error"])
-    line = head[:110] + (f" · {subject[:80]}" if subject else "")
-    return SERVICE_LEVEL.get(str(d.get("level")).lower(), "info"), line
-
-
-def parse_caddy(line: str) -> tuple[str, str, str, str | None] | None:
-    got = _caddy(line)
-    return got[0] if got else None
-
-
-class HistoryOnly(tuple):
-    """A parsed record for `follow_command` to store in history without displaying it."""
-
-
-class CaddyFold:
-    """Stateful Caddy parser: the assets a visitor loads right after viewing a page (fonts, css, images)
-    are folded into that view, so one visit is one drop instead of ten. Folded lines still go to history,
-    so timeline playback keeps the evidence. A visitor's window stays open while their assets keep coming."""
-    FOLD_S = 10.0
-    MAX_VISITORS = 2000
-
-    def __init__(self) -> None:
-        self._viewing: dict[tuple, float] = {}       # (ip, user agent) -> last page view or folded asset
-
-    def __call__(self, line: str):
-        got = _caddy(line)
-        if not got:
-            return None
-        rec, key, verb = got
-        t = rec[3] if rec[3] is not None else time.time()
-        if verb == "loaded" and 0 <= t - self._viewing.get(key, -1e18) <= self.FOLD_S:
-            self._viewing[key] = t
-            return HistoryOnly(rec)
-        if verb == "viewed":
-            self._viewing[key] = t
-            if len(self._viewing) > self.MAX_VISITORS:
-                self._viewing = {k: v for k, v in self._viewing.items() if t - v <= self.FOLD_S}
-        return rec
-
-
-def parse_journal(line: str) -> tuple[str, str, str, float | None] | None:
-    """One `journalctl -o json` record -> (level, source, message, ts), or None to skip."""
-    try:
-        d = json.loads(line)
-    except ValueError:
-        return None
-    msg = d.get("MESSAGE")
-    if isinstance(msg, list):          # journald encodes non-UTF8 payloads as byte arrays
-        msg = bytes(msg).decode("utf-8", "replace")
-    if not msg:
-        return None
-    try:
-        level = PRIORITY.get(int(d.get("PRIORITY", 6)), "info")
-    except (TypeError, ValueError):
-        level = "info"
-    source = d.get("SYSLOG_IDENTIFIER") or d.get("_COMM") or "journal"
-    ts = None
-    us = d.get("__REALTIME_TIMESTAMP")
-    if us:
-        try:
-            ts = int(us) / 1e6
-        except (TypeError, ValueError, OverflowError):
-            pass
-    msg = str(msg)
-    if source == "caddy":
-        got = _caddy(msg)                    # other sites' access lines reach us through the journal as raw JSON too
-        if got:
-            level, _, msg, _ = got[0]
-        else:
-            svc = caddy_service(msg)
-            if svc:
-                level, msg = svc
-    if source == "kernel" and "[UFW " in msg:
-        ufw = parse_ufw(msg)
-        if ufw:
-            level, source, msg = ufw
-    elif source == "sshd" and level == "info" and SSHD_BAD.search(msg):
-        level = "warn"                 # probing: sshd logs these at info
-    return level, str(source), msg, ts
-
+    return route(generic).parse_record(d, generic, ctx or Context())
 
 
 
@@ -387,70 +179,37 @@ async def tail_ssh_journal(engine: RainEngine, host: str, backfill_hours: float 
                          f"{host} journal", key=f"journal:{host}", cursor_of=journal_cursor)
 
 
-class Fail2ban:
-    """fail2ban stamps server-local time without a zone. With the host's UTC offset (`date +%z` over ssh)
-    each line gets a real epoch, which lets the file be re-read after an outage. Without it, lines are
-    stamped on arrival, as before, and nothing can be synced."""
-    STAMP = re.compile(r"^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d)")
+async def host_tz_offset(host: str) -> float | None:
+    """The host's offset from UTC in seconds (`date +%z` over ssh), for feeds whose logs stamp local time."""
+    try:
+        p = await asyncio.create_subprocess_exec(*ssh_argv(host, "date +%z"), stdout=asyncio.subprocess.PIPE,
+                                                 stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(p.communicate(), 20)
+        z = out.decode().strip()
+        if re.fullmatch(r"[+-]\d{4}", z):
+            return (1 if z[0] == "+" else -1) * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)
+    except (OSError, asyncio.TimeoutError):
+        pass
+    return None
 
-    def __init__(self) -> None:
-        self.offset: float | None = None
-
-    @property
-    def timed(self) -> bool:
-        return self.offset is not None
-
-    def __call__(self, line: str):
-        rec = parse_fail2ban(line)
-        if rec and self.offset is not None:
-            m = self.STAMP.match(line)
-            if m:
-                import calendar
-                ts = calendar.timegm(tuple(int(x) for x in m.groups()) + (0, 0, 0)) - self.offset
-                rec = (rec[0], rec[1], rec[2], ts)
-        return rec
-
-    async def prepare_for(self, host: str) -> None:
-        try:
-            p = await asyncio.create_subprocess_exec(*ssh_argv(host, "date +%z"), stdout=asyncio.subprocess.PIPE,
-                                                     stderr=asyncio.subprocess.DEVNULL)
-            out, _ = await asyncio.wait_for(p.communicate(), 20)
-            z = out.decode().strip()
-            if re.fullmatch(r"[+-]\d{4}", z):
-                self.offset = (1 if z[0] == "+" else -1) * (int(z[1:3]) * 3600 + int(z[3:5]) * 60)
-        except (OSError, asyncio.TimeoutError):
-            pass
-
-
-class Plain:
-    timed = False
-
-    def __call__(self, line: str):
-        return parse_line(line) if line.strip() else None
-
-
-CaddyFold.timed = True
-
-FILE_PARSERS = {
-    # factories: a parser may keep state, and each followed file gets its own
-    "caddy": CaddyFold,
-    "fail2ban": Fail2ban,
-    "plain": Plain,
-}
 
 
 async def tail_ssh_file(engine: RainEngine, host: str, path: str, parser: str, sudo: bool = False) -> None:
-    p = FILE_PARSERS[parser]()
+    f = feed.get(parser)
+    p, ctx = f.line_parser(), Context(host=host, path=path)
     prefix = "sudo -n " if sudo else ""
 
     def build(cur):
         # timed sources re-read a long tail and let follow_command drop what history already has;
         # the others can only follow from now
-        n = FILE_SYNC_LINES if p.timed else 0
+        n = FILE_SYNC_LINES if f.is_timed(ctx) else 0
         return ssh_argv(host, f"{prefix}tail -F -n {n} {shlex.quote(path)}")
-    prep = (lambda: p.prepare_for(host)) if hasattr(p, "prepare_for") else None
-    await follow_command(engine, build, p, f"{host}:{path}", key=f"file:{host}:{path}", cursor_of=time_cursor,
-                         resume="time", prepare=prep)
+
+    async def prepare():
+        if "tz_offset" in f.needs:
+            ctx.tz_offset = await host_tz_offset(host)
+    await follow_command(engine, build, lambda line: p(line, ctx), f"{host}:{path}", key=f"file:{host}:{path}",
+                         cursor_of=time_cursor, resume="time", prepare=prepare if f.needs else None)
 
 
 # -- collector: a daemon on the watched host that keeps the record (alm_collector.py) --------------------------
@@ -459,16 +218,15 @@ COLLECTOR_CMD = "python3 ~/alm-collector/alm_collector.py"
 COLLECTOR_CURSOR = re.compile(r'"c":"([^"]+)"')
 
 
-def parse_collector(line: str):
-    """One collector line -> (level, source, message, epoch), HistoryOnly for a folded asset, None for a heartbeat."""
+def parse_collector(line: str) -> Entry | None:
+    """One collector line -> an entry (quiet for a folded asset), None for a heartbeat or junk."""
     try:
         d = json.loads(line)
     except ValueError:
         return None
     if not isinstance(d, dict) or "m" not in d:
         return None
-    rec = (d.get("l", "info"), str(d.get("o", "?")), str(d["m"]), d.get("t"))
-    return HistoryOnly(rec) if d.get("q") else rec
+    return Entry(d.get("l", "info"), str(d.get("o", "?")), str(d["m"]), d.get("t"), quiet=bool(d.get("q")))
 
 
 def collector_cursor(text: str, rec) -> str | None:

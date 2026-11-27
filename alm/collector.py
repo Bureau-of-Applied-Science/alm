@@ -29,7 +29,8 @@ import uuid
 
 from alm import tail
 from alm.burst import BurstDetector
-from alm.entry import Entry
+from alm import feed
+from alm.entry import Context, Entry
 
 DEFAULT_DB = os.environ.get("ALM_COLLECTOR_DB", "~/.local/share/alm-collector/collector.db")
 MAX_MESSAGE = 4000
@@ -156,8 +157,8 @@ async def run(args) -> None:
     for spec in args.file:
         # PATH:PARSER[:sudo]; paths containing ':' are unsupported, as in --ssh-file
         path, parser, *rest = spec.split(":")
-        if parser not in tail.FILE_PARSERS:
-            raise SystemExit(f"--file: unknown parser {parser!r}, choose from {sorted(tail.FILE_PARSERS)}")
+        if parser not in feed.file_feeds():
+            raise SystemExit(f"--file: unknown parser {parser!r}, choose from {sorted(feed.file_feeds())}")
         tasks.append(_follow_file(sink, path, parser, "sudo" in rest))
 
     async def housekeeping() -> None:
@@ -186,14 +187,16 @@ async def run(args) -> None:
 
 
 def _follow_file(sink: Sink, path: str, parser: str, sudo: bool):
-    p = tail.FILE_PARSERS[parser]()
-    if hasattr(p, "offset"):                      # fail2ban stamps this host's local time
-        p.offset = float(time.localtime().tm_gmtoff)
+    f = feed.get(parser)
+    p, ctx = f.line_parser(), Context(path=path)
+    if "tz_offset" in f.needs:                    # fail2ban stamps this host's local time
+        ctx.tz_offset = float(time.localtime().tm_gmtoff)
 
     def build(cur):
-        n = tail.FILE_SYNC_LINES if p.timed else 0
+        n = tail.FILE_SYNC_LINES if f.is_timed(ctx) else 0
         return [*(["sudo", "-n"] if sudo else []), "tail", "-F", "-n", str(n), path]
-    return tail.follow_command(sink, build, p, path, key=f"file:{path}", cursor_of=tail.time_cursor, resume="time")
+    return tail.follow_command(sink, build, lambda line: p(line, ctx), path, key=f"file:{path}",
+                               cursor_of=tail.time_cursor, resume="time")
 
 
 def stream(args) -> None:

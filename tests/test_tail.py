@@ -4,8 +4,14 @@ import json
 import pytest
 
 from alm.engine import RainEngine
-from alm.tail import parse_journal, parse_line, tail_file
+from alm.feeds.plain import parse_line
+from alm.tail import parse_journal, tail_file
 from conftest import cancel_and_reap  # noqa: E402
+
+
+def parts(e):
+    """An entry as the tuple these tests were written against."""
+    return (e.level, e.source, e.message, e.t)
 
 
 def test_parse_plain():
@@ -25,9 +31,9 @@ def test_parse_garbage_is_info():
 
 def test_parse_journal():
     rec = json.dumps({"MESSAGE": "disk failing", "PRIORITY": "3", "SYSLOG_IDENTIFIER": "kernel", "__REALTIME_TIMESTAMP": "1700000000000000"})
-    level, src, msg, ts = parse_journal(rec)
+    level, src, msg, ts = parts(parse_journal(rec))
     assert (level, src, msg) == ("error", "kernel", "disk failing") and ts == 1700000000.0
-    assert parse_journal(json.dumps({"MESSAGE": list(b"bytes ok"), "PRIORITY": "7"}))[::2][0] == "debug"
+    assert parse_journal(json.dumps({"MESSAGE": list(b"bytes ok"), "PRIORITY": "7"})).level == "debug"
     assert parse_journal(json.dumps({"PRIORITY": "3"})) is None
     assert parse_journal("not json") is None
 
@@ -54,7 +60,10 @@ async def test_tail_file_follows_appends_and_truncation(tmp_path):
 
 
 # ---- remote-source parsers, using line shapes sampled from a real Ubuntu server ----
-from alm.tail import CaddyFold, HistoryOnly, follow_command, parse_caddy, parse_fail2ban, parse_ufw  # noqa: E402
+from alm.feeds.caddy import CaddyFold, parse_caddy  # noqa: E402
+from alm.feeds.fail2ban import parse_fail2ban  # noqa: E402
+from alm.feeds.ufw import parse_ufw  # noqa: E402
+from alm.tail import follow_command  # noqa: E402
 
 UFW_LINE = ("[1014917.941508] [UFW BLOCK] IN=ens3 OUT= MAC=fa:16 SRC=45.33.32.156 DST=1.1.1.1 LEN=60 "
             "PROTO=TCP SPT=26200 DPT=5432 WINDOW=38898 RES=0x00 SYN URGP=0")
@@ -68,12 +77,12 @@ def test_parse_ufw():
 
 def test_kernel_ufw_in_journal_becomes_ufw_source():
     rec = json.dumps({"MESSAGE": UFW_LINE, "SYSLOG_IDENTIFIER": "kernel", "PRIORITY": "6"})
-    assert parse_journal(rec)[:3] == ("info", "ufw", "block TCP 45.33.32.156 -> :5432")
+    assert parts(parse_journal(rec))[:3] == ("info", "ufw", "block TCP 45.33.32.156 -> :5432")
 
 
 def test_sshd_probing_is_bumped_to_warn_but_logins_are_not():
     def lvl(msg):
-        return parse_journal(json.dumps({"MESSAGE": msg, "SYSLOG_IDENTIFIER": "sshd", "PRIORITY": "6"}))[0]
+        return parse_journal(json.dumps({"MESSAGE": msg, "SYSLOG_IDENTIFIER": "sshd", "PRIORITY": "6"})).level
     assert lvl("Invalid user admin from 1.2.3.4 port 5555") == "warn"
     assert lvl("Failed password for root from 1.2.3.4 port 5555 ssh2") == "warn"
     assert lvl("Accepted publickey for ubuntu from 10.0.0.2 port 4 ssh2") == "info"
@@ -120,12 +129,12 @@ def test_caddy_fold_folds_assets_into_the_page_view():
         return json.dumps({"ts": ts, "status": 200, "resp_headers": {}, "request": {
             "method": "GET", "uri": uri, "client_ip": ip, "headers": {"User-Agent": [ua]}}})
     f = CaddyFold()
-    assert not isinstance(f(line(100, "/")), HistoryOnly)                       # the view shows
-    assert isinstance(f(line(100.5, "/a.css")), HistoryOnly)                    # its assets fold
-    assert isinstance(f(line(109, "/b.woff2")), HistoryOnly)                    # window slides while assets arrive
-    assert not isinstance(f(line(120, "/c.png")), HistoryOnly)                  # gap too long: shows again
-    assert not isinstance(f(line(100.6, "/a.css", ip="8.8.8.8")), HistoryOnly)  # other visitor, no view: shows
-    assert not isinstance(f(line(101, "/a.css", ua="curl/8")), HistoryOnly)     # same IP, other client: shows
+    assert not f(line(100, "/")).quiet                       # the view shows
+    assert f(line(100.5, "/a.css")).quiet                    # its assets fold
+    assert f(line(109, "/b.woff2")).quiet                    # window slides while assets arrive
+    assert not f(line(120, "/c.png")).quiet                  # gap too long: shows again
+    assert not f(line(100.6, "/a.css", ip="8.8.8.8")).quiet  # other visitor, no view: shows
+    assert not f(line(101, "/a.css", ua="curl/8")).quiet     # same IP, other client: shows
     assert f("not json") is None
 
 
@@ -153,7 +162,8 @@ async def test_follow_command_records_history_only_records_without_displaying(mo
     e = RainEngine(mock=False)
     seen = []
     e.record_entry = lambda en: seen.append((en.level, en.source, en.message, en.t, en.quiet))
-    parse = lambda ln: HistoryOnly(("info", "t", ln.strip(), None)) if ln.strip() else None
+    from alm.entry import Entry
+    parse = lambda ln: Entry("info", "t", ln.strip(), None, quiet=True) if ln.strip() else None
     t = asyncio.create_task(follow_command(e, ["sh", "-c", "echo quiet; exec sleep 5"], parse, "h"))
     for _ in range(100):
         await asyncio.sleep(0.02)
@@ -223,7 +233,7 @@ def _alive(pid: int) -> bool:
 
 
 def test_caddy_own_log_becomes_a_short_line_not_raw_json():
-    from alm.tail import caddy_service
+    from alm.feeds.caddy import caddy_service
     raw = ('{"level":"info","ts":1793366272.66,"logger":"tls.renew","msg":"renewing certificate",'
            '"identifier":"sc.example.com","remaining":2597511.3}')
     assert caddy_service(raw) == ("info", "tls.renew: renewing certificate · sc.example.com")
@@ -236,7 +246,7 @@ def test_caddy_own_log_becomes_a_short_line_not_raw_json():
 
 def test_journal_record_from_caddy_is_rendered():
     rec = {"MESSAGE": '{"level":"error","logger":"tls","msg":"boom","error":"x failed"}', "SYSLOG_IDENTIFIER": "caddy", "PRIORITY": "6"}
-    assert parse_journal(json.dumps(rec)) == ("error", "caddy", "tls: boom · x failed", None)
+    assert parts(parse_journal(json.dumps(rec))) == ("error", "caddy", "tls: boom · x failed", None)
 
 
 def test_caddy_access_line_arriving_via_the_journal_is_a_sentence():
@@ -244,7 +254,7 @@ def test_caddy_access_line_arriving_via_the_journal_is_a_sentence():
               "request": {"remote_ip": "1.2.3.4", "client_ip": "1.2.3.4", "method": "GET", "host": "x.example", "uri": "/.env",
                           "headers": {"User-Agent": ["curl/8.0"]}}}
     rec = {"MESSAGE": json.dumps(access), "SYSLOG_IDENTIFIER": "caddy", "PRIORITY": "6"}
-    level, source, msg, _ = parse_journal(json.dumps(rec))
+    level, source, msg, _ = parts(parse_journal(json.dumps(rec)))
     assert (level, source) == ("warn", "caddy") and msg.endswith("probed /.env (404) from 1.2.3.4") and "{" not in msg
 
 
@@ -325,13 +335,15 @@ async def test_time_resume_skips_what_history_already_has(monkeypatch):
 
 def test_fail2ban_gets_real_epochs_once_the_server_offset_is_known():
     import calendar
-    from alm import tail
-    f = tail.Fail2ban()
+    from alm.entry import Context
+    from alm.feed import get
+    f, ctx = get("fail2ban"), Context()
+    p = f.line_parser()
     line = "2026-11-01 00:12:33,809 fail2ban.filter [1]: INFO    [sshd] Found 213.177.179.52 - 2026-11-01 00:12:33"
-    assert f(line)[3] is None and not f.timed
-    f.offset = -6 * 3600                       # server at UTC-6
-    assert f.timed
-    assert f(line)[3] == calendar.timegm((2026, 11, 1, 0, 12, 33)) + 6 * 3600
+    assert p(line, ctx).t is None and not f.is_timed(ctx)
+    ctx.tz_offset = -6 * 3600                  # server at UTC-6
+    assert f.is_timed(ctx)
+    assert p(line, ctx).t == calendar.timegm((2026, 11, 1, 0, 12, 33)) + 6 * 3600
 
 
 def test_ssh_shares_one_connection_per_host():

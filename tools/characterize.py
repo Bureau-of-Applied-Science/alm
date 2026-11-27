@@ -37,13 +37,11 @@ sys.path.insert(0, str(ROOT))
 
 
 def _norm(rec) -> dict | None:
-    """A parser result as plain data: None, or level/source/message/t/quiet."""
+    """A parser result as plain data: None, or level/source/message/t/quiet. Fields and feed are not part of
+    the characterization (they did not exist when it was captured); tests/test_corpus.py checks them apart."""
     if rec is None:
         return None
-    from alm import tail
-    quiet = isinstance(rec, tail.HistoryOnly)
-    level, source, message, t = (list(rec) + [None] * 4)[:4]
-    return {"level": level, "source": source, "message": message, "t": t, "quiet": quiet}
+    return {"level": rec.level, "source": rec.source, "message": rec.message, "t": rec.t, "quiet": rec.quiet}
 
 
 # -- adapters: the only part that changes when the code behind a runner moves -------------------------------------
@@ -54,30 +52,33 @@ def _journal():
 
 
 def _caddy():
-    from alm import tail
-    fold = tail.CaddyFold()
-    return lambda line: _norm(fold(line))
+    from alm.entry import Context
+    from alm.feed import get
+    fold, ctx = get("caddy").line_parser(), Context()
+    return lambda line: _norm(fold(line, ctx))
 
 
 def _fail2ban(offset):
     def make():
-        from alm import tail
-        p = tail.Fail2ban()
-        p.offset = offset
-        return lambda line: _norm(p(line))
+        from alm.entry import Context
+        from alm.feed import get
+        p, ctx = get("fail2ban").line_parser(), Context(tz_offset=offset)
+        return lambda line: _norm(p(line, ctx))
     return make
 
 
 def _plain():
-    from alm import tail
-    p = tail.Plain()
-    return lambda line: _norm(p(line))
+    from alm.entry import Context
+    from alm.feed import get
+    p, ctx = get("plain").line_parser(), Context()
+    return lambda line: _norm(p(line, ctx))
 
 
 def _local():
-    from alm import tail
+    from alm.entry import Context
+    from alm.feeds import plain
     # tail_file skips blank lines before parsing
-    return lambda line: _norm(tail.parse_line(line)) if line.strip() else None
+    return lambda line: _norm(plain.parse(line, Context())) if line.strip() else None
 
 
 def _collector():

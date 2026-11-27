@@ -9,7 +9,7 @@ SCREEN_ONLY = ("fastapi", "starlette", "uvicorn", "textual", "websockets", "pyda
 
 
 def test_importing_the_collector_loads_no_screen_dependency():
-    code = ("import sys, alm.collector; "
+    code = ("import sys, alm.collector, alm.feed; alm.feed.all_feeds(); "
             f"print(sorted(m for m in sys.modules if m.split('.')[0] in {SCREEN_ONLY!r}))")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]"
@@ -31,11 +31,12 @@ def test_what_the_collector_imports_parses_as_python_3_10():
     # Collector hosts may have only Python 3.10. No 3.10 interpreter is needed for this check: ast's
     # feature_version rejects newer syntax. Library additions (tomllib) are checked by name.
     import ast
-    code = "import sys, alm.collector; print(' '.join(sorted(m for m in sys.modules if m == 'alm' or m.startswith('alm.'))))"
+    code = "import sys, alm.collector, alm.feed; alm.feed.all_feeds(); print(' '.join(sorted(m for m in sys.modules if m == 'alm' or m.startswith('alm.'))))"
     mods = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     assert "alm.collector" in mods
     for m in mods:
-        path = os.path.join(ROOT, *m.split(".")) + (os.sep + "__init__.py" if m == "alm" else ".py")
+        base = os.path.join(ROOT, *m.split("."))
+        path = os.path.join(base, "__init__.py") if os.path.isdir(base) else base + ".py"
         src = open(path).read()
         ast.parse(src, filename=path, feature_version=(3, 10))
         assert "tomllib" not in src, f"{path} uses tomllib (Python 3.11+)"

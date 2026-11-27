@@ -76,8 +76,8 @@ def test_stream_resumes_after_a_cursor_and_restarts_when_the_store_changed(tmp_p
 
 def test_parse_collector_lines():
     ok = tail.parse_collector('{"c":"a:1","t":5.0,"l":"warn","o":"sshd","m":"hi","q":0}')
-    assert ok == ("warn", "sshd", "hi", 5.0) and not isinstance(ok, tail.HistoryOnly)
-    assert isinstance(tail.parse_collector('{"c":"a:2","t":5.0,"l":"info","o":"caddy","m":"x","q":1}'), tail.HistoryOnly)
+    assert (ok.level, ok.source, ok.message, ok.t) == ("warn", "sshd", "hi", 5.0) and not ok.quiet
+    assert tail.parse_collector('{"c":"a:2","t":5.0,"l":"info","o":"caddy","m":"x","q":1}').quiet
     assert tail.parse_collector('{"hb": 1.0}') is None and tail.parse_collector("garbage") is None
     assert tail.collector_cursor('{"c":"a:7","t":1}', None) == "a:7"
 
@@ -140,7 +140,7 @@ def test_collector_watch_warns_once_when_the_daemon_stops_and_again_when_it_retu
         assert w(hb(age)) is None
     assert seen == [("warn", "collector on myserver is not collecting"),
                     ("info", "collector on myserver is collecting again")]
-    assert w('{"c":"a:2","t":1.0,"l":"info","o":"x","m":"hi","q":0}')[2] == "hi"
+    assert w('{"c":"a:2","t":1.0,"l":"info","o":"x","m":"hi","q":0}').message == "hi"
 
 
 def test_store_liveness_age(tmp_path):
