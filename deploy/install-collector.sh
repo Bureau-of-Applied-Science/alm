@@ -67,13 +67,22 @@ echo "sources: journal$([ $journal = 1 ] || echo ' (off)')${files[*]:+, ${files[
 
 unit=$(sed -e "s|@PYTHON@|$python|" -e "s|@ARGS@|$args|" "$here/deploy/alm-collector.service")
 if [ $dry = 1 ]; then
-  echo "--- would install on $host: ~/alm-collector/{alm_collector.py,tail.py,burst.py} and ~/.config/systemd/user/alm-collector.service"
+  echo "--- would install on $host: ~/alm-collector/alm_collector.py (entry point), ~/alm-collector/alm/ (the package) and ~/.config/systemd/user/alm-collector.service"
   echo "$unit"
   exit 0
 fi
 
 rssh 'mkdir -p ~/alm-collector ~/.config/systemd/user'
-scp -q "${sshopts[@]}" "$here/alm_collector.py" "$here/tail.py" "$here/burst.py" "$host:alm-collector/"
+# The whole package, not a file list: a module the collector needs and the list forgot would fail only on the
+# server. Order matters while screens keep calling `alm_collector.py stream`: the new package lands first
+# (unpacked aside, then swapped in), then the new entry point replaces the old one in one rename, and only
+# then are the old loose modules (from before the package, docs/spec/P1-package.md) removed.
+tar -C "$here" -cf - --exclude=__pycache__ alm \
+  | rssh 'cd ~/alm-collector && rm -rf alm.new && mkdir alm.new && tar -xf - -C alm.new \
+          && rm -rf alm.old && { [ ! -d alm ] || mv alm alm.old; } && mv alm.new/alm alm && rm -rf alm.new alm.old'
+rssh 'cat > ~/alm-collector/alm_collector.py.new && mv ~/alm-collector/alm_collector.py.new ~/alm-collector/alm_collector.py' \
+  < "$here/alm_collector.py"
+rssh 'rm -f ~/alm-collector/tail.py ~/alm-collector/burst.py; rm -rf ~/alm-collector/__pycache__'
 printf '%s\n' "$unit" | rssh 'cat > ~/.config/systemd/user/alm-collector.service'
 rssh 'systemctl --user daemon-reload && systemctl --user enable alm-collector >/dev/null 2>&1 && systemctl --user restart alm-collector' \
   || die "could not start the service (is there a user systemd session? try: loginctl enable-linger \$USER on $host)"

@@ -86,6 +86,35 @@ def test_collector_dry_run_renders_the_unit_and_changes_nothing(sandbox):
     assert "@PYTHON@" not in r.stdout and "@ARGS@" not in r.stdout
     r2 = sh(["deploy/install-collector.sh", "myserver", "--dry-run", "--no-journal"], env)
     assert "run --no-journal" in r2.stdout and not calls.exists()
+    assert "~/alm-collector/alm/ (the package)" in r.stdout
+
+
+def test_collector_install_ships_the_package_and_retires_the_loose_modules(sandbox, tmp_path):
+    """The real install path against a fake host: `ssh` runs the command locally with a separate HOME. A host
+    that still has the pre-package layout (loose tail.py and burst.py) ends with the package, the new entry
+    point and no stale modules, and the deployed entry point answers (docs/spec/P1-package.md)."""
+    env, _, _ = sandbox
+    remote = tmp_path / "remote"
+    (remote / "alm-collector" / "__pycache__").mkdir(parents=True)
+    for stale in ("alm_collector.py", "tail.py", "burst.py"):
+        (remote / "alm-collector" / stale).write_text("raise SystemExit('stale module imported')\n")
+    bindir = tmp_path / "bin"
+    for name, body in {
+        "ssh": '#!/bin/bash\nwhile [ $# -gt 0 ]; do case $1 in -T) shift;; -o) shift 2;; -O) exit 0;; *) break;; esac; done\n'
+               'shift\nexport HOME="$REMOTE_HOME"\nexec bash -c "$*"\n',
+        "loginctl": "#!/bin/sh\necho yes\n",
+    }.items():
+        (bindir / name).write_text(body)
+        (bindir / name).chmod(0o755)
+    env = {**env, "REMOTE_HOME": str(remote)}
+    for _ in range(2):                         # a second deploy over the first must work too
+        r = sh(["deploy/install-collector.sh", "myserver", "--no-detect", "--no-journal"], env)
+        assert r.returncode == 0, r.stdout + r.stderr
+    base = remote / "alm-collector"
+    assert sorted(p.name for p in base.iterdir()) == ["alm", "alm_collector.py"]
+    assert (base / "alm" / "collector.py").is_file()
+    assert (base / "alm_collector.py").read_text() == open(os.path.join(ROOT, "alm_collector.py")).read()
+    assert '"seq": 0' in r.stdout          # `alm_collector.py status` ran from the deployed copy
 
 
 def test_the_env_example_is_all_comments_so_a_fresh_install_runs_the_demo():
