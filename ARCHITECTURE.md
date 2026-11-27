@@ -338,3 +338,10 @@ Patterns and traps:
 - A trailing comment on a systemd `Key=value` line is invalid; comments go on their own line.
 - `main.py` once shadowed `host` with a loop variable (now `remote`).
 - Documentation IP ranges are non-global, so the burst detector ignores them.
+- Deploy order matters (2026-11-27): redeploy the collector **before** restarting a screen. A screen restarted first
+  reconnected while the package was being swapped and its `stream` ran the old code, so new stream keys (`f`, `x`)
+  were missing until the next reconnect. Both orders are safe for the data; only this order gets the new format
+  at once.
+- Manual commands against a watched host that rate-limits ssh logins should ride the screen's shared connection
+  (`ssh -o ControlMaster=no -o ControlPath=$XDG_RUNTIME_DIR/alm-ssh-%C myserver ...`). A burst of fresh logins
+  while testing was refused (`Connection refused`) within a minute.
