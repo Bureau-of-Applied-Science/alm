@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -174,3 +175,34 @@ def test_feed_and_fields_travel_the_stream_and_old_lines_still_parse(tmp_path):
     odd = sync.parse_collector('{"c":"a:1","t":5.0,"l":"info","o":"x","m":"m","g":"nonsense","k":"feed:x:0"}')
     assert (odd.family, odd.kind) == ("app", "feed:x:0")
     assert sync.parse_collector('{"c":"a:1","t":5.0,"l":"info","o":"x","m":"m","x":"not an object"}').fields == {}
+
+
+async def test_a_collector_follows_a_file_with_a_compiled_pattern_feed(tmp_path):
+    from alm import pattern
+    toml = (Path(ROOT) / "feeds" / "postfix.toml").read_text()
+    toml = toml.replace('name   = "postfix"', 'name   = "mailfile"').replace(
+        'journal = { SYSLOG_IDENTIFIER = "postfix/*" }', f'file = "{tmp_path}/mail.log"')
+    (tmp_path / "mailfile.toml").write_text(toml)
+    spec = pattern.compile_spec(pattern.load(tmp_path / "mailfile.toml"))
+    (tmp_path / "feeds.json").write_text(json.dumps({"feeds": [spec]}))
+    log = tmp_path / "mail.log"
+    log.write_text("")
+    db = tmp_path / "c.db"
+    env = {**os.environ, "ALM_COLLECTOR_DB": str(db), "ALM_FEEDS_JSON": str(tmp_path / "feeds.json")}
+    daemon = await asyncio.create_subprocess_exec(
+        sys.executable, os.path.join(ROOT, "alm_collector.py"), "run", "--no-journal", "--file", f"{log}:mailfile",
+        env=env, stderr=asyncio.subprocess.DEVNULL)
+    try:
+        await asyncio.sleep(1.0)
+        with open(log, "a") as f:
+            f.write("NOQUEUE: reject: RCPT from unknown[203.0.113.9]: 554 5.7.1 blocked\n")
+        for _ in range(100):
+            rows = run_stream(db) if db.exists() else []
+            if rows:
+                break
+            await asyncio.sleep(0.1)
+        assert rows and rows[0]["m"] == "rejected mail from 203.0.113.9 (554)"
+        assert (rows[0]["f"], rows[0]["g"], rows[0]["k"], rows[0]["x"]["status"]) == ("mailfile", "mail", "feed:mailfile:0", 554)
+    finally:
+        daemon.terminate()
+        await daemon.wait()

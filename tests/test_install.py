@@ -86,7 +86,7 @@ def test_collector_dry_run_renders_the_unit_and_changes_nothing(sandbox):
     assert "@PYTHON@" not in r.stdout and "@ARGS@" not in r.stdout
     r2 = sh(["deploy/install-collector.sh", "myserver", "--dry-run", "--no-journal"], env)
     assert "run --no-journal" in r2.stdout and not calls.exists()
-    assert "~/alm-collector/alm/ (the package)" in r.stdout
+    assert "~/alm-collector/alm/ (the package)" in r.stdout and "pattern feed(s)" in r.stdout
 
 
 def test_collector_install_ships_the_package_and_retires_the_loose_modules(sandbox, tmp_path):
@@ -111,7 +111,9 @@ def test_collector_install_ships_the_package_and_retires_the_loose_modules(sandb
         r = sh(["deploy/install-collector.sh", "myserver", "--no-detect", "--no-journal"], env)
         assert r.returncode == 0, r.stdout + r.stderr
     base = remote / "alm-collector"
-    assert sorted(p.name for p in base.iterdir()) == ["alm", "alm_collector.py"]
+    assert sorted(p.name for p in base.iterdir()) == ["alm", "alm_collector.py", "feeds.json"]
+    import json
+    assert "postfix" in [f["name"] for f in json.loads((base / "feeds.json").read_text())["feeds"]]
     assert (base / "alm" / "collector.py").is_file()
     assert (base / "alm_collector.py").read_text() == open(os.path.join(ROOT, "alm_collector.py")).read()
     assert '"seq": 0' in r.stdout          # `alm_collector.py status` ran from the deployed copy

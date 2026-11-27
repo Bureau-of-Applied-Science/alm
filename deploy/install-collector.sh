@@ -51,7 +51,24 @@ if [ $dry = 0 ]; then
     || die "$host needs Python 3.10 or newer ($(rssh "$python -V" 2>&1))"
 fi
 
-# Which logs? Detect the common ones the user can read (or read with passwordless sudo).
+# Pattern feeds (feeds/*.toml here, and your own ~/.config/alm/feeds/*.toml) are checked and compiled on this
+# machine, never on the host: the collector reads the result as JSON and needs neither TOML nor Python 3.11.
+# A feed that fails its check stops the deploy (docs/spec/P2b-pattern-feeds.md).
+py="$here/.venv/bin/python"; [ -x "$py" ] || py=python3
+compiled="$ctl/feeds.json"
+(cd "$here" && "$py" -m alm feed compile --out "$compiled") \
+  || die "a pattern feed failed its check; run: (cd $here && $py -m alm feed check NAME)"
+pattern_files=$("$py" -c 'import json, sys
+for f in json.load(open(sys.argv[1]))["feeds"]:
+    if f.get("file"):
+        print(f["file"] + ":" + f["name"])' "$compiled")
+
+# Which logs? Detect the common ones the user can read (or read with passwordless sudo), and the files the
+# pattern feeds name.
+if [ $detect = 1 ] && [ $dry = 0 ] && [ -n "$pattern_files" ]; then
+  found=$(printf '%s\n' "$pattern_files" | rssh 'while IFS= read -r spec; do f=${spec%%:*}; [ -e "$f" ] && { [ -r "$f" ] && echo "$spec" || { sudo -n true 2>/dev/null && echo "$spec:sudo"; }; }; done; true')
+  while IFS= read -r line; do [ -n "$line" ] && files+=("$line"); done <<< "$found"
+fi
 if [ $detect = 1 ] && [ $dry = 0 ]; then
   found=$(rssh 'for f in /var/log/fail2ban.log; do [ -e "$f" ] && { [ -r "$f" ] && echo "$f:fail2ban" || { sudo -n true 2>/dev/null && echo "$f:fail2ban:sudo"; }; }; done
                 for f in /var/log/caddy/*.log; do [ -e "$f" ] && { [ -r "$f" ] && echo "$f:caddy" || { sudo -n true 2>/dev/null && echo "$f:caddy:sudo"; }; }; done; true')
@@ -67,7 +84,8 @@ echo "sources: journal$([ $journal = 1 ] || echo ' (off)')${files[*]:+, ${files[
 
 unit=$(sed -e "s|@PYTHON@|$python|" -e "s|@ARGS@|$args|" "$here/deploy/alm-collector.service")
 if [ $dry = 1 ]; then
-  echo "--- would install on $host: ~/alm-collector/alm_collector.py (entry point), ~/alm-collector/alm/ (the package) and ~/.config/systemd/user/alm-collector.service"
+  echo "--- would install on $host: ~/alm-collector/alm_collector.py (entry point), ~/alm-collector/alm/ (the package), ~/alm-collector/feeds.json ($("$py" -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["feeds"]))' "$compiled") pattern feed(s)) and ~/.config/systemd/user/alm-collector.service"
+  [ -z "$pattern_files" ] || echo "    pattern feed files, followed when present on $host: $(echo $pattern_files)"
   echo "$unit"
   exit 0
 fi
@@ -83,6 +101,7 @@ tar -C "$here" -cf - --exclude=__pycache__ alm \
 rssh 'cat > ~/alm-collector/alm_collector.py.new && mv ~/alm-collector/alm_collector.py.new ~/alm-collector/alm_collector.py' \
   < "$here/alm_collector.py"
 rssh 'rm -f ~/alm-collector/tail.py ~/alm-collector/burst.py; rm -rf ~/alm-collector/__pycache__'
+rssh 'cat > ~/alm-collector/feeds.json.new && mv ~/alm-collector/feeds.json.new ~/alm-collector/feeds.json' < "$compiled"
 printf '%s\n' "$unit" | rssh 'cat > ~/.config/systemd/user/alm-collector.service'
 rssh 'systemctl --user daemon-reload && systemctl --user enable alm-collector >/dev/null 2>&1 && systemctl --user restart alm-collector' \
   || die "could not start the service (is there a user systemd session? try: loginctl enable-linger \$USER on $host)"
