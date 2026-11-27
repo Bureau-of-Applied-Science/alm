@@ -80,6 +80,7 @@ held cue).
 - [x] Toolbar button toggles the screensaver (grey `off` badge, closes a saver that is up); options checkbox applies at once. Extension v0.4.0. Idea not built: timed snooze ("off for 1h", re-enables itself).
 
 ## Carry-over (not part of this batch)
+- [ ] **Flaky tests seen 2026-11-27** (P1 runs, both passed on rerun, both while other heavy work ran): `test_browser.py::test_caught_on_connect` timed out on `caught.first.click()` once in a full run (passed 3 of 3 alone, and in the pre-move baseline); one fast-tier run failed once with `RuntimeError: Event loop is closed` (test not captured; 4 later runs clean). Find and fix before P2a's corpus work leans on the suite.
 - [ ] **Chromebook verification** (README checklist): real idle trigger, whether keep-awake prevents auto-lock, fullscreen over the shelf, container up while idle, extension loads from "Linux files".
 - [ ] Caddy over ssh uses `sudo -n tail`. Prefer `usermod -aG caddy ubuntu` on myserver and dropping `:sudo`.
 - [ ] Burst detector counts an sshd probe and its fail2ban "found" as two hits; consider deduping.
