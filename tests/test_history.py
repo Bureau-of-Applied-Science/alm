@@ -91,7 +91,7 @@ def test_record_stores_without_displaying_or_alerting(clock):
 
 
 async def test_journal_first_sync_loads_the_backlog_into_history_only(monkeypatch, tmp_path):
-    from alm import tail
+    from alm import follow
     lines = [json.dumps({"MESSAGE": f"old {i}", "PRIORITY": "3", "SYSLOG_IDENTIFIER": "x", "__CURSOR": f"c{i}",
                          "__REALTIME_TIMESTAMP": str(1_700_000_000_000_000 + i * 1_000_000)}) for i in range(5)]
     script = tmp_path / "fake_journalctl.py"
@@ -103,11 +103,11 @@ async def test_journal_first_sync_loads_the_backlog_into_history_only(monkeypatc
     async def fake_exec(*argv, **kw):                     # stand in for `journalctl ...`
         seen.append(list(argv))
         return await real("python3", str(script), **kw)
-    monkeypatch.setattr(tail.asyncio, "create_subprocess_exec", fake_exec)
+    monkeypatch.setattr(follow.asyncio, "create_subprocess_exec", fake_exec)
 
     h = History(":memory:")
     e = RainEngine(mock=False, history=h)
-    t = asyncio.create_task(tail.tail_journal(e, backfill_hours=24))
+    t = asyncio.create_task(follow.tail_journal(e, backfill_hours=24))
     for _ in range(200):
         await asyncio.sleep(0.01)
         if h.get_cursor("journal:local") == "c4":

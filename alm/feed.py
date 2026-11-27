@@ -2,7 +2,7 @@
 
 A feed turns lines (or journal records) from one kind of source into `Entry` objects. Feeds live in
 `alm/feeds/`, one module each, exposing `FEED` (or a list `FEEDS`). Transports (following a file, the journal,
-a command, a collector: `alm/tail.py`) own the I/O; feeds only parse. Standard library only: the collector
+a command: `alm/follow.py`; a collector: `alm/sync.py`) own the I/O; feeds only parse. Standard library only: the collector
 imports this.
 """
 from __future__ import annotations

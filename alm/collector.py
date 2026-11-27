@@ -6,7 +6,7 @@ node that syncs and reviews.
     alm_collector.py stream [--db PATH] [--after CURSOR] [--since EPOCH] [--once]
     alm_collector.py status [--db PATH]
 
-`run` follows the host's journal and log files with the same parsers ALM uses (alm/tail.py), stores every
+`run` follows the host's journal and log files with the same feeds ALM uses (alm/feeds/, followed by alm/follow.py), stores every
 entry in SQLite with a sequence number, and raises burst alerts (burst.py) as ordinary `alm` entries, so
 they exist even while no screen is watching. `stream` is what a client runs over ssh: it prints every
 entry after a cursor as one JSON line, then follows. A cursor is `<store id>:<seq>`; a client that
@@ -27,7 +27,7 @@ import sys
 import time
 import uuid
 
-from alm import tail
+from alm import follow
 from alm.burst import BurstDetector
 from alm import feed
 from alm.entry import EMPTY, Context, Entry, fields_json
@@ -128,7 +128,7 @@ class Store:
 
 
 class Sink:
-    """Stands in for the engine that tail.follow_command feeds: stores everything, raises burst alerts."""
+    """Stands in for the engine that follow.follow_command feeds: stores everything, raises burst alerts."""
 
     def __init__(self, store: Store) -> None:
         self.history = store
@@ -156,9 +156,9 @@ async def run(args) -> None:
     sink = Sink(store)
     tasks = []
     if not args.no_journal:
-        build = tail.journal_argv(args.backfill, False)
-        tasks.append(tail.follow_command(sink, build, tail.parse_journal, "journal", key="journal",
-                                         cursor_of=tail.journal_cursor))
+        build = follow.journal_argv(args.backfill, False)
+        tasks.append(follow.follow_command(sink, build, follow.parse_journal, "journal", key="journal",
+                                         cursor_of=follow.journal_cursor))
     for spec in args.file:
         # PATH:PARSER[:sudo]; paths containing ':' are unsupported, as in --ssh-file
         path, parser, *rest = spec.split(":")
@@ -198,10 +198,10 @@ def _follow_file(sink: Sink, path: str, parser: str, sudo: bool):
         ctx.tz_offset = float(time.localtime().tm_gmtoff)
 
     def build(cur):
-        n = tail.FILE_SYNC_LINES if f.is_timed(ctx) else 0
+        n = follow.FILE_SYNC_LINES if f.is_timed(ctx) else 0
         return [*(["sudo", "-n"] if sudo else []), "tail", "-F", "-n", str(n), path]
-    return tail.follow_command(sink, build, lambda line: p(line, ctx), path, key=f"file:{path}",
-                               cursor_of=tail.time_cursor, resume="time")
+    return follow.follow_command(sink, build, lambda line: p(line, ctx), path, key=f"file:{path}",
+                               cursor_of=follow.time_cursor, resume="time")
 
 
 def stream(args) -> None:

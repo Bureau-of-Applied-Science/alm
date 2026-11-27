@@ -47,8 +47,8 @@ def _norm(rec) -> dict | None:
 # -- adapters: the only part that changes when the code behind a runner moves -------------------------------------
 
 def _journal():
-    from alm import tail
-    return lambda line: _norm(tail.parse_journal(line))
+    from alm.follow import parse_journal
+    return lambda line: _norm(parse_journal(line))
 
 
 def _caddy():
@@ -82,8 +82,8 @@ def _local():
 
 
 def _collector():
-    from alm import tail
-    return lambda line: _norm(tail.parse_collector(line))
+    from alm.sync import parse_collector
+    return lambda line: _norm(parse_collector(line))
 
 
 def _burst():

@@ -22,8 +22,8 @@ import uvicorn
 from alm.engine import RainEngine
 from alm.history import History
 from alm.feed import file_feeds
-from alm.tail import (COLLECTOR_CMD, tail_collector, tail_file, tail_journal, tail_ssh_file,
-                  tail_ssh_journal)
+from alm.follow import tail_file, tail_journal, tail_ssh_file, tail_ssh_journal
+from alm.sync import COLLECTOR_CMD, tail_collector
 from alm.tui import LogRainApp
 from alm.web import create_app
 

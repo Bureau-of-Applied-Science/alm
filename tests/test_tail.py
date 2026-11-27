@@ -5,7 +5,7 @@ import pytest
 
 from alm.engine import RainEngine
 from alm.feeds.plain import parse_line
-from alm.tail import parse_journal, tail_file
+from alm.follow import parse_journal, tail_file
 from conftest import cancel_and_reap  # noqa: E402
 
 
@@ -63,7 +63,7 @@ async def test_tail_file_follows_appends_and_truncation(tmp_path):
 from alm.feeds.caddy import CaddyFold, parse_caddy  # noqa: E402
 from alm.feeds.fail2ban import parse_fail2ban  # noqa: E402
 from alm.feeds.ufw import parse_ufw  # noqa: E402
-from alm.tail import follow_command  # noqa: E402
+from alm.follow import follow_command  # noqa: E402
 
 UFW_LINE = ("[1014917.941508] [UFW BLOCK] IN=ens3 OUT= MAC=fa:16 SRC=45.33.32.156 DST=1.1.1.1 LEN=60 "
             "PROTO=TCP SPT=26200 DPT=5432 WINDOW=38898 RES=0x00 SYN URGP=0")
@@ -139,9 +139,9 @@ def test_caddy_fold_folds_assets_into_the_page_view():
 
 
 async def test_follow_command_ingests_then_announces_loss_and_restarts(monkeypatch):
-    from alm import tail
+    from alm import follow
     e = RainEngine(mock=False)
-    monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
+    monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
     runs = []
 
     parse = lambda ln: ("error", "t", ln.strip(), None) if ln.strip() else None
@@ -174,9 +174,9 @@ async def test_follow_command_records_history_only_records_without_displaying(mo
 
 
 async def test_follow_command_survives_missing_binary(monkeypatch):
-    from alm import tail
+    from alm import follow
     e = RainEngine(mock=False)
-    monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
+    monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
     t = asyncio.create_task(follow_command(e, ["definitely-not-a-command-xyz"], lambda l: None, "ghost"))
     await asyncio.sleep(0.2)
     await cancel_and_reap(t)
@@ -191,7 +191,7 @@ def _fast_sleep(real):
 
 async def test_follow_command_terminates_its_child_when_cancelled():
     import os
-    from alm import tail
+    from alm import follow
     pids = []
     real = asyncio.create_subprocess_exec
 
@@ -201,8 +201,8 @@ async def test_follow_command_terminates_its_child_when_cancelled():
         return p
 
     e = RainEngine(mock=False)
-    orig = tail.asyncio.create_subprocess_exec
-    tail.asyncio.create_subprocess_exec = spy
+    orig = follow.asyncio.create_subprocess_exec
+    follow.asyncio.create_subprocess_exec = spy
     try:
         t = asyncio.create_task(follow_command(e, ["sleep", "60"], lambda l: None, "sleeper"))
         await asyncio.sleep(0.3)
@@ -211,7 +211,7 @@ async def test_follow_command_terminates_its_child_when_cancelled():
         with pytest.raises(asyncio.CancelledError):
             await t
     finally:
-        tail.asyncio.create_subprocess_exec = orig
+        follow.asyncio.create_subprocess_exec = orig
     for _ in range(20):
         if not _alive(pids[0]):
             break
@@ -267,14 +267,14 @@ def _journal_line(i, cursor, age=3600):
 
 
 async def test_journal_sync_records_old_entries_shows_fresh_ones_and_stores_the_cursor(monkeypatch):
-    from alm import tail
+    from alm import follow
     from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     old, fresh = _journal_line(1, "c1"), _journal_line(2, "c2", age=1)
     script = f"printf '%s\\n%s\\n' '{old}' '{fresh}'"
-    monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
-    t = asyncio.create_task(tail.follow_command(e, ["sh", "-c", script], parse_journal, "h",
-                                                key="k", cursor_of=tail.journal_cursor))
+    monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
+    t = asyncio.create_task(follow.follow_command(e, ["sh", "-c", script], parse_journal, "h",
+                                                key="k", cursor_of=follow.journal_cursor))
     await asyncio.sleep(0.3)
     await cancel_and_reap(t)
     assert e.history.get_cursor("k") == "c2"
@@ -284,7 +284,7 @@ async def test_journal_sync_records_old_entries_shows_fresh_ones_and_stores_the_
 
 
 async def test_follow_command_passes_the_stored_cursor_to_each_restart(monkeypatch):
-    from alm import tail
+    from alm import follow
     from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     e.history.set_cursor("k", "start")
@@ -293,8 +293,8 @@ async def test_follow_command_passes_the_stored_cursor_to_each_restart(monkeypat
     def build(cur):
         seen.append(cur)
         return ["sh", "-c", f"echo '{_journal_line(len(seen), f'c{len(seen)}')}'"]
-    monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
-    t = asyncio.create_task(tail.follow_command(e, build, parse_journal, "h", key="k", cursor_of=tail.journal_cursor))
+    monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
+    t = asyncio.create_task(follow.follow_command(e, build, parse_journal, "h", key="k", cursor_of=follow.journal_cursor))
     for _ in range(200):
         if len(seen) >= 3:
             break
@@ -304,13 +304,13 @@ async def test_follow_command_passes_the_stored_cursor_to_each_restart(monkeypat
 
 
 async def test_a_cursor_the_journal_rejects_is_dropped(monkeypatch):
-    from alm import tail
+    from alm import follow
     from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     e.history.set_cursor("k", "gone")
-    monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
-    t = asyncio.create_task(tail.follow_command(e, ["sh", "-c", "exit 1"], parse_journal, "h",
-                                                key="k", cursor_of=tail.journal_cursor))
+    monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
+    t = asyncio.create_task(follow.follow_command(e, ["sh", "-c", "exit 1"], parse_journal, "h",
+                                                key="k", cursor_of=follow.journal_cursor))
     await asyncio.sleep(0.3)
     await cancel_and_reap(t)
     assert e.history.get_cursor("k") is None
@@ -318,15 +318,15 @@ async def test_a_cursor_the_journal_rejects_is_dropped(monkeypatch):
 
 async def test_time_resume_skips_what_history_already_has(monkeypatch):
     import time as _t
-    from alm import tail
+    from alm import follow
     from alm.history import History
     e = RainEngine(mock=False, history=History(":memory:"))
     now = _t.time()
     e.history.set_cursor("k", repr(now - 5000))
     recs = {"a": ("info", "x", "a", now - 9000), "b": ("info", "x", "b", now - 4000)}
-    monkeypatch.setattr(tail.asyncio, "sleep", _fast_sleep(tail.asyncio.sleep))
-    t = asyncio.create_task(tail.follow_command(e, ["sh", "-c", "echo a; echo b; exec sleep 5"], lambda l: recs[l.strip()],
-                                                "h", key="k", cursor_of=tail.time_cursor, resume="time"))
+    monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
+    t = asyncio.create_task(follow.follow_command(e, ["sh", "-c", "echo a; echo b; exec sleep 5"], lambda l: recs[l.strip()],
+                                                "h", key="k", cursor_of=follow.time_cursor, resume="time"))
     await asyncio.sleep(0.3)
     await cancel_and_reap(t)
     assert [r[3] for r in e.history.between(0, now + 1)] == ["b"]
@@ -347,6 +347,6 @@ def test_fail2ban_gets_real_epochs_once_the_server_offset_is_known():
 
 
 def test_ssh_shares_one_connection_per_host():
-    from alm import tail
-    argv = tail.ssh_argv("myserver", "true")
+    from alm import follow
+    argv = follow.ssh_argv("myserver", "true")
     assert "ControlMaster=auto" in argv and any(a.startswith("ControlPath=") and "%C" in a for a in argv)

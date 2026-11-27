@@ -12,7 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from alm import collector as ac  # noqa: E402
-from alm import tail  # noqa: E402
+from alm import sync  # noqa: E402
 from alm.history import History  # noqa: E402
 from alm.engine import RainEngine  # noqa: E402
 from conftest import cancel_and_reap  # noqa: E402
@@ -75,11 +75,11 @@ def test_stream_resumes_after_a_cursor_and_restarts_when_the_store_changed(tmp_p
 
 
 def test_parse_collector_lines():
-    ok = tail.parse_collector('{"c":"a:1","t":5.0,"l":"warn","o":"sshd","m":"hi","q":0}')
+    ok = sync.parse_collector('{"c":"a:1","t":5.0,"l":"warn","o":"sshd","m":"hi","q":0}')
     assert (ok.level, ok.source, ok.message, ok.t) == ("warn", "sshd", "hi", 5.0) and not ok.quiet
-    assert tail.parse_collector('{"c":"a:2","t":5.0,"l":"info","o":"caddy","m":"x","q":1}').quiet
-    assert tail.parse_collector('{"hb": 1.0}') is None and tail.parse_collector("garbage") is None
-    assert tail.collector_cursor('{"c":"a:7","t":1}', None) == "a:7"
+    assert sync.parse_collector('{"c":"a:2","t":5.0,"l":"info","o":"caddy","m":"x","q":1}').quiet
+    assert sync.parse_collector('{"hb": 1.0}') is None and sync.parse_collector("garbage") is None
+    assert sync.collector_cursor('{"c":"a:7","t":1}', None) == "a:7"
 
 
 async def test_end_to_end_collector_follows_a_file_and_the_client_syncs_it(tmp_path):
@@ -104,7 +104,7 @@ async def test_end_to_end_collector_follows_a_file_and_the_client_syncs_it(tmp_p
                 await asyncio.sleep(0.1)
             return False
         assert await wait(lambda: db.exists() and len(run_stream(db)) >= 2)
-        task = asyncio.create_task(tail.tail_collector(engine, None, 24, cmd))
+        task = asyncio.create_task(sync.tail_collector(engine, None, 24, cmd))
         assert await wait(lambda: engine.history.count() >= 2)
         # the backlog is history, not rain
         assert not [s for s in engine.streams if "wp-login" in s.message]
@@ -134,7 +134,7 @@ def test_collector_watch_warns_once_when_the_daemon_stops_and_again_when_it_retu
     class E:
         def ingest(self, level, source, msg, ts=None):
             seen.append((level, msg))
-    w = tail.CollectorWatch(E(), "myserver")
+    w = sync.CollectorWatch(E(), "myserver")
     hb = lambda age: json.dumps({"hb": 1.0, "c": "a:1", "age": age})
     for age in (2.0, 90.0, 120.0, 3.0):
         assert w(hb(age)) is None
@@ -165,8 +165,8 @@ def test_feed_and_fields_travel_the_stream_and_old_lines_still_parse(tmp_path):
     lines = run_stream(db)
     assert "f" not in lines[0] and "x" not in lines[0]                  # nothing to say: keys left out
     assert lines[1]["f"] == "sshd" and lines[1]["x"] == {"ip": "198.51.100.7", "port": 22, "user": "x"}
-    e = tail.parse_collector(json.dumps(lines[1]))
+    e = sync.parse_collector(json.dumps(lines[1]))
     assert (e.feed, dict(e.fields)) == ("sshd", {"ip": "198.51.100.7", "port": 22, "user": "x"})
-    legacy = tail.parse_collector('{"c":"a:1","t":5.0,"l":"warn","o":"sshd","m":"hi","q":0}')
+    legacy = sync.parse_collector('{"c":"a:1","t":5.0,"l":"warn","o":"sshd","m":"hi","q":0}')
     assert (legacy.feed, dict(legacy.fields)) == ("", {})
-    assert tail.parse_collector('{"c":"a:1","t":5.0,"l":"info","o":"x","m":"m","x":"not an object"}').fields == {}
+    assert sync.parse_collector('{"c":"a:1","t":5.0,"l":"info","o":"x","m":"m","x":"not an object"}').fields == {}

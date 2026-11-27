@@ -1,7 +1,8 @@
-"""Follow a log file and feed new lines into the engine.
+"""Transports: how lines reach a feed. Following a local file (`tail_file`), the local or a remote journal,
+remote files over ssh, and the general long-lived command follower (`follow_command`) with backoff, cursor
+sync and child reaping. Parsing is not done here: lines go to the feed that owns them (alm/feed.py).
 
-Line formats: a JSON object with level/source/message[/ts], or plain text
-"[HH:MM:SS] LEVEL source message". Anything else becomes an info line.
+Standard library only: the collector imports this.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ import tempfile
 import time
 
 from alm import feed
-from alm.entry import Context, Entry, as_entry, fields_from
+from alm.entry import Context, Entry, as_entry
 from alm.feed import route
 from alm.feeds import journal, plain
 
@@ -210,69 +211,3 @@ async def tail_ssh_file(engine: RainEngine, host: str, path: str, parser: str, s
             ctx.tz_offset = await host_tz_offset(host)
     await follow_command(engine, build, lambda line: p(line, ctx), f"{host}:{path}", key=f"file:{host}:{path}",
                          cursor_of=time_cursor, resume="time", prepare=prepare if f.needs else None)
-
-
-# -- collector: a daemon on the watched host that keeps the record (alm_collector.py) --------------------------
-
-COLLECTOR_CMD = "python3 ~/alm-collector/alm_collector.py"
-COLLECTOR_CURSOR = re.compile(r'"c":"([^"]+)"')
-
-
-def parse_collector(line: str) -> Entry | None:
-    """One collector line -> an entry (quiet for a folded asset), None for a heartbeat or junk."""
-    try:
-        d = json.loads(line)
-    except ValueError:
-        return None
-    if not isinstance(d, dict) or "m" not in d:
-        return None
-    return Entry(d.get("l", "info"), str(d.get("o", "?")), str(d["m"]), d.get("t"), feed=str(d.get("f", "")),
-                 fields=fields_from(d.get("x")), quiet=bool(d.get("q")))
-
-
-def collector_cursor(text: str, rec) -> str | None:
-    m = COLLECTOR_CURSOR.search(text)
-    return m.group(1) if m else None
-
-
-STALE_S = 60.0
-
-
-class CollectorWatch:
-    """parse_collector plus a check on the heartbeats: the stream keeps running when the collector daemon is
-    dead (it only reads the store), so a heartbeat whose liveness age is stale means nothing is being collected."""
-
-    def __init__(self, engine, label: str) -> None:
-        self.engine, self.label, self.stale = engine, label, False
-
-    def __call__(self, line: str):
-        rec = parse_collector(line)
-        if rec is None and '"hb"' in line:
-            try:
-                d = json.loads(line)
-            except ValueError:
-                return None
-            if "age" not in d:               # an older collector that does not report liveness
-                return None
-            age = d["age"]
-            stale = age is None or age > STALE_S
-            if stale and not self.stale:
-                self.engine.ingest("warn", "alm", f"collector on {self.label} is not collecting")
-            elif self.stale and not stale:
-                self.engine.ingest("info", "alm", f"collector on {self.label} is collecting again")
-            self.stale = stale
-        return rec
-
-
-async def tail_collector(engine: RainEngine, host: str | None, backfill_hours: float = 24,
-                         cmd: str = COLLECTOR_CMD) -> None:
-    """Sync from a collector: everything it stored after our cursor (or the last `backfill_hours` on the
-    first run), then follow. One ssh channel carries the lot. `host` None runs it locally (tests)."""
-    watch = CollectorWatch(engine, host or "local")
-
-    def build(cur: str | None) -> list[str]:
-        since = max(0.0, time.time() - backfill_hours * 3600) if backfill_hours > 0 else time.time()
-        remote = f"{cmd} stream --after {shlex.quote(cur or '')} --since {since:.0f}"
-        return ssh_argv(host, remote) if host else ["sh", "-c", "exec " + remote]
-    await follow_command(engine, build, watch, f"{host or 'local'} collector",
-                         key=f"collector:{host or 'local'}", cursor_of=collector_cursor)

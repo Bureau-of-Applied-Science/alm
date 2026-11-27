@@ -28,7 +28,7 @@ class Clock:
 
 import asyncio as _asyncio
 
-_REAL_SLEEP = _asyncio.sleep      # captured at import: some tests patch asyncio.sleep globally (tail.asyncio is asyncio)
+_REAL_SLEEP = _asyncio.sleep      # captured at import: some tests patch asyncio.sleep globally (follow.asyncio is asyncio)
 
 
 async def cancel_and_reap(task, timeout=5.0):

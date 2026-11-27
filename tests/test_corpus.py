@@ -44,7 +44,7 @@ def _entries(runner):
     lines = characterize.read_lines(corpus)
     from alm.entry import Context
     if runner == "journal":
-        from alm.tail import parse_journal
+        from alm.follow import parse_journal
         return [(ln, parse_journal(ln)) for ln in lines]
     from alm.feed import get
     p, ctx = get(runner).line_parser(), Context(tz_offset=0)
@@ -96,7 +96,7 @@ def test_file_feeds_extract_fields():
 
 def test_journal_routes_by_the_identifier_it_derives():
     # sshd known only by _COMM still gets the sshd feed, as the old inline branch did
-    from alm.tail import parse_journal
+    from alm.follow import parse_journal
     rec = {"MESSAGE": "Invalid user x from 198.51.100.7 port 1", "_COMM": "sshd", "PRIORITY": "6"}
     e = parse_journal(json.dumps(rec))
     assert (e.feed, e.level) == ("sshd", "warn")
