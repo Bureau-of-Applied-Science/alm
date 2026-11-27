@@ -2,7 +2,7 @@
 
 Status: **target instructions, written before the code** (phase P2b, spec `docs/spec/P2b-pattern-feeds.md`).
 The commands below do not exist yet. P2b is done when an AI given only this file and a sample of a log can
-produce a feed that passes `alm feed check`. Until then, adding a source means a parser in `tail.py`
+produce a feed that passes `alm feed check`. Until then, adding a source means a Python feed in `alm/feeds/`
 (ARCHITECTURE 18).
 
 In a checkout without ALM installed, run every `alm ...` command below as `.venv/bin/python -m alm ...`.

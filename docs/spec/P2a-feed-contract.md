@@ -1,6 +1,8 @@
 # P2a: the feed contract, today's parsers ported unchanged
 
-Status: ready, 2026-11-27. Depends on P1. Blocks P2b and P3.
+Status: built 2026-11-27 (commits 3187ba3 corpus, 4a4dbaa entries, b7bf1f0 feeds and router, 0aaf0aa fields and
+storage, fa92c9d split, plus docs). Depends on P1. Blocks P2b and P3. Where the code differs from this text, see
+"As built" at the end; the code and that section win.
 
 ## Goal
 
@@ -214,3 +216,21 @@ versioned `hello` line is P2b.
 ## Open questions
 
 None.
+
+## As built (differences from the text above, and why)
+
+1. **Engine methods.** The engine keeps `ingest(level, source, message, ts)` and `record(...)` for ALM's own
+   entries, the demo and tests, and gained `ingest_entry(entry)` / `record_entry(entry)`, which transports and
+   feeds use. Same separation as `ingest_parts`, without touching some sixty call sites in tests.
+2. **`parse_record(record, generic, ctx)`.** The journal transport decodes a record once into the generic entry
+   (`feeds/journal.generic`) and hands both to the feed, instead of every feed decoding again.
+3. **Routing matches the derived identifier** (`match={"identifier": ...}`: `SYSLOG_IDENTIFIER`, else `_COMM`, else
+   `journal`), not the raw `SYSLOG_IDENTIFIER` field. The old inline branches tested that derived source, so a
+   record known only by `_COMM=sshd` was still raised to warn; matching the raw field would have changed that.
+   A test pins it.
+4. **`History.between` and `playback.Row` are unchanged** (4-tuples). Feed and fields are stored now; reading them
+   back arrives with P3, which is the first phase that needs them.
+5. **`Entry.t` may also be a `HH:MM:SS` label** (plain text lines), as tuples allowed before.
+6. **`Entry` is not hashable** (its `fields` is a read-only mapping). Nothing hashes entries.
+7. **Steps 3 and 4 landed together**: the router was needed for the corpus to pass once the parsers moved.
+8. **Migration timing**: 5M synthetic rows migrated in 0.03 s (columns with defaults are metadata only in SQLite).

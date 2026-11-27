@@ -8,8 +8,8 @@ line and a link to the commits; it is not deleted, because it records why.
 | Spec | Phase | State |
 |---|---|---|
 | [`P1-package.md`](P1-package.md) | Package move, test tiers, collector ships the package | built 2026-11-27 |
-| [`P2a-feed-contract.md`](P2a-feed-contract.md) | `Entry`, `Feed`, today's parsers ported with identical output | ready |
-| [`P2b-pattern-feeds.md`](P2b-pattern-feeds.md) | Pattern feeds, families, `alm feed sample/check`, catalogue in the handshake | ready after P2a |
+| [`P2a-feed-contract.md`](P2a-feed-contract.md) | `Entry`, `Feed`, today's parsers ported with identical output | built 2026-11-27 |
+| [`P2b-pattern-feeds.md`](P2b-pattern-feeds.md) | Pattern feeds, families, `alm feed sample/check`, catalogue in the handshake | ready |
 | [`P3-prefs-lenses.md`](P3-prefs-lenses.md) | Preferences, lenses with ghosts, trace, digest by family | draft |
 | [`P4-module-glass.md`](P4-module-glass.md) | Control module, glasses, legibility enforced, fonts served | draft |
 | P5 to P9 | CLI and enrollment, Windows, annunciator, tape, HTTPS | `PLAN.md` 12 only |

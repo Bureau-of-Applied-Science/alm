@@ -25,7 +25,7 @@ Shape of the code: **one headless engine owns all state; every UI is a thin clie
  Chromebook, Crostini container (Debian 12)   <- systemd user service `alm`
  +----------------------------------------------------------------------------+
  |  main.py -> alm/main.py                                                    |
- |    alm/tail.py -----> RainEngine.ingest() --+--> History (SQLite, 7 days)  |
+ |    alm/follow.py ---> RainEngine.ingest() --+--> History (SQLite, 7 days)  |
  |    (followers,        (alm/engine.py)       |                              |
  |     parsers,                |               +--> BurstDetector            |
  |     backfill)               | pub/sub events                               |
@@ -55,7 +55,11 @@ Key facts:
 | `alm/history.py` | ~105 | `History`: SQLite store, buffered writes, unique index, retention. |
 | `alm/burst.py` | ~55 | `BurstDetector`: N suspicious events from one public IP in a window become one synthetic alert. |
 | `alm/explain.py` | ~100 | Entry signatures (source plus message with addresses, numbers, users and paths replaced by placeholders), `lookup`, `fill`. What an entry is and why it is there. |
-| `alm/tail.py` | ~520 | Everything that feeds the engine: `parse_line`, per-source parsers, `tail_file`, `follow_command` (subprocess follower with backoff), ssh/journal helpers, cursor sync. |
+| `alm/entry.py` | ~90 | `Entry` (level, source, message, t, feed, fields, quiet) and `Context` (what a transport knows: host, path, host UTC offset). The one shape of an entry everywhere. Field helpers (`facts`, `first_ip`, JSON in and out). |
+| `alm/feed.py` | ~90 | The `Feed` contract and registry: discovers `alm/feeds/*.py`, `get(name)`, `file_feeds()` (the PARSER choices), `route(generic)` for journal records. |
+| `alm/feeds/` | | One module per source, each exposing `FEED` with a docstring saying what is surprising about it: `journal` (generic records, the fallback), `sshd`, `ufw`, `caddy` (access sentences, the asset fold, the service log), `fail2ban`, `plain`. See section 10. |
+| `alm/follow.py` | ~230 | Transports: `tail_file`, `parse_journal` (decode, route, parse), `follow_command` (subprocess follower with backoff, cursor sync, child reaping), ssh and journal helpers, `host_tz_offset`, `tail_ssh_file`. No parsing of its own. |
+| `alm/sync.py` | ~80 | The collector client: `parse_collector`, `CollectorWatch` (liveness), `tail_collector`, `COLLECTOR_CMD`. |
 | `alm/web.py` | ~105 | `create_app(engine, token)`: FastAPI. `GET /`, `GET /api/state`, `WS /ws`. Translates JSON actions into engine calls, forwards every engine event to the socket. |
 | `alm/tui.py` | ~350 | Textual terminal client (`LogRainApp`, `RainView`, `DetailScreen`). |
 | `alm/main.py` | ~140 | CLI flags (`cli()`); wires sources, engine, web server and TUI into one asyncio loop. |
@@ -76,7 +80,7 @@ Key facts:
 
 All modules live in the `alm` package (moved 2026-11-27, `docs/spec/P1-package.md`; follow a file's older history with `git log --follow --find-copies-harder -- alm/collector.py`). Imports are absolute (`from alm.history import History`).
 
-Dependency direction (no cycles): `main` -> `web`, `tui`, `tail`, `engine`, `history`; `engine` -> `burst`, `history`, `playback`; `playback` -> `history` (for the `Row` type); `tail` -> `engine` (type only, it calls `engine.ingest` / `engine.record`); `collector` -> `tail`, `burst` and nothing that needs a third-party package (tested). The engine imports nothing from the UI or ingestion layers.
+Dependency direction (no cycles): `main` -> `web`, `tui`, `tail`, `engine`, `history`; `engine` -> `burst`, `history`, `playback`; `playback` -> `history` (for the `Row` type); `follow` -> `feed`, `feeds/*`, `entry`, and `engine` by type only (it calls `engine.ingest_entry` / `engine.record_entry`); `sync` -> `follow`; `feeds/*` -> `feed`, `entry`; `collector` -> `follow`, `feed`, `history`, `burst`, `entry` and nothing that needs a third-party package (tested in `test_package.py`). The engine imports nothing from the UI or ingestion layers.
 
 ## 4. The entry pipeline
 
@@ -84,7 +88,7 @@ Every real log line follows one path. The **order of the gates matters** and is 
 
 ```
 source line
-  -> parser (alm/tail.py)        -> (level, source, message, ts)
+  -> feed (alm/feeds/)           -> Entry(level, source, message, t, feed, fields, quiet)
   -> engine.ingest():
        1. history.add()          ALWAYS first. Playback needs the evidence even for entries never shown.
        2. burst.observe()        BEFORE sampling, so rate-limiting cannot hide a scan. A hit may call ingest() again with a synthetic "alm" error.
@@ -168,7 +172,7 @@ Presence is toggled manually (a header button or `a` in the TUI). Detecting it f
 ## 9. History and timeline playback
 
 ### History (`alm/history.py`)
-- SQLite table `entries(t REAL, level, source, message)` with a unique index on `(t, source, message)` (so backfill overlapping live ingest does not duplicate). WAL mode.
+- SQLite table `entries(t REAL, level, source, message, feed, fields)` (`fields` is compact JSON or empty; both columns added by an additive migration on open, `history.add_columns`) with a unique index on `(t, source, message)` (so backfill overlapping live ingest does not duplicate). WAL mode.
 - Writes are buffered in memory and flushed by the engine's 0.25s reap loop and before every read. Messages are capped at 4000 chars.
 - Retention 7 days (`--keep-days`), pruned hourly, and capped at 5M rows (`--max-rows`, oldest dropped first). Default file `~/.local/share/alm/history.db` (`--db`). `--no-history` disables history and with it the timeline.
 - Only real sources are stored, never mock data. Tests use `--no-history` by default so they cannot pollute the real DB.
@@ -193,7 +197,7 @@ The `skipped` count (`+37` on the clock) is entries the clock passed that were n
 
 During playback: live info is hidden; live warn/error are banked and the UI shows "N live since". On stop or end they replay like an away-return. `pause_playback` / `resume_playback` / `stop_playback` are engine methods; the engine runs `_playback_loop` at 0.25 s (plus a 1 Hz stats event).
 
-## 10. Ingestion (`alm/tail.py`)
+## 10. Ingestion (`alm/follow.py` transports, `alm/feeds/` parsers)
 
 | Source | Flag | Mechanism |
 |---|---|---|
@@ -204,17 +208,27 @@ During playback: live info is hidden; live warn/error are banked and the UI show
 
 `follow_command` runs a long-lived subprocess, parses each stdout line, and restarts it with exponential backoff (2 s doubling to 60 s; reset after 30 s healthy). The first loss per outage is announced as a `warn` from source `alm` ("lost X, retrying"). Optional `key`/`cursor_of`/`resume`/`prepare` make it resumable (see Sync). **The child is always reaped in `finally`** (a leak of orphaned `ssh ... tail` processes was a real bug); the systemd unit also uses `KillMode=control-group`.
 
+**Transports and feeds** (since 2026-11-27, `docs/spec/P2a-feed-contract.md`). A transport delivers lines; a feed
+turns them into entries. File transports call the feed's line parser with a `Context` (stateful feeds, like Caddy's
+fold, get one parser instance per followed file; feeds that `need` the host's UTC offset get it in the context).
+The journal transport decodes each record once into a generic entry (`feeds/journal.py`), then `feed.route` hands
+it to the first feed whose `match` (on the derived identifier: `SYSLOG_IDENTIFIER`, else `_COMM`) and `claims` fit,
+in this order: `ufw` (identifier `kernel` and `[UFW `), `sshd`, `caddy`, then the generic `journal` feed. Every
+feed fills `fields` where it can (sshd `ip/port/user`; ufw `ip/port/proto/action`; caddy `ip/path/status/who/verb`,
+or `subject` for its service log; fail2ban `ip/jail/action`). `tests/corpus/` pins what every parser made of
+every branch before the refactor (`tools/characterize.py`).
+
 Parser behavior worth knowing:
 - Journal: `PRIORITY` 0-3 error, 4 warn, 5-6 info, 7 debug; source is `SYSLOG_IDENTIFIER` (or `_COMM`). Kernel lines containing `[UFW ...]` become source `ufw`, text `block TCP 1.2.3.4 -> :5432`, level info. `sshd` info lines matching probing patterns (Failed, Invalid user, authentication failure, bad negotiation, ...) are raised to **warn**.
 - fail2ban: `Found` warn, `Ban`/`Restore Ban` error, `Unban` info, source `f2b:<jail>`. Its own timestamp is dropped (server-local time) so arrival time is used.
 - Caddy access JSON: 5xx error, 4xx warn, else info, source `caddy`, message is a sentence: `<who> <verb> <path> [(status)] from <ip>`, e.g. `Safari on iPhone viewed / from 1.2.3.4`, `GPTBot loaded /fonts/a.woff2 from ...`, `curl probed /.env (404) from ...`. Who comes from the User-Agent (bot name, tool, or browser on OS); verbs: viewed, loaded (assets), probed (scanner paths, dotfiles), requested (other 4xx), was redirected at, sent POST to. Assets (`loaded`) a visitor fetches within 10 s of viewing a page are folded into that view by `CaddyFold` (stateful, one per followed file): they go to history only (`HistoryOnly` records, `engine.record`), never to the rain. Host is dropped (one site per log today), paths cap at 60 chars.
-- Caddy's own service log (certificates, ACME, reverse proxy) arrives via the journal as JSON; `tail.caddy_service` turns it into `logger: msg · subject` (the subject, a host or request, comes after ` · ` and is left out of the explanation signature). Lines of 100+ characters are cut at 110 plus 80 for the subject. History rows written before 2026-10-30 were rewritten in place to this form.
+- Caddy's own service log (certificates, ACME, reverse proxy) arrives via the journal as JSON; `feeds.caddy.caddy_service` turns it into `logger: msg · subject` (the subject, a host or request, comes after ` · ` and is left out of the explanation signature). Lines of 100+ characters are cut at 110 plus 80 for the subject. History rows written before 2026-10-30 were rewritten in place to this form.
 
 ### Collector (`alm/collector.py`, run as `alm_collector.py` on the watched host)
 The durable record lives on the host, so a screen can be asleep, off or new and still sync everything. Stdlib only (Python 3.10), deployed as the `alm` package beside the `alm_collector.py` entry point (`deploy/install-collector.sh HOST`, a user systemd unit; nothing needs root). Redeploy after changing anything the collector imports (`alm/collector.py`, `alm/tail.py`, `alm/burst.py`).
 - `run`: follows the host's journal and log files with the same parsers and `follow_command` (a `Sink` stands in for the engine), stores every entry in SQLite with a sequence number (`entries(seq, t, level, source, message, quiet)`), keeps its own follower cursors, prunes (14 days, 3M rows), and raises **burst alerts** itself as ordinary `alm` error entries, so they exist while nobody watches. `quiet` marks Caddy assets folded into a page view. SIGTERM cancels the followers so their children are reaped.
-- `stream --after <storeid>:<seq> --since EPOCH`: what a client runs over ssh. One JSON line per entry (`c` cursor, `t`, `l`, `o`, `m`, `q`), then follows, with `{"hb": ...}` heartbeats every 15 s. A cursor from a different store id (db reset) restarts from `--since`.
-- Client: `main.py --collector HOST` (replaces `--ssh`/`--ssh-file` for that host). `tail_collector` is one resumable `follow_command` (cursor key `collector:HOST`) over the shared ssh connection; the engine sets `local_bursts = False` so alerts are not raised twice. Old entries arrive history-only, fresh ones are shown, folded ones are `HistoryOnly`.
+- `stream --after <storeid>:<seq> --since EPOCH`: what a client runs over ssh. One JSON line per entry (`c` cursor, `t`, `l`, `o`, `m`, `q`, and when set `f` feed and `x` fields; older screens ignore the last two), then follows, with `{"hb": ...}` heartbeats every 15 s. A cursor from a different store id (db reset) restarts from `--since`.
+- Client (`alm/sync.py`): `main.py --collector HOST` (replaces `--ssh`/`--ssh-file` for that host). `tail_collector` is one resumable `follow_command` (cursor key `collector:HOST`) over the shared ssh connection; the engine sets `local_bursts = False` so alerts are not raised twice. Old entries arrive history-only, fresh ones are shown, folded ones are `HistoryOnly`.
 - Failure model: collector down means the client still shows `lost HOST collector, retrying` and resumes by cursor when it returns; the client down means nothing is lost.
 
 ## 11. Burst detector (`alm/burst.py`)
@@ -272,7 +286,8 @@ Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 140 tes
 | `test_history.py`, `test_burst.py` | store semantics (including the row cap); burst thresholds |
 | `test_explain.py` | entry signatures, placeholder fill, lookup, the shipped catalogue is complete |
 | `test_package.py` | the package layout: importing `alm.collector` loads no screen dependency and parses as Python 3.10; the deployed entry point answers |
-| `test_tail.py` | all parsers (including Caddy access sentences and Caddy's own service log), followers, cursor sync, child reaping |
+| `test_tail.py` | feeds and transports: every parser (including Caddy access sentences and Caddy's own service log), followers, cursor sync, child reaping |
+| `test_corpus.py` | every corpus line becomes exactly what it became before the feed refactor; fields and feed names; journal routing |
 | `test_demo.py`, `test_screenshots.py` | demo data (deterministic, documentation addresses only, fully explained); the media pipeline's sanitizer and GIF assembly (the capture itself is run by hand) |
 | `test_install.py` | `install.sh` (sandboxed HOME and a fake `systemctl`), the collector installer dry run, doctor parsing, env-driven collector choice |
 | `test_collector.py` | collector store/stream/burst, client parse, an end-to-end collector plus client over a real file |
@@ -304,7 +319,7 @@ Patterns and traps:
 
 ## 18. Recipes
 
-- **Add a log source**: write a `parse_*(line) -> (level, source, message, ts|None) | None` in `alm/tail.py`; register it in `FILE_PARSERS` if it is file-shaped, or call `follow_command(engine, argv, parse, label)` from a new `tail_*`; add the CLI flag in `main.py`. Add parser tests with sample lines.
+- **Add a log source**: a module in `alm/feeds/` exposing `FEED = Feed(...)` (`alm/feed.py`): `parse_line(line, ctx) -> Entry | None` for file-shaped sources (it then appears as a PARSER for `--file`/`--ssh-file`), or `parse_record(record, generic, ctx)` with a `match` for a journal identifier. Copy the nearest feed, keep its docstring style, fill `fields` with the fixed names, and add corpus lines plus tests. Pattern feeds in TOML (no code) arrive with P2b (`docs/adding-a-feed.md`).
 - **Explanations** (section 12 detail view): `engine.explain(stream)` computes the entry's signature and reads the `explanations` table in `history.db` (never pruned; same file, separate table). The page sends `explain{id}` after a catch and the server answers that socket only with `{type:"explain", found, category, title, what, why}`; the TUI calls `engine.explain` directly. Stored text uses `{ip}`, `{n}`, `{user}`, `{path}`, `{cmd}`... which `fill` replaces from the entry. `found:false` shows "Not catalogued yet". The pass that writes them is `tools/explain.py todo|import|export`, with the copy kept in git at `knowledge/explanations.json`. **Seam for the API-key future:** `explain.lookup` is the one place that sees a miss; generate there and store with `put_explanation(..., by="api")`.
 - **Add a websocket action**: handle it in `alm/web.py`'s dispatch, implement it as an engine method (validate input), broadcast an event if other clients need to know, handle the event in `web/index.html` `onMessage` and in `alm/tui.py` if relevant, test both ends.
 - **Add an engine event**: broadcast from the engine only; document it in section 6; make `snapshot()` carry any state a late joiner needs.
