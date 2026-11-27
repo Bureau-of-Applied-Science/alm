@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
+import re
 from dataclasses import dataclass, field
 from typing import Callable, Mapping, Optional, Union
 
-from alm.entry import EMPTY, Context, Entry
+from alm.entry import EMPTY, Context, Entry, facts, first_ip
 
 LineParser = Callable[[str, Context], Optional[Entry]]
 RecordParser = Callable[[dict, Entry, Context], Optional[Entry]]
@@ -78,6 +79,21 @@ def get(name: str) -> Feed:
 def file_feeds() -> dict[str, Feed]:
     """Feeds that can follow a file (the PARSER choices of --file and --ssh-file)."""
     return {n: f for n, f in _discover().items() if f.parse_line is not None or f.state is not None}
+
+
+_PORT_ARROW = re.compile(r"-> :(\d+)")
+_PROBE_SOURCES = ("sshd", "caddy", "f2b:")
+
+
+def infer(level: str, source: str, message: str, t=None, quiet: bool = False) -> Entry:
+    """An entry for parts that did not come through a feed (ALM's own messages, the demo, tests): family, probe
+    and the burst-relevant fields are inferred from the source and text the way the feeds would set them for
+    the same lines. The burst detector itself never reads message text."""
+    from alm.feeds.journal import family_for_source
+    probe = source == "ufw" or (level in ("warn", "error") and source.startswith(_PROBE_SOURCES))
+    port = _PORT_ARROW.search(message)
+    fields = facts(ip=first_ip(message), port=int(port.group(1)) if port else None) if probe else EMPTY
+    return Entry(level, source, message, t, quiet=quiet, family=family_for_source(source), probe=probe, fields=fields)
 
 
 def route(generic: Entry) -> Feed:

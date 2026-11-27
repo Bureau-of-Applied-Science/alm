@@ -136,10 +136,10 @@ class Sink:
         self.burst = BurstDetector()
 
     def record(self, level: str, source: str, message: str, ts=None, quiet: bool = False) -> None:
-        self.record_entry(Entry(level, source, message, ts, quiet=quiet))
+        self.record_entry(feed.infer(level, source, message, ts, quiet=quiet))
 
     def ingest(self, level: str, source: str, message: str, ts=None) -> None:
-        self.ingest_entry(Entry(level, source, message, ts))
+        self.ingest_entry(feed.infer(level, source, message, ts))
 
     def record_entry(self, e: Entry) -> None:
         self.history.add(e.t if isinstance(e.t, (int, float)) else time.time(), e.level, e.source, e.message, e.quiet,
@@ -147,7 +147,7 @@ class Sink:
 
     def ingest_entry(self, e: Entry) -> None:
         self.record_entry(e)
-        alert = self.burst.observe(time.monotonic(), e.level, e.source, e.message)
+        alert = self.burst.observe(time.monotonic(), e)
         if alert:
             self.record(*alert)
 

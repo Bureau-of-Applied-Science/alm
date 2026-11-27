@@ -18,6 +18,7 @@ from typing import Optional, Union
 
 from alm.burst import BurstDetector
 from alm.entry import Entry
+from alm.feed import infer
 from alm.history import History
 from alm.playback import WINDOWS, Playback
 
@@ -291,7 +292,7 @@ class RainEngine:
     def record(self, level: str, source: str, message: str, ts: Union[str, float, None] = None,
                quiet: bool = False) -> None:
         """History only, from parts (ALM's own entries and tests). Feeds go through `record_entry`."""
-        self.record_entry(Entry(level, source, message, ts, quiet=quiet))
+        self.record_entry(infer(level, source, message, ts, quiet=quiet))
 
     def record_entry(self, e: Entry) -> None:
         """History only: no display, no burst detection. Used for sync. `quiet` marks a folded Caddy asset;
@@ -313,7 +314,7 @@ class RainEngine:
     def ingest(self, level: str, source: str, message: str, ts: Union[str, float, None] = None) -> Optional[Stream]:
         """An entry from parts: ALM's own messages (source `alm`), the demo and tests. Feeds go through
         `ingest_entry`."""
-        return self.ingest_entry(Entry(level, source, message, ts))
+        return self.ingest_entry(infer(level, source, message, ts))
 
     def ingest_entry(self, e: Entry) -> Optional[Stream]:
         """Real-data entry point; same gating as the mock spawner (ARCHITECTURE 4)."""
@@ -321,7 +322,7 @@ class RainEngine:
         epoch, ts = self._epoch_and_label(e.t)
         if self.history:
             self.history.add(epoch, level, source, message, e.feed, e.fields, e.family, e.kind)   # before any gating
-        alert = (self.burst.observe(time.monotonic(), level, source, message)   # before sampling can drop evidence
+        alert = (self.burst.observe(time.monotonic(), e)   # before sampling can drop evidence
                  if self.local_bursts else None)
         if alert:
             self.ingest(*alert)

@@ -3,14 +3,10 @@ loud entry, instead of hoping the individual lines (mostly sampled-away info) ca
 from __future__ import annotations
 
 import ipaddress
-import re
 from collections import defaultdict, deque
 from typing import Optional
 
-IP = re.compile(r"\b(\d{1,3}(?:\.\d{1,3}){3})\b")
-PORT = re.compile(r"-> :(\d+)")
-# sources whose warn/error lines are probing signals; ufw blocks count at any level
-PROBE_SOURCES = ("sshd", "caddy", "f2b:")
+from alm.entry import Entry
 
 
 def _public(ip: str) -> bool:
@@ -27,17 +23,20 @@ class BurstDetector:
         self._hits: dict[str, deque] = defaultdict(deque)      # ip -> (t, port|None, source)
         self._last_alert: dict[str, tuple[float, int]] = {}    # ip -> (t, hit count at alert)
 
-    def observe(self, now: float, level: str, source: str, message: str) -> Optional[tuple[str, str, str]]:
-        """Returns (level, source, message) for a synthetic alert when an IP crosses the threshold."""
-        if not (source == "ufw" or (level in ("warn", "error") and source.startswith(PROBE_SOURCES))):
+    def observe(self, now: float, e: Entry) -> Optional[tuple[str, str, str]]:
+        """Returns (level, source, message) for a synthetic alert when an address crosses the threshold.
+
+        Counts entries a feed marked as probes, by their `ip` field; `port` (the local port reached) makes the
+        "N ports" note. Since P2b this reads no message text: IPv6 addresses count, and an entry without an
+        `ip` field never does (docs/spec/P2b-pattern-feeds.md)."""
+        if not e.probe:
             return None
-        m = IP.search(message)
-        if not m or not _public(m.group(1)):
+        ip = e.fields.get("ip")
+        if not ip or not _public(str(ip)):
             return None
-        ip = m.group(1)
-        port = PORT.search(message)
+        ip, source, port = str(ip), e.source, e.fields.get("port")
         q = self._hits[ip]
-        q.append((now, port.group(1) if port else None, source))
+        q.append((now, str(port) if port is not None else None, source))
         while q and now - q[0][0] > self.window_s:
             q.popleft()
         if len(self._hits) > 2000:                              # bound memory under a wide scan

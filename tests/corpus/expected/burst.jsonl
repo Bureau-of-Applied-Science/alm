@@ -90,7 +90,7 @@
 {"n": 89, "out": null}
 {"n": 90, "out": null}
 {"n": 91, "out": null}
-{"n": 92, "out": null}
+{"n": 92, "out": {"level": "error", "message": "2600:3c01::f03c:91ff:fe18:bb2f hit us 8x in 60s (sshd)", "source": "alm"}}
 {"n": 93, "out": null}
 {"n": 94, "out": null}
 {"n": 95, "out": null}

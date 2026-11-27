@@ -88,11 +88,12 @@ def _collector():
 
 def _burst():
     from alm.burst import BurstDetector
+    from alm.feed import infer          # what the feeds set for these lines (probe, ip, port); since P2b
     b = BurstDetector()
 
     def run(line):
         t, level, source, message = json.loads(line)
-        got = b.observe(t, level, source, message)
+        got = b.observe(t, infer(level, source, message))
         return None if got is None else {"level": got[0], "source": got[1], "message": got[2]}
     return run
 
