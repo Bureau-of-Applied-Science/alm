@@ -440,6 +440,7 @@ tape.addEventListener('click', (e) => {
   else if (b.dataset.t) playLandmark(Number(b.dataset.t));
   else if (b.dataset.mark !== undefined) playLandmark(T.data.landmarks.filter(m => m.type !== 'desk' && xOf(m.t) >= 16)[Number(b.dataset.mark)].t);
   else if (b.dataset.tp === 'live') live();
+  else if (b.dataset.tp === 'close') setTape(false);
   else if (b.dataset.tp === 'goto') openGoto();
   else if (b.dataset.tp === 'go') goTo();
   else if (b.dataset.tp === 'skip') send({ action: 'set_pref', key: 'skip_quiet', value: !skipQuiet() });

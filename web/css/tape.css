@@ -24,6 +24,7 @@ body.taping #tlClock{ display:none; }
 #tape .grp{ display:flex; align-items:center; gap:4px; }
 #tape .grp .lg{ margin-right:4px; }
 #tape .key.mini{ min-height:30px; }
+#tape [data-tp="close"]{ white-space:nowrap; flex:none; }
 #tape .key:disabled::before{ background:var(--lamp-off); }
 
 #tape .tp-body{ display:grid; grid-template-columns:200px 1fr; gap:12px; min-height:0; }

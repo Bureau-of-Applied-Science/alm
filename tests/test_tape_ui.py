@@ -78,6 +78,11 @@ def test_open_close_and_a_playback_survives_closing(server, browser):
     pg.keyboard.press("y")                                               # closing the tape never stops a playback
     pg.wait_for_selector("#tape[hidden]", state="attached")
     assert state(server)["playback"] is not None and pg.locator("#tlClock:not(.hidden)").count() == 1
+    open_tape(pg)
+    pg.click('#tape [data-tp="close"]')                                  # the same by touch: no keyboard needed
+    pg.wait_for_selector("#tape[hidden]", state="attached")
+    assert not pg.evaluate("document.body.classList.contains('taping')")
+    assert state(server)["playback"] is not None
     assert pg.errors == []
 
 
