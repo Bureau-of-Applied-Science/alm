@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Mapping, Optional, Union
 
+from alm import lenses as L
 from alm import prefs as P
 from alm.burst import BurstDetector
 from alm.entry import EMPTY, Entry
@@ -67,7 +68,11 @@ FRESH_GLOW_S = 0.45
 CAUGHT_TTL_S = 120.0        # a catch nobody has touched this long is released (it would otherwise freeze forever)
 CATCHUP_MIN_S = 5.0       # a live pause shorter than this just resumes (warn/error replay); longer gets a catch-up replay
 MAX_ACTIVE = 30            # safety cap on concurrently-alive entries
-INFO_PER_SEC = 2.0         # ingest sampling: info/debug beyond this rate are dropped; warn/error always pass
+INFO_PER_SEC = 2.0         # ingest sampling: info/debug beyond this rate become ghosts; warn/error always pass
+GHOST_PER_SEC = 4.0        # ghosts (shape without words, DESIGN 5.11): their own token bucket...
+GHOST_BURST = 8.0
+MAX_GHOSTS = 20            # ...and their own cap; ghosts never count toward MAX_ACTIVE
+HIDDEN_EVERY_S = 1.0       # lens_hidden is broadcast at most this often
 
 # Entry lifetime (duration) is the sole shared knob controlling traversal
 # speed for every renderer (speed = (viewport + footprint) / duration, see
@@ -116,6 +121,8 @@ class Stream:
     frozen_elapsed: float = 0.0
     held_elapsed: Optional[float] = None  # set while the timeline is paused: the stream stands still, its clock too
     kind: str = ""                        # a pattern feed's explanation signature (feed:<name>:<rule>), else empty
+    ghost: bool = False                   # below the lens floor: drawn as shape only, never caught (DESIGN 5.11)
+    traced: bool = False                  # carries the traced value (engine.trace)
     family: str = "app"                   # one of entry.FAMILIES (DESIGN 4.9)
     fields: Mapping = field(default_factory=lambda: EMPTY)   # the entry's structured facts (trace reads them)
 
@@ -150,6 +157,7 @@ class Stream:
             "id": self.id, "level": self.level, "source": self.source,
             "message": self.message, "ts": self.ts, "duration": self.duration,
             "replay": self.replay, "caught": self.caught, "family": self.family, "kind": self.kind,
+            "ghost": self.ghost, "traced": self.traced,
             "elapsed": self.elapsed(now),
             "dismiss_elapsed": (self.frozen_elapsed if self.dismiss_start is not None else None),
         }
@@ -175,6 +183,12 @@ class RainEngine:
         self.local_bursts = True       # False when a collector on the watched host raises the alerts
         self._tokens = INFO_PER_SEC     # token bucket for info/debug ingest
         self._tokens_at = time.monotonic()
+        self._ghost_tokens = GHOST_BURST
+        self._ghost_at = time.monotonic()
+        self.solo: frozenset = frozenset()                    # keys; while not empty, everything else is a ghost
+        self.trace: Optional[tuple[str, str]] = None          # (field, value): streams carrying it always show
+        self.hidden_count = 0                                 # warn/error the active lens muted, since it was chosen
+        self._hidden_sent = (0, -1e9)                         # (count, when) last broadcast
         self.streams: list[Stream] = []
         self.next_id = 0
         self.present = True
@@ -182,6 +196,7 @@ class RainEngine:
         self.flagged: list[tuple[str, Entry]] = []   # banked warn/error: (time label, entry), replayed on return
         self._subscribers: list[asyncio.Queue] = []
         self.prefs: dict = P.load(history.prefs() if history else {})   # the screen's preferences (alm/prefs.py)
+        self.lens: L.Lens = self._active_lens()
         self._spawn_task: Optional[asyncio.Task] = None
         self._reap_task: Optional[asyncio.Task] = None
 
@@ -224,9 +239,13 @@ class RainEngine:
                 delay = 0.5
             elif self.present:
                 level, source, message, ts = make_entry()
+                e = infer(level, source, message, None)
+                v = L.verdict(e, self.lens, self.solo, self.trace)
                 passes = self.level_filter == "all" or self.level_filter == level
-                if passes and len(self.streams) < MAX_ACTIVE:
-                    self._add_stream(level, source, message, ts)
+                if v == "ghost":
+                    self._ghost(e, ts)
+                elif v == "show" and passes and self.readable() < MAX_ACTIVE:
+                    self._add_stream(level, source, message, ts, family=e.family, fields=e.fields)
                 delay = random.uniform(0.45, 1.3)
             else:
                 level, source, message, ts = make_entry()
@@ -241,7 +260,12 @@ class RainEngine:
             await asyncio.sleep(0.25)
             self._reap(time.monotonic())
 
+    def readable(self) -> int:
+        """Streams that count toward MAX_ACTIVE: everything alive except ghosts."""
+        return sum(1 for s in self.streams if not s.ghost)
+
     def _reap(self, now: float) -> None:
+        self._send_hidden(now)
         if self.history:
             self.history.flush()
             wall = time.time()
@@ -266,13 +290,13 @@ class RainEngine:
         self.streams = keep
 
     def _add_stream(self, level: str, source: str, message: str, ts: str, replay: bool = False,
-                    kind: str = "", family: str = "app", fields: Mapping = EMPTY) -> Stream:
+                    kind: str = "", family: str = "app", fields: Mapping = EMPTY, ghost: bool = False) -> Stream:
         self.next_id += 1
         duration = (ENTRY_BASE_DURATION_S + min(len(message), 110) * ENTRY_LENGTH_COEF_S) * (1.15 if replay else 1.0)
         s = Stream(
             id=self.next_id, level=level, source=source, message=message, ts=ts,
             spawn_time=time.monotonic(), duration=duration, replay=replay, kind=kind, family=family or "app",
-            fields=fields,
+            fields=fields, ghost=ghost, traced=not ghost and L.traced(fields, self.trace),
         )
         if self._held:
             s.held_elapsed = 0.0
@@ -280,7 +304,7 @@ class RainEngine:
         self._broadcast({
             "type": "spawn", "id": s.id, "level": s.level, "source": s.source,
             "message": s.message, "ts": s.ts, "duration": s.duration, "replay": s.replay,
-            "family": s.family, "kind": s.kind,
+            "family": s.family, "kind": s.kind, "ghost": s.ghost, "traced": s.traced,
         })
         return s
 
@@ -335,12 +359,20 @@ class RainEngine:
                  if self.local_bursts else None)
         if alert:
             self.ingest(*alert)
-        if level not in ("warn", "error"):
+        v = L.verdict(e, self.lens, self.solo, self.trace)      # the lens: the record above is already complete
+        if v == "hide":
+            if level in ("warn", "error"):
+                self.hidden_count += 1
+                self._send_hidden(time.monotonic())
+            return None
+        if v == "ghost":
+            return self._ghost(e, ts)
+        if level not in ("warn", "error") and not L.traced(e.fields, self.trace):   # a traced entry was asked for
             now = time.monotonic()
             self._tokens = min(INFO_PER_SEC * 2, self._tokens + (now - self._tokens_at) * INFO_PER_SEC)
             self._tokens_at = now
             if self._tokens < 1.0:
-                return None
+                return self._ghost(e, ts)                      # over the rate: still visible as shape
             self._tokens -= 1.0
         if not self.present or self.playback is not None or self.live_paused:
             if level in ("warn", "error"):                     # bank: away, paused, or a timeline is playing ("N live since")
@@ -349,9 +381,32 @@ class RainEngine:
             return None
         if self.level_filter != "all" and self.level_filter != level:
             return None
-        if len(self.streams) >= MAX_ACTIVE:
+        if self.readable() >= MAX_ACTIVE:
             return None
         return self._add_stream(level, source, message, ts, kind=e.kind, family=e.family, fields=e.fields)
+
+    def _ghost(self, e: Entry, ts: str) -> Optional[Stream]:
+        """The ghost path: shape without words. Nothing new appears on a held or replaying glass; ghosts have
+        their own token bucket and cap, never bank, and are never counted as hidden."""
+        if not self.present or self.playback is not None or self.live_paused:
+            return None
+        now = time.monotonic()
+        self._ghost_tokens = min(GHOST_BURST, self._ghost_tokens + (now - self._ghost_at) * GHOST_PER_SEC)
+        self._ghost_at = now
+        if self._ghost_tokens < 1.0:
+            return None
+        if sum(1 for s in self.streams if s.ghost) >= MAX_GHOSTS:
+            return None
+        self._ghost_tokens -= 1.0
+        return self._add_stream(e.level, e.source, e.message, ts, kind=e.kind, family=e.family, fields=e.fields,
+                                ghost=True)
+
+    def _send_hidden(self, now: float) -> None:
+        """lens_hidden at most once a second; the reap loop sends the last change if it was held back."""
+        count, at = self._hidden_sent
+        if self.hidden_count != count and now - at >= HIDDEN_EVERY_S:
+            self._hidden_sent = (self.hidden_count, now)
+            self._broadcast({"type": "lens_hidden", "count": self.hidden_count})
 
     def _flag_reason(self) -> str:
         if self.playback is not None and self.present:
@@ -397,7 +452,7 @@ class RainEngine:
 
         async def run() -> None:
             for ts, e in queue:
-                if len(self.streams) < MAX_ACTIVE:
+                if self.readable() < MAX_ACTIVE:
                     self._add_stream(e.level, e.source, e.message, ts, replay=True, kind=e.kind, family=e.family,
                                      fields=e.fields)
                 await asyncio.sleep(0.55)
@@ -415,7 +470,9 @@ class RainEngine:
 
     def catch(self, stream_id: int, owner: Optional[str] = None) -> Optional[Stream]:
         s = self.find(stream_id)
-        if not s or s.caught:
+        if not s or s.ghost:
+            return None                  # a ghost has no words to read (DESIGN 5.11)
+        if s.caught:
             return s
         for other in self.streams:    # one caught at a time (DESIGN.md 5.1)
             if other.caught:
@@ -542,7 +599,7 @@ class RainEngine:
         for r in pb.step(now):
             if self.level_filter != "all" and self.level_filter != r.level:
                 continue
-            if len(self.streams) >= MAX_ACTIVE:
+            if self.readable() >= MAX_ACTIVE:
                 pb.note_dropped()
                 continue
             self._add_stream(r.level, r.source, r.message, self.fmt_ts(r.t, today_only=False), replay=True,
@@ -583,6 +640,21 @@ class RainEngine:
         self.prefs[key] = value
         if self.history:
             self.history.put_pref(key, json.dumps(value, separators=(",", ":")))
+        if key in ("lens", "lenses"):
+            self.lens = self._active_lens()
+
+    def _active_lens(self) -> L.Lens:
+        code = self.prefs.get("lens")
+        for d in self.prefs.get("lenses", ()):
+            if d.get("code") == code:
+                return L.from_json(d)
+        return L.SHIPPED["L1"]
+
+    def lens_state(self) -> dict:
+        """The whole active lens state, as in the `lens` event and the snapshot."""
+        j = self.lens.to_json()
+        return {"code": j["code"], "name": j["name"], "floors": j["floors"], "mute": j["mute"],
+                "builtin": j["builtin"], "solo": sorted(self.solo), "hidden": self.hidden_count}
 
     def snapshot(self) -> dict:
         now = time.monotonic()
@@ -597,6 +669,8 @@ class RainEngine:
             "streams": [s.to_dict(now) for s in self.streams],
             "feeds": self.catalogue,
             "prefs": dict(self.prefs),
+            "lens": self.lens_state(),
+            "trace": {"field": self.trace[0], "value": self.trace[1]} if self.trace else {"field": None},
         }
 
     def set_catalogue(self, link: str, feeds: list) -> None:

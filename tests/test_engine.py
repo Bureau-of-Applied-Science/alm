@@ -104,8 +104,9 @@ def test_max_active_cap(engine):
 
 
 def test_info_sampling_never_drops_warn_error(engine, clock):
-    passed = sum(1 for _ in range(50) if engine.ingest("info", "s", "x"))
-    assert passed <= rain_engine.INFO_PER_SEC * 2 + 1       # initial bucket only, clock frozen
+    got = [engine.ingest("info", "s", "x") for _ in range(50)]
+    passed = sum(1 for s in got if s and not s.ghost)
+    assert passed <= rain_engine.INFO_PER_SEC * 2 + 1       # initial bucket only, clock frozen (the rest are ghosts, P3)
     assert engine.ingest("error", "s", "e") is not None
     assert engine.ingest("warn", "s", "w") is not None
     clock.t += 1
@@ -205,3 +206,90 @@ def test_desk_without_a_history_store_is_a_no_op(clock):
     e = RainEngine(mock=False)
     e.desk("input", "x")
     assert not e.streams
+
+
+# ---- P3: the lens in ingest (docs/spec/P3-prefs-lenses.md section 4) -------------------------------------------
+from alm.entry import Entry, facts  # noqa: E402
+
+
+def entry(level, source="s", family="app", **fields):
+    return Entry(level, source, "m " + level, None, family=family, fields=facts(**fields) if fields else facts())
+
+
+def test_l1_shows_everything_as_before(engine):
+    s = engine.ingest_entry(entry("debug"))
+    assert s and not s.ghost and not s.traced
+    spawn = drain(engine)[0]
+    assert spawn["ghost"] is False and spawn["traced"] is False and spawn["family"] == "app"
+
+
+def test_below_the_floor_is_a_ghost_that_cannot_be_caught(engine):
+    engine.set_pref("lens", "L4")                                   # QUIET: * at ERR
+    g = engine.ingest_entry(entry("warn"))
+    assert g.ghost and engine.ingest_entry(entry("error")).ghost is False
+    assert engine.catch(g.id) is None and not g.caught
+    assert [x for x in drain(engine) if x["type"] == "catch"] == []
+    assert engine.snapshot()["streams"][0]["ghost"] is True
+
+
+def test_ghosts_have_their_own_bucket_and_cap_and_do_not_count_toward_max_active(engine, clock):
+    engine.set_pref("lens", "L4")
+    got = [engine.ingest_entry(entry("info")) for _ in range(30)]
+    assert sum(1 for s in got if s) == rain_engine.GHOST_BURST    # the burst, clock frozen
+    clock.t += 1
+    assert sum(1 for _ in range(30) if engine.ingest_entry(entry("info"))) == rain_engine.GHOST_PER_SEC
+    clock.t += 10                                                   # bucket full again, but the cap holds
+    more = sum(1 for _ in range(30) if engine.ingest_entry(entry("info")))
+    assert sum(1 for s in engine.streams if s.ghost) == rain_engine.MAX_GHOSTS and more == 8
+    assert engine.readable() == 0
+    for _ in range(rain_engine.MAX_ACTIVE):
+        assert engine.ingest_entry(entry("error")) is not None      # ghosts take no readable room
+
+
+def test_rate_limited_info_becomes_a_ghost_instead_of_nothing(engine):
+    got = [engine.ingest_entry(entry("info")) for _ in range(12)]
+    readable = [s for s in got if s and not s.ghost]
+    ghosts = [s for s in got if s and s.ghost]
+    assert len(readable) == rain_engine.INFO_PER_SEC and len(ghosts) == rain_engine.GHOST_BURST   # the bucket starts at one second
+
+
+def test_ghosts_never_bank_and_never_count_as_hidden(engine):
+    engine.set_pref("lens", "L4")
+    engine.toggle_presence()                                        # away
+    assert engine.ingest_entry(entry("warn")) is None               # a ghost while away: dropped, not banked
+    assert engine.flagged == [] and engine.hidden_count == 0
+    assert engine.ingest_entry(entry("error")) is None and len(engine.flagged) == 1
+
+
+def test_muted_warn_and_error_are_counted_hidden_at_most_once_a_second(engine, clock):
+    engine.set_pref("lens", "L4")                                   # jobs muted
+    drain(engine)
+    assert engine.ingest_entry(entry("info", "CRON", "jobs")) is None
+    assert engine.hidden_count == 0                                 # info is not counted
+    engine.ingest_entry(entry("warn", "CRON", "jobs"))
+    engine.ingest_entry(entry("error", "CRON", "jobs"))
+    assert engine.hidden_count == 2 and not engine.streams
+    sent = [x["count"] for x in drain(engine) if x["type"] == "lens_hidden"]
+    assert sent == [1]                                              # the second waits for the next second
+    clock.t += 1.1
+    engine._reap(clock.t)
+    assert [x["count"] for x in drain(engine) if x["type"] == "lens_hidden"] == [2]
+    assert engine.snapshot()["lens"]["hidden"] == 2 and engine.snapshot()["lens"]["code"] == "L4"
+
+
+def test_alm_always_shows_whatever_the_lens(engine):
+    engine.set_pref("lenses", engine.prefs["lenses"] + [
+        {"code": "L5", "name": "HARD", "floors": {"*": "err", "source:alm": "err"}, "mute": ["family:system", "family:app"]}])
+    engine.set_pref("lens", "L5")
+    s = engine.ingest("info", "alm", "lost myserver, retrying")
+    assert s is not None and not s.ghost
+
+
+def test_a_burst_from_a_muted_family_still_raises_its_alert(engine):
+    engine.set_pref("lenses", engine.prefs["lenses"] + [
+        {"code": "L5", "name": "NOSEC", "floors": {}, "mute": ["family:security"]}])
+    engine.set_pref("lens", "L5")
+    for i in range(12):
+        engine.ingest_entry(Entry("warn", "sshd", f"Invalid user u{i} from 45.33.32.156", None, family="security",
+                                  fields=facts(ip="45.33.32.156"), probe=True))
+    assert [s.source for s in engine.streams] == ["alm"] and engine.hidden_count >= 9
