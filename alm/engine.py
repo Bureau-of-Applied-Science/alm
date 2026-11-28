@@ -77,6 +77,7 @@ HIDDEN_EVERY_S = 1.0       # lens_hidden is broadcast at most this often
 LINK_DOWN_S = 45.0         # a link with heartbeats and no line for this long is down (three missed heartbeats)
 METER_WINDOW_S = 60.0      # meters: entries per source whose own time falls in the last minute
 METERS_EVERY_S = 2.0       # the meters event, while anyone is listening
+SEEN_WINDOW_S = 86400.0    # a source with an entry in this window has a channel strip, quiet or not
 
 # Entry lifetime (duration) is the sole shared knob controlling traversal
 # speed for every renderer (speed = (viewport + footprint) / duration, see
@@ -195,12 +196,18 @@ class RainEngine:
         self.links: dict[str, dict] = {}                      # label -> {state, last, version, heartbeat}
         self._meter: dict[str, deque] = {}                    # source -> entry epochs in the last minute
         self._meter_family: dict[str, str] = {}
+        self._seen: dict[str, float] = {}                     # source -> its latest entry time (last 24 h)
+        if history is not None:
+            for source, family, t in history.sources_since(time.time() - SEEN_WINDOW_S):
+                if source not in L.ALWAYS:
+                    self._seen[source], self._meter_family[source] = t, family
+        import socket
+        self.screen = socket.gethostname()                    # shown on the LINK bank; never leaves the screen
         self._meters_at = 0.0
         self._hidden_sent = (0, -1e9)                         # (count, when) last broadcast
         self.streams: list[Stream] = []
         self.next_id = 0
         self.present = True
-        self.level_filter = "all"
         self.flagged: list[tuple[str, Entry]] = []   # banked warn/error: (time label, entry), replayed on return
         self._subscribers: list[asyncio.Queue] = []
         self.prefs: dict = P.load(history.prefs() if history else {})   # the screen's preferences (alm/prefs.py)
@@ -249,10 +256,9 @@ class RainEngine:
                 level, source, message, ts = make_entry()
                 e = infer(level, source, message, None)
                 v = L.verdict(e, self.lens, self.solo, self.trace)
-                passes = self.level_filter == "all" or self.level_filter == level
                 if v == "ghost":
                     self._ghost(e, ts)
-                elif v == "show" and passes and self.readable() < MAX_ACTIVE:
+                elif v == "show" and self.readable() < MAX_ACTIVE:
                     self._add_stream(level, source, message, ts, family=e.family, fields=e.fields)
                 delay = random.uniform(0.45, 1.3)
             else:
@@ -393,8 +399,6 @@ class RainEngine:
             if level in ("warn", "error"):                     # bank: away, paused, or a timeline is playing ("N live since")
                 self.flagged.append((ts, e))
                 self._broadcast({"type": "flagged_count", "count": len(self.flagged), "reason": self._flag_reason()})
-            return None
-        if self.level_filter != "all" and self.level_filter != level:
             return None
         if self.readable() >= MAX_ACTIVE:
             return None
@@ -620,8 +624,6 @@ class RainEngine:
             return
         now = time.monotonic()
         for r in pb.step(now):
-            if self.level_filter != "all" and self.level_filter != r.level:
-                continue
             if self.readable() >= MAX_ACTIVE:
                 pb.note_dropped(r)
                 continue
@@ -642,11 +644,12 @@ class RainEngine:
                 self._broadcast({"type": "playback_stats", "skipped": pb.skipped, "shown": pb.shown,
                                  "skipped_by": pb.top_skipped()})
 
-    def set_filter(self, level: str) -> None:
-        if level not in ("all", "info", "debug", "warn", "error"):
-            return
-        self.level_filter = level
-        self._broadcast({"type": "filter", "level": level})
+    FILTER_ALIAS = {"all": "L1", "info": "L1", "debug": "L1", "warn": "L2", "error": "L4"}
+
+    def set_filter(self, level) -> bool:
+        """The old header chips' action, kept for old clients and scripts: a lens alias (P3 section 9, P4)."""
+        code = self.FILTER_ALIAS.get(level) if isinstance(level, str) else None
+        return self.set_lens(code) if code else False
 
     # -- preferences (alm/prefs.py) ------------------------------------------
     def set_pref(self, key: str, value) -> bool:
@@ -914,23 +917,28 @@ class RainEngine:
         if epoch is None:
             epoch = self._epoch_and_label(e.t)[0]
         wall = time.time()
-        if epoch < wall - METER_WINDOW_S or e.source in ("desk",):
+        if e.source in L.ALWAYS or epoch < wall - SEEN_WINDOW_S:
             return
-        self._meter.setdefault(e.source, deque()).append(epoch)
         self._meter_family[e.source] = e.family or "app"
+        self._seen[e.source] = max(epoch, self._seen.get(e.source, 0.0))
+        if epoch >= wall - METER_WINDOW_S:
+            self._meter.setdefault(e.source, deque()).append(epoch)
 
     def meters(self) -> list[dict]:
-        """[{source, family, rate}] with rate the entries per minute over the last minute, busiest first."""
-        cut = time.time() - METER_WINDOW_S
-        out = []
+        """[{source, family, rate}] for every source seen in the last 24 h, rate the entries per minute over the
+        last minute (0 when quiet), busiest first."""
+        wall = time.time()
+        cut = wall - METER_WINDOW_S
         for source, q in list(self._meter.items()):
             while q and q[0] < cut:
                 q.popleft()
             if not q:
                 del self._meter[source]
-                continue
-            out.append({"source": source, "family": self._meter_family.get(source, "app"),
-                        "rate": round(len(q) * 60.0 / METER_WINDOW_S, 1)})
+        for source, t in list(self._seen.items()):
+            if t < wall - SEEN_WINDOW_S:
+                del self._seen[source]
+        out = [{"source": s, "family": self._meter_family.get(s, "app"),
+                "rate": round(len(self._meter.get(s, ())) * 60.0 / METER_WINDOW_S, 1)} for s in self._seen]
         return sorted(out, key=lambda m: (-m["rate"], m["source"]))
 
     def lens_state(self) -> dict:
@@ -944,7 +952,6 @@ class RainEngine:
         return {
             "type": "snapshot",
             "present": self.present,
-            "filter": self.level_filter,
             "flagged_count": len(self.flagged),
             "flagged_reason": self._flag_reason(),
             "live_paused": self.live_paused,
@@ -956,6 +963,7 @@ class RainEngine:
             "trace": self._trace_state(),
             "links": self.links_state(),
             "meters": self.meters(),
+            "screen": self.screen,
         }
 
     def set_catalogue(self, link: str, feeds: list) -> None:

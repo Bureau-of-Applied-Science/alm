@@ -142,9 +142,10 @@ def test_log_text_is_escaped(server, browser):
     assert "<img src=x" in pg.locator(".stream .msg").first.inner_text()
 
 
-def test_normal_mode_still_has_chrome(server, browser):
+def test_normal_mode_has_the_control_module_and_nothing_else(server, browser):
     pg = page_for(browser, server.url)
-    assert pg.locator("header.chrome").is_visible()
+    assert pg.locator("#cmPlate").is_visible()
+    assert pg.locator("header, footer, #tlControls, #flaggedBadge, #statusText").count() == 0
 
 
 def test_reconnect_resnapshots_without_duplicates(tmp_path, browser):

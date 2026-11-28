@@ -180,7 +180,7 @@ def test_history_still_stores_live_entries_during_playback(eng, clock):
     assert any(r[3] == "stored though hidden" for r in eng.history.rows(0, 1e12))
 
 
-def test_filter_is_respected_during_playback(eng, clock):
+def test_the_filter_alias_is_respected_during_playback(eng, clock):
     seed(eng, clock, [(3, "info", "i"), (2, "error", "e")])
     eng.set_filter("error")
     eng.start_playback(300)

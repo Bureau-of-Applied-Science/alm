@@ -8,18 +8,28 @@ from alm.history import History
 from test_browser import Server, browser, page_for  # noqa: F401
 
 
+HOLD, LIVE = '#cm [data-act="hold"]', '#cm [data-act="live"]'
+
+
+def open_module(pg):
+    if not pg.locator("#cm.open").count():
+        pg.click("#cmPlate .model")
+
+
 def key(pg, sel):
-    """Pause and Live are also behind the toggle."""
-    if not pg.locator("#tlControls.open").count():
-        pg.click("#tlLabel")
+    """HOLD and LIVE are TRANSPORT keys on the control module (P4)."""
+    open_module(pg)
     pg.click(sel)
 
 
 def pick(pg, win):
-    """The window keys live behind the faint timeline toggle."""
-    if not pg.locator("#tlControls.open").count():
-        pg.click("#tlLabel")
-    pg.click(f'[data-win="{win}"]')
+    """The window keys are on the module's TRANSPORT bank; choosing one folds the module."""
+    open_module(pg)
+    pg.click(f'#cm [data-win="{win}"]')
+
+
+def lamp(pg, name):
+    return pg.evaluate(f"(() => {{ const c = document.getElementById('{name}').classList; return c.contains('blink') ? 'blink' : c.contains('on') ? 'on' : 'off'; }})()")
 
 
 @pytest.fixture
@@ -50,7 +60,8 @@ def test_playback_clock_streams_and_return_to_live(server, browser):
     first = clock_text(pg)
     assert abs((datetime.strptime(first, "%H:%M") - datetime.strptime(expected, "%H:%M")).total_seconds()) <= 120, (first, expected)
     assert "-5m" in pg.inner_text("#tlMeta").lower()
-    assert pg.locator('[data-win="5m"].tl-on').count() == 1
+    open_module(pg)
+    assert pg.locator('#cm [data-win="5m"].on').count() == 1                  # the playing window's key is lit
 
     pg.wait_for_function("[...document.querySelectorAll('.stream')].some(s => s.textContent.includes('seeded error A'))", timeout=20000)
     s = pg.locator(".stream.replay").first
@@ -63,9 +74,9 @@ def test_playback_clock_streams_and_return_to_live(server, browser):
     r2 = pg.evaluate("document.getElementById('tlRing').getAttribute('stroke-dashoffset')")
     assert float(r2) < float(r1)
 
-    key(pg, "#tlStop")
+    key(pg, LIVE)
     pg.wait_for_selector("#tlClock.hidden", state="attached", timeout=60000)      # after the replays have left
-    assert pg.locator("#tlPause").is_hidden()
+    assert lamp(pg, "lLive") == "on" and lamp(pg, "lHold") == "off"
 
 
 def test_pause_freezes_the_clock_and_resume_continues(server, browser):
@@ -74,12 +85,12 @@ def test_pause_freezes_the_clock_and_resume_continues(server, browser):
     pick(pg, "5m")
     pg.wait_for_selector("#tlClock:not(.hidden)")
     time.sleep(1.2)
-    key(pg, "#tlPause")
+    key(pg, HOLD)
     pg.wait_for_function("document.getElementById('tlMeta').textContent.toLowerCase().includes('paused')")
     ring = lambda: pg.evaluate("document.getElementById('tlRing').getAttribute('stroke-dashoffset')")
     a = ring(); time.sleep(1.5); b = ring()
     assert a == b
-    key(pg, "#tlPause")
+    key(pg, HOLD)
     pg.wait_for_function("!document.getElementById('tlMeta').textContent.toLowerCase().includes('paused')")
     time.sleep(1.2)
     assert float(ring()) < float(b)
@@ -92,10 +103,10 @@ def test_live_entries_banked_during_playback_then_replayed_on_return(server, bro
     pg.wait_for_selector("#tlClock:not(.hidden)")
     server.emit("info", "live", "hidden live info")
     server.emit("error", "live", "banked live error")
-    pg.wait_for_function("document.getElementById('flaggedBadge').textContent.includes('live since')", timeout=10000)
-    assert "1 live since" in pg.inner_text("#flaggedBadge")
+    pg.wait_for_function("document.getElementById('cmCounter').textContent === '01'", timeout=10000)
+    assert pg.inner_text("#cmCounterLegend").lower() == "live since"
     assert not pg.evaluate("[...document.querySelectorAll('.stream')].some(s => s.textContent.includes('hidden live info'))")
-    pg.click("#flaggedBadge")                                    # back to live; the banked error replays
+    pg.click("#cmCounter")                                       # back to live; the banked error replays
     pg.wait_for_function("[...document.querySelectorAll('.stream.replay')].some(s => s.textContent.includes('banked live error'))",
                          timeout=10000)
     assert pg.locator("#tlClock").is_visible()                   # still up: replays are on screen
@@ -110,49 +121,57 @@ def test_client_connecting_mid_playback_shows_the_clock(server, browser):
     b = page_for(browser, server.url)
     b.wait_for_selector("#tlClock:not(.hidden)")
     assert "-5m" in b.inner_text("#tlMeta").lower()
-    key(a, "#tlStop")
+    key(a, LIVE)
     b.wait_for_selector("#tlClock.hidden", state="attached", timeout=60000)   # stop propagates; the clock leaves with the replays
 
 
-def test_timeline_buttons_do_not_disturb_the_level_filter(server, browser):
+def test_timeline_keys_do_not_disturb_the_lens(server, browser):
     pg = page_for(browser, server.url)
     time.sleep(0.6)
     pick(pg, "30m")
     time.sleep(0.5)
-    assert pg.locator('.chip[data-level="all"].active').count() == 1
-    server.emit("info", "t", "still visible after clicking the timeline")
+    open_module(pg)
+    assert pg.locator('#lensKeys [data-lens="L1"].on').count() == 1
 
 
-def test_screensaver_toggle_is_faint_lower_right_opens_on_tap_and_starts_playback(server, browser):
+def test_screensaver_module_is_lower_right_opens_on_tap_and_starts_playback(server, browser):
     pg = page_for(browser, server.url + "?screensaver=1")
     time.sleep(0.8)
-    opacity = lambda: float(pg.evaluate("getComputedStyle(document.getElementById('tlControls')).opacity"))
-    assert opacity() < 0.3
-    assert not pg.locator('[data-win="5m"]').is_visible()
-    box = pg.locator("#tlLabel").bounding_box()
+    assert not pg.locator('#cm [data-win="5m"]').is_visible()                # folded: only the plate
+    box = pg.locator("#cmPlate").bounding_box()
     vw, vh = pg.viewport_size["width"], pg.viewport_size["height"]
     assert box["x"] > vw / 2 and box["y"] > vh / 2              # lower right, where the right thumb rests
-    pg.click("#tlLabel")
-    pg.wait_for_function("document.getElementById('tlControls').classList.contains('open')")
+    assert pg.evaluate("getComputedStyle(document.getElementById('cm')).opacity") == "1"   # never dimmed (4.10)
+    pg.click("#cmPlate .model")
+    pg.wait_for_function("document.getElementById('cm').classList.contains('open')")
     time.sleep(0.4)
-    assert opacity() == 1.0 and pg.locator('[data-win="5m"]').is_visible()
-    pg.click('[data-win="5m"]')
+    assert pg.locator('#cm [data-win="5m"]').is_visible()
+    pg.click('#cm [data-win="5m"]')
     pg.wait_for_selector("#tlClock:not(.hidden)")
-    pg.wait_for_function("!document.getElementById('tlControls').classList.contains('open')")   # choosing a window folds it away
-    assert not pg.locator("header.chrome").is_visible()
+    pg.wait_for_function("!document.getElementById('cm').classList.contains('open')")   # choosing a window folds it away
     # clear of the 24px exit-swipe zones so it never steals that gesture
-    pg.click("#tlLabel")
-    for el in ("#tlLabel", '[data-win="24h"]'):
+    pg.click("#cmPlate .model")
+    time.sleep(0.4)
+    for el in ("#cmPlate", '#cm [data-win="24h"]', "#cm .banks"):
         b = pg.locator(el).bounding_box()
-        assert b["y"] + b["height"] < vh - 24 and b["x"] + b["width"] < vw - 24 and b["y"] > 24
+        assert b["y"] + b["height"] < vh - 24 and b["x"] + b["width"] < vw - 24 and b["y"] > 24 and b["x"] > 24, el
+    for k in pg.locator("#cm .bank .key:not(.mini)").all():
+        assert k.bounding_box()["height"] >= 32                         # a finger's worth (P4 risks: touch targets)
 
 
-def test_timeline_keys_fold_away_on_their_own(server, browser):
+def test_the_module_folds_on_its_own_on_escape_and_on_a_click_outside(server, browser):
     pg = page_for(browser, server.url)
     time.sleep(0.6)
-    pg.click("#tlLabel")
-    assert pg.locator('[data-win="5m"]').is_visible()
-    pg.wait_for_function("!document.getElementById('tlControls').classList.contains('open')", timeout=9000)
+    pg.click("#cmPlate .model")
+    pg.wait_for_selector('#cm [data-win="5m"]', state="visible", timeout=2000)   # the banks step open
+    pg.wait_for_function("!document.getElementById('cm').classList.contains('open')", timeout=9000)
+    pg.keyboard.press("m")
+    pg.wait_for_function("document.getElementById('cm').classList.contains('open')")
+    pg.keyboard.press("Escape")
+    pg.wait_for_function("!document.getElementById('cm').classList.contains('open')")
+    pg.click("#cmPlate .model")
+    pg.mouse.click(200, 200)
+    pg.wait_for_function("!document.getElementById('cm').classList.contains('open')")
 
 
 def test_snapshot_without_history_has_no_timeline(tmp_path, browser):
@@ -226,7 +245,7 @@ def test_clock_stays_for_as_long_as_replays_are_on_screen(server, browser):
     time.sleep(0.6)
     pick(pg, "5m")
     pg.wait_for_function("document.querySelectorAll('.stream.replay').length > 0", timeout=20000)
-    key(pg, "#tlStop")                                            # playback is over, the replays are not
+    key(pg, LIVE)                                            # playback is over, the replays are not
     time.sleep(2.5)
     assert pg.evaluate("document.querySelectorAll('.stream.replay').length") > 0
     assert pg.locator("#tlClock").is_visible() and "ENDED" in pg.inner_text("#tlMeta")
@@ -243,7 +262,7 @@ def test_pause_eases_the_streams_to_a_halt_and_resume_eases_them_back(server, br
     left = lambda: pg.evaluate("(() => { const e = document.querySelector('.stream.replay'); return e ? e.getBoundingClientRect().left : null })()")
     x0 = left(); time.sleep(0.4); x1 = left()
     assert x1 < x0 - 3                                            # moving
-    key(pg, "#tlPause")
+    key(pg, HOLD)
     xs = []
     for _ in range(6):
         xs.append(left()); time.sleep(0.25)
@@ -252,7 +271,7 @@ def test_pause_eases_the_streams_to_a_halt_and_resume_eases_them_back(server, br
     time.sleep(1.0)
     a = left(); time.sleep(0.8); b = left()
     assert abs(a - b) < 0.5, (a, b)                               # halted
-    key(pg, "#tlPause")                                           # resume
+    key(pg, HOLD)                                           # resume
     time.sleep(1.2)
     assert left() < b - 5
 
@@ -264,30 +283,30 @@ def test_live_pause_holds_the_screen_and_resume_brings_back_what_warned(server, 
     pg.wait_for_function("[...document.querySelectorAll('.stream')].some(s => s.textContent.includes('drifting along'))", timeout=10000)
     left = lambda: pg.evaluate("(() => { const e = [...document.querySelectorAll('.stream')].find(s => s.textContent.includes('drifting along')); return e ? e.getBoundingClientRect().left : null })()")
     x0 = left(); time.sleep(0.4); assert left() < x0 - 2
-    key(pg, "#tlPause")
+    key(pg, HOLD)
     time.sleep(1.5)
     a = left(); time.sleep(0.8); b = left()
     assert abs(a - b) < 0.5, (a, b)                                           # held
-    assert "paused" in pg.inner_text("#statusText").lower()
+    assert lamp(pg, "lHold") == "blink" and lamp(pg, "lLive") == "off"
     server.emit("info", "live", "should not show")
     server.emit("error", "live", "warned while paused")
-    pg.wait_for_function("document.getElementById('flaggedBadge').textContent.includes('held back')", timeout=10000)
+    pg.wait_for_function("document.getElementById('cmCounterLegend').textContent.toLowerCase() === 'held'", timeout=10000)
     assert not pg.evaluate("[...document.querySelectorAll('.stream')].some(s => s.textContent.includes('should not show'))")
-    key(pg, "#tlPause")                                                       # resume
+    key(pg, HOLD)                                                       # resume
     pg.wait_for_function("[...document.querySelectorAll('.stream.replay')].some(s => s.textContent.includes('warned while paused'))", timeout=10000)
     time.sleep(0.8)
     assert left() is None or left() < b - 3                                   # moving again
-    assert "streaming" in pg.inner_text("#statusText").lower()
+    assert lamp(pg, "lLive") == "on"
 
 
 def test_resume_after_a_pause_catches_up_with_a_countdown_then_the_clock_glitches_away(server, browser):
     pg = page_for(browser, server.url)
     time.sleep(0.6)
-    key(pg, "#tlPause")
+    key(pg, HOLD)
     server.emit("info", "live", "arrived during the pause")
     server.emit("error", "live", "also arrived during the pause")
     time.sleep(6)                                                    # long enough for a catch-up replay
-    key(pg, "#tlPause")                                              # resume
+    key(pg, HOLD)                                              # resume
     pg.wait_for_selector("#tlClock:not(.hidden)", timeout=10000)
     assert "catch-up" in pg.inner_text("#tlClock").lower()
     pg.wait_for_function("document.getElementById('tlMeta').textContent.includes('LIVE IN')", timeout=10000)

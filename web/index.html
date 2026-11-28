@@ -2,42 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>ALM — ambient log monitor</title>
+<title>ALM-1 ambient log monitor</title>
 <link rel="preload" href="fonts/SpaceGrotesk-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/chrome.css">
 <link rel="stylesheet" href="css/clock.css">
 <link rel="stylesheet" href="css/inspect.css">
+<link rel="stylesheet" href="css/module.css">
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
 <div id="app">
   <div id="nameplate" aria-hidden="true" data-decorative><img class="bureau-mark" src="img/bureau-mark.svg" alt="Bureau of Applied Science"><div class="legend"><b>ALM-1</b><span>Ambient Log Monitor</span></div></div>
-  <header class="chrome">
-    <div class="brand"><span class="dot" id="liveDot"></span>ALM — ambient log monitor</div>
-    <div class="controls">
-      <div class="filters">
-        <button class="chip active" data-level="all">All</button>
-        <button class="chip" data-level="info">Info</button>
-        <button class="chip" data-level="warn">Warn</button>
-        <button class="chip" data-level="error">Error</button>
-      </div>
-      <button id="presenceToggle" class="presence"><span class="pip"></span>At desk</button>
-    </div>
-  </header>
-  <div id="tlControls">
-    <span class="tl-label" id="tlLabel" role="button" aria-expanded="false">◷ Timeline</span>
-    <button class="chip tl-act" id="tlPause">Pause</button>
-    <button class="chip tl-act hidden" id="tlStop">Live</button>
-    <button class="chip" data-win="5m">5m</button>
-    <button class="chip" data-win="30m">30m</button>
-    <button class="chip" data-win="1h">1h</button>
-    <button class="chip" data-win="6h">6h</button>
-    <button class="chip" data-win="12h">12h</button>
-    <button class="chip" data-win="24h">24h</button>
-  </div>
   <div id="lanes"><div class="lanes-col" id="lanesCol"></div></div>
   <div id="tlClock" class="hidden" aria-live="off">
     <div class="plate"><span id="tlPlate">Playback</span><i>TL-1</i></div>
@@ -53,13 +30,33 @@
     </div>
     <div class="lamps"><span id="lampRun">Run</span><span id="lampHold" class="hold">Hold</span><span id="lampAway">Away</span><span id="lampEnd">End</span></div>
   </div>
-  <footer class="status">
-    <span id="statusText">connecting…</span>
-    <span id="flaggedBadge" class="badge hidden">0 flagged while away — click to replay</span>
-  </footer>
+  <div id="cm" aria-label="ALM-1 control module">
+    <div class="banks" id="cmBanks">
+      <div class="bank" data-bank="transport"><div class="legend">Transport</div><div class="keys">
+        <button class="key" data-act="hold">Hold</button><button class="key" data-act="live">Live</button><button class="key" data-act="away">Away</button>
+        <span class="sep"></span>
+        <button class="key" data-win="5m">5m</button><button class="key" data-win="30m">30m</button><button class="key" data-win="1h">1h</button>
+        <button class="key" data-win="6h">6h</button><button class="key" data-win="12h">12h</button><button class="key" data-win="24h">24h</button>
+      </div></div>
+      <div class="bank" data-bank="lens"><div class="legend">Lens</div><div>
+        <div class="keys" id="lensKeys"></div><div class="strips" id="lensStrips"></div>
+      </div></div>
+      <div class="bank" data-bank="link"><div class="legend">Link</div><div class="keys" id="linkRows"></div></div>
+    </div>
+    <div class="plate" id="cmPlate" role="button" aria-expanded="false" tabindex="0">
+      <span class="model">ALM-1</span>
+      <span class="lamps">
+        <span class="lamp" id="lLink"><i></i>Link</span><span class="lamp" id="lLive"><i></i>Live</span>
+        <span class="lamp" id="lHold"><i></i>Hold</span><span class="lamp" id="lAway"><i></i>Away</span>
+        <span class="lamp" id="lTrace"><i></i>Trace</span>
+      </span>
+      <span class="clegend" id="cmCounterLegend"></span>
+      <button class="counter" id="cmCounter" aria-label="warn and error held back">00</button>
+    </div>
+  </div>
 </div>
 <div id="detailPanel" class="hidden"></div>
-<div id="ssOffline" class="hidden">alm offline, retrying</div>
+<div id="ssOffline" class="hidden" role="status">alm offline, retrying</div>
 
 </body>
 </html>

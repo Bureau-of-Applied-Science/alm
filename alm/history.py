@@ -164,6 +164,15 @@ class History:
         """Alias of `rows` kept for one phase (P3); in-tree callers use `rows`."""
         return self.rows(t0, t1, levels=("warn", "error") if flagged_only else None)
 
+    def sources_since(self, t0: float) -> list[tuple[str, str, float]]:
+        """(source, family, last t) for every source with an entry since t0 (the module's channel strips)."""
+        self.flush()
+        with self._lock:
+            raw = self._db.execute("SELECT source, MAX(family), MAX(t) FROM entries WHERE t >= ? GROUP BY source",
+                                   (t0,)).fetchall()
+        from alm.feeds.journal import family_for_source
+        return [(s, f or family_for_source(s), t) for s, f, t in raw]
+
     def prune(self, now: float) -> int:
         self.flush()
         with self._lock:

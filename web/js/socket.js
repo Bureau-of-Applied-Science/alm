@@ -1,11 +1,12 @@
 // The WebSocket: connect, reconnect with backoff, and hand every engine event to the module that draws it.
 // Every snapshot starts from a clean slate, so a reconnect cannot duplicate or strand streams.
-import { S, screensaver, token, setSender, $ } from './state.js';
+import { S, hooks, token, setSender, $ } from './state.js';
 import { spawnStream, applyCatch, applyRelease, applyDismiss, removeStream, clearStreams, setTrace, applyLens } from './rain.js';
 import { closeDetail, showExplanation } from './inspect.js';
 import { setPlayback, setLivePaused, updateClock } from './clock.js';
-import { linkUp, showFlagged, hideFlagged, applyFilterUI, applyPresenceUI } from './chrome.js';
+import { linkUp, showFlagged, applyPresenceUI } from './module.js';
 import { desk } from './screensaver.js';
+import { screensaver } from './state.js';
 
 const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 const wsUrl = `${proto}://${location.host}/ws` + (token ? `?token=${encodeURIComponent(token)}` : '');
@@ -17,7 +18,6 @@ function resetStreams(){
   clearStreams();
   S.pendingCatchId = null;
   closeDetail();
-  hideFlagged();
 }
 
 export function connect(){
@@ -30,7 +30,7 @@ export function connect(){
   });
   ws.addEventListener('close', () => {
     linkUp(false);
-    if (screensaver) offlineEl.classList.remove('hidden');
+    offlineEl.classList.remove('hidden');              // every mode: the glass is not showing live data
     setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 15000);
   });
@@ -42,12 +42,13 @@ function onMessage(ev){
   switch (msg.type){
     case 'snapshot':
       resetStreams();
-      applyFilterUI(msg.filter);
+      S.links = msg.links || {}; S.meters = msg.meters || []; S.feeds = msg.feeds || {}; S.screen = msg.screen || '';
       applyPresenceUI(msg.present);
       showFlagged(msg.flagged_count, msg.flagged_reason);
       S.livePaused = !!msg.live_paused;
       setPlayback(msg.playback, 'snapshot');
       S.lensState = msg.lens || null; S.prefsState = msg.prefs || null; setTrace(msg.trace);
+      hooks.stateChanged();
       msg.streams.forEach(entry => {
         spawnStream(entry, entry.elapsed);
         // spawnStream positions at entry.elapsed; freeze there. No detail panel: pendingCatchId is unset.
@@ -62,16 +63,18 @@ function onMessage(ev){
     case 'dismiss': applyDismiss(msg.id); break;
     case 'exit': removeStream(msg.id); break;
     case 'presence': applyPresenceUI(msg.present); break;
-    case 'filter': applyFilterUI(msg.level); break;
     case 'flagged_count': showFlagged(msg.count, msg.reason); break;
     case 'live_pause': setLivePaused(msg.paused); break;
     case 'playback':
       if (msg.state === 'stop' || msg.state === 'end') setPlayback(null, msg.state); else setPlayback(msg);
       break;
-    case 'lens': S.lensState = msg; break;
-    case 'lens_hidden': if (S.lensState) S.lensState.hidden = msg.count; break;
-    case 'prefs': S.prefsState = msg.prefs; break;
-    case 'trace': setTrace(msg); break;
+    case 'lens': S.lensState = msg; hooks.stateChanged(); break;
+    case 'lens_hidden': if (S.lensState) S.lensState.hidden = msg.count; hooks.stateChanged(); break;
+    case 'prefs': S.prefsState = msg.prefs; hooks.stateChanged(); break;
+    case 'trace': setTrace(msg); hooks.stateChanged(); break;
+    case 'links': S.links = msg.links || {}; hooks.stateChanged(); break;
+    case 'meters': S.meters = msg.sources || []; if (msg.links) S.links = msg.links; if (S.moduleOpen) hooks.stateChanged(); break;
+    case 'feeds': S.feeds = msg.feeds || {}; break;
     case 'lens_applied': applyLens(msg); break;
     case 'playback_stats': if (S.pb){ S.pb.skipped = msg.skipped; updateClock(); } break;
   }

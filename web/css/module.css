@@ -1,0 +1,78 @@
+/* CM-1, the control module (DESIGN 5.10). Everything a person operates folds into this one instrument at the
+   lower right, inboard of the 24 px exit-swipe zones. Solid plates: no stream ever shows through its text, and it
+   is never dimmed with opacity (4.10). Active is a lit amber lamp and a brighter legend, never a data-colour fill. */
+#cm{ position:absolute; right:44px; bottom:40px; z-index:15; font-family:'Space Grotesk',sans-serif; text-transform:uppercase;
+  display:flex; flex-direction:column; align-items:stretch; user-select:none; -webkit-tap-highlight-color:transparent; }
+#cm .banks{ display:flex; flex-direction:column; background:var(--plate-open); border:1px solid var(--plate-edge); border-bottom:none;
+  border-radius:4px 4px 0 0; padding:10px 12px 4px; width:min(760px, calc(100vw - 88px)); max-height:calc(100vh - 120px); overflow-y:auto; }
+#cm:not(.open) .banks{ display:none; }
+#cm .bank{ display:grid; grid-template-columns:96px 1fr; align-items:start; gap:10px; padding:7px 0; border-bottom:1px solid rgba(224,149,31,0.10); visibility:hidden; }
+#cm .bank:last-child{ border-bottom:none; }
+/* banks open upward in discrete steps, one about every 60 ms; no easing */
+#cm.open .bank{ animation:bankIn 120ms steps(2,end) forwards; }
+#cm.open .bank:nth-last-child(1){ animation-delay:0ms; }   #cm.open .bank:nth-last-child(2){ animation-delay:60ms; }
+#cm.open .bank:nth-last-child(3){ animation-delay:120ms; } #cm.open .bank:nth-last-child(4){ animation-delay:180ms; }
+@keyframes bankIn{ 0%{ visibility:visible; clip-path:inset(50% 0 0 0); } 100%{ visibility:visible; clip-path:none; } }
+#cm .bank > .legend{ font-size:var(--fs-legend); letter-spacing:var(--track-legend); color:var(--t-legend); padding-top:9px; }
+#cm .keys{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+#cm .sep{ width:10px; }
+
+/* a key: a rectangle with its legend and a lamp; at least 32 px tall for a finger */
+.key{ position:relative; font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.14em; text-transform:uppercase; color:var(--t-key);
+  background:#11160f; border:1px solid rgba(249,237,217,0.16); border-radius:2px; min-height:32px; padding:7px 10px 6px 22px; cursor:pointer; }
+.key::before{ content:""; position:absolute; left:9px; top:50%; width:5px; height:5px; margin-top:-2.5px; border-radius:50%;
+  background:var(--lamp-off); box-shadow:inset 0 0 0 1px var(--t-off); }
+.key:hover{ border-color:rgba(249,237,217,0.36); }
+.key.on{ color:var(--t-key-on); border-color:rgba(224,149,31,0.5); }
+.key.on::before{ background:var(--chassis); box-shadow:0 0 6px var(--chassis); }
+.key:disabled{ color:var(--t-off); cursor:default; border-color:rgba(249,237,217,0.08); }
+.key .code{ color:var(--t-legend); margin-right:6px; }
+.key.on .code{ color:var(--t-value); }
+.key.mini{ min-height:28px; min-width:28px; padding:4px 7px 3px; } .key.mini::before{ display:none; }
+.key.mini.on{ background:#2a1f0e; }
+#cm .readout{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--t-legend); padding:0 4px; }
+#cm .readout b{ color:var(--t-value); font-family:'JetBrains Mono',monospace; font-weight:500; letter-spacing:0.04em; }
+#cm .note{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.12em; color:var(--accent-warn); }
+
+/* the folded plate (always present) */
+#cm .plate{ display:flex; align-items:center; gap:12px; background:var(--plate); border:1px solid var(--plate-edge); border-radius:4px;
+  padding:7px 10px 7px 12px; cursor:pointer; min-height:36px; }
+#cm.open .plate{ border-radius:0 0 4px 4px; background:var(--plate-open); }
+#cm .model{ font:600 11px 'Space Grotesk',sans-serif; letter-spacing:var(--track-legend); color:var(--t-legend); }
+.lamps{ display:flex; gap:10px; }
+.lamp{ display:flex; align-items:center; gap:5px; font:500 11px 'Space Grotesk',sans-serif; letter-spacing:var(--track-legend); color:var(--t-off); text-transform:uppercase; }
+.lamp i{ width:7px; height:7px; border-radius:50%; background:var(--lamp-off); box-shadow:inset 0 0 0 1px var(--t-off); }   /* unlit is a ring: readable without light */
+.lamp.on{ color:var(--t-value); } .lamp.on i{ background:var(--chassis); box-shadow:0 0 7px var(--chassis); }
+.lamp.blink{ color:var(--t-value); } .lamp.blink i{ animation:lampBlinkCm 1s steps(1,end) infinite; }
+@keyframes lampBlinkCm{ 0%{ background:var(--chassis); box-shadow:0 0 7px var(--chassis); } 50%{ background:var(--lamp-off); box-shadow:inset 0 0 0 1px var(--t-off); } }
+#cm .clegend{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--t-legend); margin-left:auto; }
+#cm .counter{ font:500 15px 'JetBrains Mono',monospace; color:var(--t-off); background:#060806; border:1px solid rgba(224,149,31,0.18);
+  border-radius:2px; padding:1px 6px; min-width:38px; min-height:28px; text-align:center; letter-spacing:0.06em; cursor:pointer; }
+#cm .counter.on{ color:var(--accent-replay); text-shadow:0 0 8px rgba(232,184,74,0.55); }
+#cm .clegend:empty + .counter{ margin-left:auto; }
+
+/* channel strips (DESIGN 5.11): one per family, folding out into its sources */
+#cm .strips{ display:flex; flex-wrap:wrap; gap:10px 8px; margin-top:8px; width:100%; }
+.strip{ display:flex; flex-direction:column; align-items:center; gap:4px; min-width:72px; padding:6px 4px 5px;
+  border:1px solid rgba(249,237,217,0.09); border-radius:2px; position:relative; }
+.strip .name{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.08em; color:var(--t-key); text-transform:none;
+  background:none; border:none; padding:2px 2px; cursor:pointer; max-width:110px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.strip.fam .name{ font-weight:600; }
+.strip.fam .name .g{ color:var(--t-value); margin-right:4px; }
+.strip.fam.unf{ border-color:rgba(224,149,31,0.4); }
+.strip.src{ min-width:64px; border-color:rgba(224,149,31,0.2); background:#0d110c; }
+.strip .meter{ display:flex; flex-direction:column-reverse; gap:1px; height:31px; }
+.strip .meter i{ width:10px; height:3px; background:var(--lamp-off); }
+.strip .meter i.lit{ background:var(--ink-dim); } .strip .meter i.lit.peak{ background:var(--accent-warn); }
+.strip .dial{ position:relative; width:28px; height:28px; border-radius:50%; border:1px solid rgba(249,237,217,0.3); background:#050705; cursor:pointer; padding:0; }
+.strip .dial::after{ content:""; position:absolute; left:50%; top:3px; width:2px; height:10px; margin-left:-1px; background:var(--chassis);
+  transform-origin:50% 11px; transform:rotate(var(--a, 60deg)); }
+.strip .det{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.14em; color:var(--t-legend); }
+.strip .ms{ display:flex; gap:3px; }
+.strip.muted .name, .strip.muted .det{ color:var(--t-off); } .strip.muted .dial::after{ background:#5b5246; }
+.strip .ovr{ position:absolute; top:4px; right:4px; width:5px; height:5px; border-radius:50%; background:var(--chassis); box-shadow:0 0 5px var(--chassis); }
+
+@media (prefers-reduced-motion: reduce){
+  #cm.open .bank{ animation:none; visibility:visible; }
+  .lamp.blink i{ animation:none; background:var(--chassis); box-shadow:0 0 0 2px var(--lamp-off), 0 0 0 3px var(--chassis); }
+}

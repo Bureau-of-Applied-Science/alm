@@ -15,7 +15,7 @@ html,body{ margin:0; height:100%; width:100%;
 #nameplate .legend{ font-family:'Space Grotesk', sans-serif; text-transform:uppercase; letter-spacing:0.42em; font-size:clamp(10px,1.5vmin,14px);
   color:#c9740e; opacity:0.32; display:flex; gap:1.6em; align-items:center; padding-top:1.4vmin; border-top:1px solid rgba(201,116,14,0.35); }
 #nameplate .legend b{ font-weight:600; }
-header.chrome, #lanes, footer.status{ position:relative; }
+#lanes{ position:relative; }
 
 #lanes{ position:relative; z-index:1; flex:1; padding:4px 0; }
 .lane{ position:relative; height:100%; width:100%; border-bottom:1px solid var(--lane-line); overflow:hidden;
@@ -64,12 +64,12 @@ body.tracing .stream.traced .msg mark{ color:var(--accent-catch); text-shadow:0 
 
 .hidden{ display:none !important; }
 
-/* screensaver mode (?screensaver=1): no header chrome, interactive streams, cursor hides when calm.
+/* screensaver mode (?screensaver=1): the same surface (module, clock, inspect); the cursor hides when calm.
    Leaving is an inward edge swipe or Escape (see "screensaver exit" in the script). */
 body.ss{ touch-action:none; }
 body.ss.calm{ cursor:none; }
-body.ss header.chrome, body.ss #statusText{ display:none !important; }
-body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translateX(-50%); padding:0; z-index:12; }
-#ssOffline{ position:fixed; left:50%; bottom:3vh; transform:translateX(-50%); font:11px 'Space Grotesk',sans-serif;
-  letter-spacing:0.12em; text-transform:uppercase; color:var(--t-key); z-index:30; }
+/* shown in every mode while the socket is down: centred low on the glass, on its own solid plate */
+#ssOffline{ position:fixed; left:50%; bottom:3vh; transform:translateX(-50%); font:500 11px 'Space Grotesk',sans-serif;
+  letter-spacing:var(--track-legend); text-transform:uppercase; color:var(--t-value); background:var(--plate);
+  border:1px solid var(--plate-edge); border-radius:3px; padding:7px 12px; z-index:30; }
 

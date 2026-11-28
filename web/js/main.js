@@ -4,7 +4,7 @@ import './screensaver.js';
 import { buildLanes } from './rain.js';
 import './inspect.js';
 import './clock.js';
-import './chrome.js';
+import './module.js';
 import { connect } from './socket.js';
 
 buildLanes();

@@ -22,13 +22,21 @@ export const S = {
   pendingCatchId: null,
   openDetailId: null,
   lensState: null, prefsState: null, traceState: { field: null },
+  links: {}, meters: [], feeds: {}, screen: '',
+  socketUp: false,
+  moduleOpen: false,
 };
+
+// families and their glyphs (DESIGN 4.9): shape says where from, colour says how bad
+export const FAMILIES = ['security', 'web', 'network', 'system', 'jobs', 'data', 'mail', 'app'];
+export const GLYPH = { security:'▲', web:'●', network:'◆', system:'■', jobs:'▬', data:'▼', mail:'✚', app:'○' };
 export const streamEls = new Map();   // id -> { el, laneIdx, translateAnim, innerAnim, caught, entry }
 
 // Hooks one module fills for another, so there are no import cycles through state.
 export const hooks = {
   streamsChanged() {},         // the number of streams on the glass changed
   transportChanged() {},       // playback or live pause changed
+  stateChanged() {},           // anything the module shows changed
 };
 
 let sender = () => {};

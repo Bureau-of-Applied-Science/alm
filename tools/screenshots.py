@@ -190,16 +190,16 @@ async def main_async(out: Path, only: set[str]) -> None:
                 await page.wait_for_timeout(600)
 
             if want("replay"):
-                print("timeline")
-                await page.click("#tlLabel")
+                print("control module")
+                await page.click("#cmPlate .model")
                 await page.wait_for_timeout(700)
                 await page.mouse.move(W - 4, H - 4)
-                await grab(page, out / "timeline-zoom.webp", clip=await box(page, "#tlControls", pad=18), label="timeline controls")
+                await grab(page, out / "module-zoom.webp", clip=await box(page, "#cm", pad=18), label="control module")
                 print("replay (about a minute, in real time) ...")
                 # Two short recordings, not one long one: a screencast of a busy page is hundreds of MB a minute.
                 rec = Recorder(page, ctx, scale=1)
                 await rec.start()
-                await page.click('[data-win="30m"]')
+                await page.click('#cm [data-win="30m"]')
                 await page.wait_for_selector("#tlClock:not(.hidden)", timeout=10000)
                 await page.wait_for_timeout(9000)
                 head = await rec.stop()

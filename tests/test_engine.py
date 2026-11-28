@@ -91,10 +91,11 @@ async def test_replay_marks_streams_and_clears_bank(engine):
     assert engine.streams and engine.streams[0].replay
 
 
-def test_filter_blocks_ingest(engine):
-    engine.set_filter("error")
-    assert engine.ingest("info", "s", "i") is None
-    assert engine.ingest("error", "s", "e") is not None
+def test_the_old_filter_is_a_lens_alias(engine):
+    engine.set_filter("error")                                       # -> L4 QUIET
+    assert engine.lens.code == "L4"
+    assert engine.ingest("info", "s", "i").ghost
+    assert not engine.ingest("error", "s", "e").ghost
 
 
 def test_max_active_cap(engine):
@@ -123,11 +124,11 @@ def test_reveal_offset_never_finishes_early(engine, clock):
 
 
 def test_set_filter_rejects_garbage(engine):
-    engine.set_filter(None)
-    engine.set_filter("bogus")
-    assert engine.level_filter == "all"
-    engine.set_filter("warn")
-    assert engine.level_filter == "warn"
+    assert not engine.set_filter(None) and not engine.set_filter("bogus")
+    assert engine.lens.code == "L1"
+    assert engine.set_filter("warn") and engine.lens.code == "L2"
+    assert engine.set_filter("info") and engine.lens.code == "L1"
+    assert "filter" not in engine.snapshot()
 
 
 # ---- a catch must not freeze a stream forever (screensaver showed one static drop) ------------------

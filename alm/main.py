@@ -49,6 +49,8 @@ async def run(host: str, port: int, use_web: bool, use_tui: bool, tails: list[st
     collectors = collectors or []
     real = bool(tails or journal or ssh_hosts or ssh_files or collectors or demo)
     engine = RainEngine(mock=not real, history=history if real else None)
+    if demo:
+        engine.screen = "desk"          # invented data, invented screen: the README media never show a real host name
     if collectors:
         engine.local_bursts = False      # the collector raises the alerts, and they arrive as entries
     if demo:                           # invented data, in memory: the real history is never touched

@@ -53,12 +53,29 @@ def test_meters_count_by_the_entrys_own_time_live_and_synced(clock):
         e.record_entry(Entry("info", "caddy", f"GET {i}", now - 5, family="web"))        # synced, recent
     for i in range(500):
         e.record_entry(Entry("info", "sshd", f"old {i}", now - 3600, family="security"))  # a backlog: not a rate
+    e.record_entry(Entry("info", "CRON", "two days ago", now - 2 * 86400, family="jobs"))  # no strip at all
     e.ingest_entry(Entry("info", "kernel", "no stamp"))                                  # arrival time
+    e.ingest("info", "alm", "lost myserver, retrying")                                  # ALM's own: no strip
     assert e.meters() == [{"source": "ufw", "family": "security", "rate": 30.0},
                           {"source": "caddy", "family": "web", "rate": 10.0},
-                          {"source": "kernel", "family": "app", "rate": 1.0}]
+                          {"source": "kernel", "family": "app", "rate": 1.0},
+                          {"source": "sshd", "family": "security", "rate": 0.0}]          # quiet, still a strip
     clock.t += 61
+    assert [m["rate"] for m in e.meters()] == [0.0] * 4
+    clock.t += 86400
     assert e.meters() == [] and e.snapshot()["meters"] == []
+
+
+def test_sources_of_the_last_day_come_from_history_at_start(clock, tmp_path):
+    from alm.history import History
+    h = History(tmp_path / "h.db")
+    h.add(clock.wall() - 3600, "info", "postfix/smtpd", "x", "postfix", {}, "mail")
+    h.add(clock.wall() - 3 * 86400, "info", "old", "x")
+    h.add(clock.wall() - 60, "warn", "desk", "input")
+    h.flush()
+    e = RainEngine(mock=False, history=h)
+    assert e.meters() == [{"source": "postfix/smtpd", "family": "mail", "rate": 0.0}]
+    assert isinstance(e.snapshot()["screen"], str)
 
 
 def test_meters_are_broadcast_every_two_seconds_while_someone_listens(clock):

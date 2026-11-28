@@ -105,7 +105,7 @@ def test_screensaver_streams_are_interactive(server, browser):
     server.emit("error", "t", "catch me while the screensaver is up")
     pg.wait_for_selector(".stream")
     assert pg.evaluate("getComputedStyle(document.querySelector('.stream')).pointerEvents") != "none"
-    assert not pg.locator("header.chrome").is_visible()
+    assert pg.locator("#cmPlate").is_visible()                 # the same surface as normal mode (P4)
     pause_mid_lane(pg)                 # a drifting target is never "stable" to Playwright
     click_uncovered(pg, pg.locator(".stream").first)
     pg.wait_for_selector("#detailPanel:not(.hidden)")

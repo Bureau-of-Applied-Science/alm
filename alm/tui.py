@@ -150,7 +150,7 @@ class RainView(Widget):
         elif e.present and e.live_paused:
             status.update(f"paused - {len(e.streams)} held  ·  {len(e.flagged)} held back  ·  press [p] to resume")
         elif e.present:
-            status.update(f"streaming - {len(e.streams)} active  ·  filter: {e.level_filter}")
+            status.update(f"streaming - {e.readable()} active  ·  lens: {e.lens.code} {e.lens.name}")
         else:
             status.update(f"away - {len(e.flagged)} flagged  ·  press [a] to return and replay")
 
@@ -289,10 +289,10 @@ class LogRainApp(App):
     """
     BINDINGS = [
         Binding("a", "toggle_presence", "away/present"),
-        Binding("1", "filter_all", "all"),
-        Binding("2", "filter_info", "info"),
-        Binding("3", "filter_warn", "warn"),
-        Binding("4", "filter_error", "error"),
+        Binding("1", "lens('L1')", "L1"),
+        Binding("2", "lens('L2')", "L2"),
+        Binding("3", "lens('L3')", "L3"),
+        Binding("4", "lens('L4')", "L4"),
         Binding("t", "timeline", "timeline"),
         Binding("p", "pause_timeline", "pause"),
         Binding("x", "live", "live"),
@@ -304,7 +304,7 @@ class LogRainApp(App):
         self.engine = engine
 
     def compose(self) -> ComposeResult:
-        yield Static("ALM — ambient log monitor   [a] away/present   [1-4] filter   [t] timeline   [q] quit", id="topbar")
+        yield Static("ALM — ambient log monitor   [a] away/present   [1-4] lens   [t] timeline   [q] quit", id="topbar")
         yield RainView(self.engine, id="rain")
         yield Static("streaming", id="status")
 
@@ -336,17 +336,9 @@ class LogRainApp(App):
     def action_live(self) -> None:
         self.engine.stop_playback()
 
-    def action_filter_all(self) -> None:
-        self.engine.set_filter("all")
-
-    def action_filter_info(self) -> None:
-        self.engine.set_filter("info")
-
-    def action_filter_warn(self) -> None:
-        self.engine.set_filter("warn")
-
-    def action_filter_error(self) -> None:
-        self.engine.set_filter("error")
+    def action_lens(self, code: str) -> None:
+        """Keys 1-4 pick the built-in lenses (P4: the old level filter is a lens alias)."""
+        self.engine.set_lens(code)
 
 
 if __name__ == "__main__":

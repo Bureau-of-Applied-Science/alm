@@ -72,7 +72,7 @@ if (screensaver){
   window.addEventListener('pointercancel', (e) => { note('pointercancel', {type:e.pointerType}); track = null; }, true);
   window.addEventListener('pointerup', () => { track = null; }, true);
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && S.openDetailId === null) leave({kind:'escape', trusted:e.isTrusted});
+    if (e.key === 'Escape' && S.openDetailId === null && !S.moduleOpen) leave({kind:'escape', trusted:e.isTrusted});
   });
   document.addEventListener('visibilitychange', () => note('visibility', {state:document.visibilityState}));
   window.addEventListener('pagehide', () => note('pagehide', {}));
