@@ -23,7 +23,7 @@ export const S = {
   openDetailId: null,
   lensState: null, prefsState: null, traceState: { field: null },
   links: {}, meters: [], feeds: {}, screen: '',
-  socketUp: false,
+  socketUp: false, glassImage: false,
   moduleOpen: false,
 };
 

@@ -1,0 +1,5 @@
+/* G4 IMAGE: the screen's own picture (~/.config/alm/glass.webp|jpg|png, served at /glass-image) beneath smoked
+   glass, darkened and pulled toward green-black so the data still owns the screen. Worst case, a white picture,
+   comes out about #191b1a: every floor of 4.10 still holds (tests/test_legibility.py runs G4 on a bright image). */
+body.g4{ --image:url('/glass-image'); --smoke:rgba(7,10,8,0.88); --plate-mark:0.08; }
+body.g4 #glassImage{ filter:saturate(0.35) brightness(0.6); }

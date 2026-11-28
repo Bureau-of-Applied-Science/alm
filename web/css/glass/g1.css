@@ -1,0 +1,11 @@
+/* G1 PHOSPHOR (DESIGN 4.8): the default and the look ALM always had. Warm green-black, scanlines, vignette,
+   nameplate. A glass sets only these properties; data and chassis colours are never part of it. */
+:root, body.g1{
+  --ground: radial-gradient(120% 140% at 15% -10%, #131b15 0%, #0b100d 45%, #070a08 100%);
+  --scan: 255,255,255; --scan-alpha:0.012; --vignette:0.25;
+  --grid:0; --image:none; --smoke:none; --nameplate:visible; --plate-mark:0.16;
+  --dim:1;
+}
+body.dim2{ --dim:0.7; } body.dim3{ --dim:0.45; }
+/* during a playback the glass admits it is showing the record: scanlines warm toward replay amber (DESIGN 5.12) */
+body.playing{ --scan: 232,184,74; --scan-alpha:0.022; }

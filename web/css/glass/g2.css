@@ -1,0 +1,3 @@
+/* G2 BLACKOUT: true black, no scanlines, no vignette, no nameplate. Night, OLED panels, dark rooms. */
+body.g2{ --ground:#000; --scan-alpha:0; --vignette:0; --grid:0; --image:none; --smoke:none; --nameplate:hidden; }
+body.g2.playing{ --scan-alpha:0; }

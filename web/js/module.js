@@ -58,6 +58,34 @@ function nextWindow(){                                  // T: live -> 5m -> ... 
   else send({action:'playback_stop'});
 }
 
+// ---------- GLASS (DESIGN 4.8): a preference of the screen, so every client shows the same ----------
+const GLASSES = ['g1', 'g2', 'g3', 'g4'];
+let shownGlass = null;
+function applyGlass(){
+  const p = S.prefsState || {};
+  let g = p.glass || 'g1';
+  if (g === 'g4' && !S.glassImage) g = 'g1';           // no picture on this screen: the default glass
+  const b = document.body;
+  GLASSES.forEach(x => b.classList.toggle(x, x === g));
+  [1, 2, 3].forEach(d => b.classList.toggle('dim' + d, d === (p.dim || 1)));
+  if (shownGlass !== null && shownGlass !== g){        // a cut, not a cross-fade
+    b.classList.remove('cut'); void b.offsetWidth; b.classList.add('cut');
+    setTimeout(() => b.classList.remove('cut'), 200);
+  }
+  shownGlass = g;
+}
+function nextGlass(){
+  const avail = GLASSES.filter(g => g !== 'g4' || S.glassImage);
+  const cur = (S.prefsState && S.prefsState.glass) || 'g1';
+  send({action:'set_pref', key:'glass', value: avail[(avail.indexOf(cur) + 1) % avail.length]});
+}
+cm.querySelectorAll('[data-glass]').forEach(k => k.addEventListener('click', () => {
+  if (k.disabled) return;
+  send({action:'set_pref', key:'glass', value:k.dataset.glass});
+  setOpen(false);                                       // choosing a glass folds the module
+}));
+cm.querySelectorAll('[data-dim]').forEach(k => k.addEventListener('click', () => send({action:'set_pref', key:'dim', value:Number(k.dataset.dim)})));
+
 // ---------- LINK ----------
 function linkRows(){
   const now = Date.now() / 1000;
@@ -83,6 +111,7 @@ export function render(){
   lit($('lHold'), false, S.livePaused || (pb && pb.paused));
   lit($('lAway'), !S.present);
   lit($('lTrace'), !!S.traceState.field);
+  applyGlass();
   const n = S.flaggedCount;
   counter.textContent = String(Math.min(n, 99)).padStart(2, '0');
   counter.classList.toggle('on', n > 0);
@@ -94,6 +123,15 @@ export function render(){
   cm.querySelector('[data-act="away"]').classList.toggle('on', !S.present);
   cm.querySelectorAll('[data-win]').forEach(k => k.classList.toggle('on', !!pb && !pb.flagged_only && WIN_LABEL[pb.window_s] === k.dataset.win));
   renderLens();
+  const p = S.prefsState || {};
+  cm.querySelectorAll('[data-glass]').forEach(k => {
+    k.classList.toggle('on', (p.glass || 'g1') === k.dataset.glass);
+    if (k.dataset.glass === 'g4'){
+      k.disabled = !S.glassImage;
+      k.innerHTML = S.glassImage ? '<span class="code">G4</span>Image' : '<span class="code">G4</span>No image';
+    }
+  });
+  cm.querySelectorAll('[data-dim]').forEach(k => k.classList.toggle('on', (p.dim || 1) === Number(k.dataset.dim)));
   $('linkRows').innerHTML = linkRows();
 }
 hooks.transportChanged = render;
@@ -107,6 +145,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'm') setOpen(!S.moduleOpen);
   else if (k === 'l') nextLens();
   else if (k === 't') nextWindow();
+  else if (k === 'g') nextGlass();
   else if (k === 'a') send({action:'toggle_presence'});
   else if (e.key === 'Escape' && S.moduleOpen && S.openDetailId === null) setOpen(false);
   else return;

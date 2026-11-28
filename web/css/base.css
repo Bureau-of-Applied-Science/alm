@@ -1,17 +1,30 @@
 /* Layout, glass layers, lanes and streams. */
 *{box-sizing:border-box;}
-html,body{ margin:0; height:100%; width:100%;
-  background: radial-gradient(120% 140% at 15% -10%, #131b15 0%, var(--bg-void) 45%, #070a08 100%);
+html,body{ margin:0; height:100%; width:100%; background:#000;
   color:var(--ink-primary); font-family:'JetBrains Mono', monospace; overflow:hidden; }
-#app{ position:relative; height:100vh; width:100vw; display:flex; flex-direction:column; }
-/* atmosphere sits BENEATH everything: only the lane edge fade may dim text (DESIGN 4.6) */
-#app::before{ content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
-  background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px),
-    radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,0.25) 100%); }
+/* DIM (DESIGN 4.8) lowers data and furniture together; legibility floors are measured at DIM 1 (4.10) */
+#app{ position:relative; height:100vh; width:100vw; display:flex; flex-direction:column; background:var(--ground);
+  filter:brightness(var(--dim)); }
+/* the glass: layers that sit BENEATH everything; only the lane edge fade may dim text (DESIGN 4.6). Each glass
+   file (css/glass/) sets only the custom properties these read. */
+#glassImage, #glassGrid, #glassScan{ position:absolute; inset:0; z-index:0; pointer-events:none; }
+#glassImage{ background:var(--image) center / cover no-repeat; }
+#glassImage::after{ content:""; position:absolute; inset:0; background:var(--smoke); }   /* smoked glass over a picture */
+#glassGrid{ opacity:var(--grid);
+  background-image:linear-gradient(to right, rgba(224,149,31,0.06) 1px, transparent 1px),
+                   linear-gradient(to bottom, rgba(224,149,31,0.06) 1px, transparent 1px);
+  background-size:10vw 44px; background-position:0 4px; }
+#glassScan{ background: repeating-linear-gradient(to bottom, rgba(var(--scan),var(--scan-alpha)) 0px, rgba(var(--scan),var(--scan-alpha)) 1px, transparent 1px, transparent 3px),
+    radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,var(--vignette)) 100%); }
+/* changing glass is a cut: three frames of scanline roll, not a cross-fade */
+body.cut #glassScan{ animation:glassRoll 150ms steps(3,end) 1; }
+@keyframes glassRoll{ 0%{ transform:translateY(-30%); } 100%{ transform:translateY(0); } }
+@media (prefers-reduced-motion: reduce){ body.cut #glassScan{ animation:none; } }
 /* nameplate: the Bureau mark and model legend sit BEHIND the datafeed (below #lanes), like a plate on the chassis */
 #nameplate{ position:absolute; inset:0; z-index:0; pointer-events:none; display:flex; flex-direction:column;
   align-items:center; justify-content:center; gap:2.2vmin; user-select:none; }
-#nameplate .bureau-mark{ width:min(46vw, 640px); height:auto; opacity:0.16; }
+#nameplate{ visibility:var(--nameplate); }
+#nameplate .bureau-mark{ width:min(46vw, 640px); height:auto; opacity:var(--plate-mark); }
 #nameplate .legend{ font-family:'Space Grotesk', sans-serif; text-transform:uppercase; letter-spacing:0.42em; font-size:clamp(10px,1.5vmin,14px);
   color:#c9740e; opacity:0.32; display:flex; gap:1.6em; align-items:center; padding-top:1.4vmin; border-top:1px solid rgba(201,116,14,0.35); }
 #nameplate .legend b{ font-weight:600; }

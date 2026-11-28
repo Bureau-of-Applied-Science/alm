@@ -32,3 +32,24 @@ def test_nothing_outside_the_static_folders_is_served(client, path):
 
 def test_the_api_is_not_shadowed(client):
     assert client.get("/api/state").json()["type"] == "snapshot"
+
+
+def test_the_glass_image_is_the_screens_own_picture(client, tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    assert client.get("/glass-image").status_code == 404 and client.get("/api/state").json()["glass_image"] is False
+    (tmp_path / "alm").mkdir()
+    (tmp_path / "alm" / "glass.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 100)
+    r = client.get("/glass-image")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.get("/api/state").json()["glass_image"] is True
+    (tmp_path / "alm" / "glass.webp").write_bytes(b"x" * (8 * 1024 * 1024 + 1))      # too big: skipped
+    assert client.get("/glass-image").headers["content-type"] == "image/png"
+
+
+def test_glass_and_dim_are_preferences_the_page_can_set(client):
+    with client.websocket_connect("/ws") as ws:
+        ws.receive_json()
+        ws.send_json({"action": "set_pref", "key": "glass", "value": "g3"})
+        while (m := ws.receive_json())["type"] != "prefs":
+            pass
+        assert m["prefs"]["glass"] == "g3"

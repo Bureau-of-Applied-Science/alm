@@ -27,6 +27,30 @@ TYPES = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", 
 NO_CACHE = {"Cache-Control": "no-cache"}          # edits stay live on reload, as index.html always was
 
 
+GLASS_MAX = 8 * 1024 * 1024
+
+
+def glass_image() -> Optional[Path]:
+    """The screen's own picture for G4 (DESIGN 4.8): the first of ~/.config/alm/glass.webp|jpg|png (under
+    XDG_CONFIG_HOME if set) that exists and is at most 8 MB. Choosing it from the module is later (P5)."""
+    import os
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "alm"
+    for ext in ("webp", "jpg", "png"):
+        p = base / f"glass.{ext}"
+        try:
+            if p.is_file() and p.stat().st_size <= GLASS_MAX:
+                return p
+        except OSError:
+            continue
+    return None
+
+
+def snapshot(engine: RainEngine) -> dict:
+    snap = engine.snapshot()
+    snap["glass_image"] = glass_image() is not None
+    return snap
+
+
 def static_file(rel: str) -> Optional[Path]:
     """The file under web/ that `rel` names, or None: only the static folders, only known types, never outside."""
     parts = rel.split("/")
@@ -58,7 +82,7 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
     async def state(token: Optional[str] = Query(None)) -> dict:
         if not authorized(token):
             raise HTTPException(status_code=401)
-        return engine.snapshot()
+        return snapshot(engine)
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket) -> None:
@@ -68,7 +92,7 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
         await websocket.accept()
         owner = f"ws{id(websocket)}"
         queue = engine.subscribe()
-        await websocket.send_json(engine.snapshot())
+        await websocket.send_json(snapshot(engine))
 
         async def forward() -> None:
             while True:
@@ -140,6 +164,13 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
             forward_task.cancel()
             engine.unsubscribe(queue)
             engine.release_owner(owner)          # closing the window must not leave its catch frozen forever
+
+    @app.get("/glass-image", include_in_schema=False)
+    async def glass():
+        path = glass_image()
+        if path is None:
+            raise HTTPException(status_code=404)
+        return FileResponse(path, media_type=TYPES["." + path.suffix.lstrip(".")], headers=NO_CACHE)
 
     # last, so it never shadows /api/state
     @app.get("/{rel:path}", include_in_schema=False)

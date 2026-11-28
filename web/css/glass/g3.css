@@ -1,0 +1,2 @@
+/* G3 GRATICULE: G1 plus a faint chassis-amber measuring grid aligned to the lanes, an oscilloscope at rest. */
+body.g3{ --grid:1; }

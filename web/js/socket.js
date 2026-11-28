@@ -42,7 +42,7 @@ function onMessage(ev){
   switch (msg.type){
     case 'snapshot':
       resetStreams();
-      S.links = msg.links || {}; S.meters = msg.meters || []; S.feeds = msg.feeds || {}; S.screen = msg.screen || '';
+      S.links = msg.links || {}; S.meters = msg.meters || []; S.feeds = msg.feeds || {}; S.screen = msg.screen || ''; S.glassImage = !!msg.glass_image;
       applyPresenceUI(msg.present);
       showFlagged(msg.flagged_count, msg.flagged_reason);
       S.livePaused = !!msg.live_paused;
