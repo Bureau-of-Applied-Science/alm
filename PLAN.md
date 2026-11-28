@@ -436,3 +436,38 @@ here as open.
    collectors serve it so every screen benefits from one pass. Leaning toward the package plus local.
 3. Lens per screen (engine-owned) is the proposal. Per-viewer lenses would break "a tab and the saver
    agree" and are not planned.
+
+## 15. Test speed-up: running in parallel (analysed 2026-11-28, not built)
+
+Inspection only: nothing was installed and the suite has not been run in parallel, so gains are estimates.
+Turning it on is about two lines; the work is in timing flakes.
+
+**Now**: the fast tier takes about 37 s (362 tests), everything over ten minutes, mostly waiting in browser tests.
+
+**Already safe**: test servers take free ports and use `tmp_path` for logs and databases (`--no-history` or a temp
+`--db`); the extension tests use a temp browser profile; fake clocks and environment changes are per process, and
+xdist workers are processes; the one module-scoped fixture (`browser`) just means a Chromium per worker. No test
+was seen writing real config or data (some may read `~/.config/alm`).
+
+**Steps**
+1. Add `pytest-xdist` to `requirements-dev.txt` and install it.
+2. `pytest -m "not slow" -n 3`, then `pytest -m slow` alone: the slow test builds a 5M-row database and asserts a
+   0.3 s query, so it must not share the machine.
+3. Run it several times. Replace the sleeps behind each flake with condition waits (`wait_for_function`,
+   `wait_for_selector`), which also makes the tests faster.
+
+**Risks**
+- Timing, the main one: 123 literal `time.sleep` calls (plus loops), animation position checks, tight tolerances.
+  Chromium instances competing for CPU will likely make intermittent failures more common.
+- The development machine has 4 cores, 6.4 GB and no swap, and each browser worker also runs a server: start at
+  `-n 3`.
+- `free_port()` releases the port before the server binds it, so a worker could (rarely) talk to another's server.
+  Checking that the child is still alive after connecting narrows this without closing it.
+
+**Estimate**: full run 4 to 5 minutes with three workers; the fast tier gains little. A test time scale would cut
+more but touches app code: later, if ever.
+
+**Known flake to fix first**: `test_tape_ui.py::test_the_overview_frame_moves_and_resizes_the_view` fails now and
+then in serial runs (the frame about 4% of the strip where about 25% is expected) and passes alone. Cause not
+traced. It may be a real race in how the record strip narrows to the record (`queryOverview`, `overNarrowed` in
+`web/js/tape.js`) rather than a bad test.
