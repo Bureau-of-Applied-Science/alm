@@ -6,7 +6,7 @@
 Starts `main.py --demo` (invented data, in memory) on a free port, drives it with headless Chromium
 (Playwright), and writes stills and animations (WebP). Every capture first checks the page text: any IP address outside the
 documentation ranges (RFC 5737, RFC 3849), or any word on the denylist, aborts the run, so the images are
-sanitized by construction. Needs `./install.sh --dev` and `playwright install chromium`. Takes about three minutes
+sanitized by construction. Needs `./install.sh --dev` and `playwright install chromium`. Takes about five minutes
 (the replay is captured in real time).
 """
 from __future__ import annotations
@@ -195,6 +195,47 @@ async def main_async(out: Path, only: set[str]) -> None:
                 await page.keyboard.press("Escape")
                 await page.wait_for_timeout(600)
 
+            if want("tape"):
+                print("tape")
+                await page.keyboard.press("y")
+                await page.wait_for_selector("#tape:not([hidden])")
+                await page.wait_for_function("document.querySelectorAll('#tpGlyphs span').length > 0", timeout=10000)
+                await page.wait_for_timeout(1500)
+                # cue the stretch around the incident six hours back (24H view: three quarters of the way along)
+                b = await page.locator("#tpTracks").bounding_box()
+                y = b["y"] + b["height"] / 2
+                await page.mouse.move(b["x"] + b["width"] * 0.71, y)
+                await page.mouse.down()
+                await page.mouse.move(b["x"] + b["width"] * 0.79, y, steps=8)
+                await page.mouse.up()
+                await page.mouse.move(W - 4, 4)
+                await page.wait_for_timeout(1500)
+                await grab(page, out / "tape.webp", width=1600, label="tape")
+                await page.click("#tpPlayKey")
+                await page.wait_for_selector("#tpPlay:not([hidden])", timeout=10000)
+                await page.mouse.move(W - 4, 4)
+                await page.wait_for_timeout(6000)
+                clip = await box(page, "#tape", pad=6)
+                rec = Recorder(page, ctx, scale=2)
+                await rec.start()
+                await page.wait_for_timeout(8000)
+                frames = await rec.stop()
+                sanitize_text(await page_text(page), "tape animation")
+                sc = frames[0][1].width / W
+                crop = (int(clip["x"] * sc), int(clip["y"] * sc), int((clip["x"] + clip["width"]) * sc),
+                        int((clip["y"] + clip["height"]) * sc))
+                save_anim([(t, im.crop(crop)) for t, im in frames], out / "tape-play.webp",
+                          width=1200, max_fps=8)
+                await page.click('#tape [data-tp="live"]')
+                await page.click('#tape [data-tp="clear"]')
+                await page.click('#tape [data-tp="close"]')
+                await page.wait_for_selector("#tape[hidden]", state="attached")
+                # the clock lingers over the replayed drops: let both leave, so the next capture starts clean
+                await page.wait_for_function(
+                    "document.getElementById('tlClock').classList.contains('hidden') && "
+                    "![...document.querySelectorAll('.stream')].some(e => e.innerText.includes('REPLAY'))",
+                    timeout=150000, polling=200)
+
             if want("replay"):
                 print("control module")
                 await page.click("#cmPlate .model")
@@ -250,7 +291,7 @@ async def main_async(out: Path, only: set[str]) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=str(ROOT / "docs" / "img"))
-    ap.add_argument("--only", default="", help="comma list of: hero, detail, replay")
+    ap.add_argument("--only", default="", help="comma list of: hero, detail, tape, replay")
     a = ap.parse_args()
     asyncio.run(main_async(Path(a.out), {s for s in a.only.split(",") if s}))
 

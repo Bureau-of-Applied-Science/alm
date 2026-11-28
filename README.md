@@ -34,7 +34,7 @@ git clone <this repo> alm && cd alm
 
 ![The explanation, zoomed](docs/img/detail-zoom.webp)
 
-**Operate.** Tap the module (or press `M`) and it opens: TRANSPORT (hold, live, away and the replay windows 5m to 24h), LENS (what reaches the glass: entries below a lens's floor become faint ghosts, so a busy server still looks busy; mute, solo and a floor per family or source), GLASS (four backgrounds and a dimmer) and LINK (each source and how long since it last spoke). It folds itself away after a few seconds. A window plays back as a digest, errors first, on warmer scanlines. Hold freezes the screen; resuming catches you up on everything that arrived.
+**Operate.** Tap the module (or press `M`) and it opens: TRANSPORT (hold, live, away, the replay windows 5m to 24h, and the tape), LENS (what reaches the glass: entries below a lens's floor become faint ghosts, so a busy server still looks busy; mute, solo and a floor per family or source), GLASS (four backgrounds and a dimmer) and LINK (each source and how long since it last spoke). It folds itself away after a few seconds. A window plays back as a digest, errors first, on warmer scanlines. Hold freezes the screen; resuming catches you up on everything that arrived.
 
 ![The control module, open](docs/img/module-zoom.webp)
 
@@ -47,6 +47,14 @@ The playback clock shows when each entry actually happened, how far through the 
 When the last replayed entry has drifted off, the clock breaks up and is gone:
 
 ![The clock glitching away, zoomed](docs/img/glitch.webp)
+
+**Find a moment.** The windows answer "the last N". The TP-1 tape (the TAPE key, or `Y`) answers "show me that moment": the record drawn as density over time, one track per busy family, warnings and errors capping the bars, and the moments worth finding (bursts, lost links, gaps, rare errors, someone at the desk) marked on it. Zoom from 7 days to 15 minutes, drag the frame along the RECORD strip or go to a date and time. Tap a mark to play it, or drag across the tape to cue a stretch. Live rain carries on above while you look.
+
+![The tape open under the live rain, with a stretch cued](docs/img/tape.webp)
+
+A cue plays at half, normal or double speed (real time for short ranges), fast-forwarding through quiet. The head shows where it is, tapping inside the range seeks, and the box counts what the digest left out.
+
+![The tape playing a cued stretch, the head sweeping across it](docs/img/tape-play.webp)
 
 All of this media is generated from the demo data by `tools/screenshots.py` (see "Regenerating the media" below), so nothing in it is a real address.
 
@@ -107,9 +115,9 @@ Info/debug lines are rate-limited (`INFO_PER_SEC` in `alm/engine.py`); warn and 
 
 ## Timeline
 
-Explore history in order: window buttons **5m, 30m, 1h, 6h, 12h, 24h** play the last window back as a catch-up reel, entries entering at the minute the little clock shows. Playback is a digest, not a transcript: a per-second budget is spent errors first, then warns, then info, and the clock shows how many entries were skipped (`+37`). Live entries are hidden while it plays; live warn/error are banked (the module's counter reads `LIVE SINCE`; tap it to return to live and replay them). Returning from away mode plays "warn/error since you left" the same way.
+Explore history in order (or by moment, on the tape above): window buttons **5m, 30m, 1h, 6h, 12h, 24h** play the last window back as a catch-up reel, entries entering at the minute the little clock shows. Playback is a digest, not a transcript: a per-second budget is spent errors first, then warns, then info, and the clock shows how many entries were skipped (`+37`). Live entries are hidden while it plays; live warn/error are banked (the module's counter reads `LIVE SINCE`; tap it to return to live and replay them). Returning from away mode plays "warn/error since you left" the same way.
 
-- Browser (normal and screensaver): the control module at the lower right, within right-thumb reach. Its TRANSPORT bank has the window keys (5m to 24h), **Hold** and **Live**; it folds away after a window is chosen or 6 s idle. **Hold** (or Space) holds the live screen; resume catches you up: after a pause of 5 s or more it replays everything that arrived, with the clock counting down to live (`LIVE IN 0:12`), and the clock then glitches away. A shorter pause just replays what warned.
+- Browser (normal and screensaver): the control module at the lower right, within right-thumb reach. Its TRANSPORT bank has the window keys (5m to 24h), **Hold**, **Live** and **Tape**; it folds away after a window is chosen or 6 s idle. **Hold** (or Space) holds the live screen; resume catches you up: after a pause of 5 s or more it replays everything that arrived, with the clock counting down to live (`LIVE IN 0:12`), and the clock then glitches away. A shorter pause just replays what warned.
 - TUI: `t` cycles live, 5m ... 24h, live; `p` pause/resume; `x` back to live.
 - History is a SQLite file, `~/.local/share/alm/history.db` (`--db`), kept 7 days (`--keep-days`). Each source syncs by a stored cursor on every start and reconnect, so sleep or a restart leaves no hole; the very first run loads `--backfill HOURS` (default 24, 0 = from now). `--no-history` turns it all off. Only real sources are stored, never mock data.
 
@@ -118,7 +126,7 @@ Explore history in order: window buttons **5m, 30m, 1h, 6h, 12h, 24h** play the 
 While the screensaver is up, ALM records when it opened, the first input after a quiet spell (`input after 2.1h quiet (touch)`), and how it was dismissed (`dismissed by edge swipe from right (touch)`). They go to history only: you see them in the **timeline playback** (source `desk`) and in the extension's **Recent activity** on its options page, never as live drops. It can tell you something touched the machine and when, not who.
 
 ## Controls in short
-Tap the module at the lower right (or `M`): TRANSPORT, LENS, GLASS, LINK. Keys: Space hold, `L` next lens, `G` next glass, `T` next window, `A` away, Escape fold. Tap a stream to inspect it: the panel says what the entry is and why it is there, and **Trace** follows its address, user or path across every source (**Replay its 24h** plays back just that). Tap outside, press Escape or **Let go** to let it drift on. In the terminal, `1`-`4` pick lenses L1-L4. A picture of your own for the G4 glass goes in `~/.config/alm/glass.webp` (or `.jpg`, `.png`, up to 8 MB).
+Tap the module at the lower right (or `M`): TRANSPORT, LENS, GLASS, LINK. Keys: Space hold, `L` next lens, `G` next glass, `T` next window, `Y` tape, `A` away, Escape fold. While the tape is open its keys come first: `+`/`-` zoom, arrows pan, `[` `]` cue, `G` go to, `N` now, `L` live, Escape close. Tap a stream to inspect it: the panel says what the entry is and why it is there, and **Trace** follows its address, user or path across every source (**Replay its 24h** plays back just that). Tap outside, press Escape or **Let go** to let it drift on. In the terminal, `1`-`4` pick lenses L1-L4. A picture of your own for the G4 glass goes in `~/.config/alm/glass.webp` (or `.jpg`, `.png`, up to 8 MB).
 
 ## Status
 
@@ -162,8 +170,8 @@ The pictures and animations at the top of this file come from `tools/screenshots
 
 ```
 ./install.sh --dev && .venv/bin/playwright install chromium     # once
-.venv/bin/python tools/screenshots.py                           # about four minutes, writes docs/img/
-.venv/bin/python tools/screenshots.py --only hero,detail        # just some of them (hero, detail, replay)
+.venv/bin/python tools/screenshots.py                           # about five minutes, writes docs/img/
+.venv/bin/python tools/screenshots.py --only hero,detail        # just some of them (hero, detail, tape, replay)
 ```
 
 Generic leaks (`/home/`, `/Users/`, `ubuntu@`) always abort; add your own host and user names with `ALM_MEDIA_DENY=myhost,myname` (comma separated) so a stray one can never reach an image. It starts `main.py --demo` (invented data from `demo.py`, seeded so every run looks the same) in memory, drives it with headless Chromium, and checks the page text before every capture: any IP address outside the documentation ranges, or a name on its denylist, aborts the run. Look at the images before committing them. To change what the demo shows, edit the scenarios in `demo.py` (a day of baseline noise plus three incidents); to add a capture, add a step to `main_async` in `tools/screenshots.py`. The replay is recorded in real time, which is why the run is slow.
