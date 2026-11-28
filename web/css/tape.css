@@ -2,11 +2,11 @@
    grown along the bottom of the glass; the rain stays live above it and the module sits above it at the right.
    A solid plate; every label is DOM text on it (the canvas draws only bars, ticks and hatching). */
 #tape{ position:absolute; left:34px; right:44px; bottom:40px; height:var(--tape-h); z-index:13; display:grid;
-  grid-template-rows:auto 1fr auto auto; gap:6px; padding:8px 12px 8px; background:var(--plate-open);
+  grid-template-rows:auto 1fr auto auto auto; gap:6px; padding:8px 12px 8px; background:var(--plate-open);
   border:1px solid var(--plate-edge); border-radius:4px; font-family:'Space Grotesk',sans-serif; text-transform:uppercase;
   user-select:none; -webkit-tap-highlight-color:transparent; touch-action:none; }
-:root{ --tape-h:262px; }
-@media (max-height:700px){ :root{ --tape-h:236px; } }
+:root{ --tape-h:296px; }
+@media (max-height:700px){ :root{ --tape-h:268px; } }
 #tape[hidden]{ display:none; }
 #tape.growing{ animation:tapeGrow 180ms steps(3,end); }
 @keyframes tapeGrow{ 0%{ clip-path:inset(85% 0 0 0); } 100%{ clip-path:none; } }
@@ -69,6 +69,23 @@ body.taping #tlClock{ display:none; }
 #tape .tp-scale{ position:relative; cursor:grab; }
 #tape .tp-scale span{ position:absolute; top:2px; transform:translateX(-50%); font-size:11px; letter-spacing:0.1em; color:var(--t-legend); white-space:nowrap; }
 
+/* the whole record in one strip, with the frame of what the tape shows: drag it to move, drag its edges to resize */
+#tape .tp-over{ display:grid; grid-template-columns:200px 1fr; gap:12px; align-items:center; }
+#tape .tp-over > .lg{ text-align:right; padding-right:12px; }
+#tape .tp-over-reel{ position:relative; height:26px; }
+#tape .tp-over-reel canvas{ position:absolute; inset:0; width:100%; height:100%; }
+#tape .tp-frame{ position:absolute; top:0; bottom:0; border:2px solid var(--chassis); border-radius:2px; background:rgba(224,149,31,0.08);
+  cursor:grab; min-width:8px; }
+#tape .tp-frame:active{ cursor:grabbing; }
+#tape .tp-frame .e{ position:absolute; top:-4px; bottom:-4px; width:16px; cursor:ew-resize; }
+#tape .tp-frame .e.l{ left:-10px; } #tape .tp-frame .e.r{ right:-10px; }
+#tape .tp-frame .e::after{ content:""; position:absolute; top:7px; bottom:7px; left:6px; width:4px; border-radius:2px; background:var(--chassis); }
+/* go to a date and time */
+#tape input[type=datetime-local]{ font:500 12px 'JetBrains Mono',monospace; color:var(--t-key-on); background:#11160f; color-scheme:dark;
+  border:1px solid rgba(224,149,31,0.5); border-radius:2px; min-height:30px; padding:2px 6px; text-transform:none; }
+#tape .tp-box .row.ff{ color:var(--accent-replay); }
+#tape .tp-skip{ position:absolute; top:0; bottom:0; background:repeating-linear-gradient(90deg, rgba(232,184,74,0.16) 0 2px, transparent 2px 6px);
+  pointer-events:none; }
 #tape .tp-marks, #tape .tp-cueline{ display:flex; align-items:center; gap:6px; min-height:30px; overflow:hidden; }
 #tape .tp-marks > .lg, #tape .tp-cueline > .lg{ width:44px; flex:none; }
 #tape .tp-marks .keys{ display:flex; gap:5px; overflow:hidden; }

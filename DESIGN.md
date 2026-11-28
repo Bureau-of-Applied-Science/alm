@@ -737,7 +737,7 @@ Rules:
 
 ### 5.12 The tape (finding and replaying any moment)
 
-*Status: specified 2026-11-27, not built. Engineering spec with every state, gesture and number:
+*Status: built 2026-11-28 (P8). Engineering spec with every state, gesture and number:
 `docs/spec/P8-tape.md`. Mockup: `docs/mockups/module.html?tape=1` (browsing) and `?play=1` (playing).*
 
 The timeline (5.6) answers "the last N, ending now". The **tape** answers "show me that moment". It is the
@@ -785,6 +785,18 @@ panning away stops following until asked. The window keys stay as shortcuts: cue
   cross at real speed. Time lives on the counter and the tape, never as a ruler on the glass.
 - Live warn and error that arrive meanwhile bank into the module's counter as today; anything the annunciator
   latches (5.13) lights at once.
+
+**Getting around it** (added during the build).
+- **The whole record in one strip** under the tracks, with a **frame** showing what the tape shows. Drag the frame
+  to move along the record; drag either edge to widen or narrow it to any span between the zoom steps; tap the
+  strip outside it to jump there.
+- **Go to** a date and time: `GO TO` (or `G`) opens a date-and-time field; going there centres the tape on that
+  minute and cues around it, ready to PLAY. `N` returns the tape to now. At the live edge, zooming keeps now in
+  view.
+- **Fast-forward through quiet.** A playback does not sweep empty time: when nothing is due for the next couple
+  of seconds and the glass has had a moment to settle, the head jumps to just before the next entry (or to the
+  end). The clock says so (`FF +2H14` on TL-1, `Fast-forward 02:14 to 04:28` in the counter box) and the skipped
+  stretch flashes on the tape. A key on the tape, `SKIP QUIET`, turns it off (a screen preference).
 
 **With the rest.** A trace (5.11) draws the followed address's own density as a cream line over the tracks, and
 `REPLAY ITS 24H` plays only its entries. Catch-up and the away return appear on the tape as their own ranges.

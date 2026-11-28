@@ -12,7 +12,7 @@ line and a link to the commits; it is not deleted, because it records why.
 | [`P2b-pattern-feeds.md`](P2b-pattern-feeds.md) | Pattern feeds, families, `alm feed sample/check`, catalogue in the handshake | built 2026-11-27 (guide test pending) |
 | [`P3-prefs-lenses.md`](P3-prefs-lenses.md) | Preferences, lenses with ghosts, trace, digest by family | built 2026-11-27 (by-eye checks pending) |
 | [`P4-module-glass.md`](P4-module-glass.md) | Control module, glasses, legibility enforced, fonts served | built 2026-11-27 (by-eye checks pending) |
-| [`P8-tape.md`](P8-tape.md) | The tape: timeline exploration, ranges, seek, speed, landmarks, gaps | ready |
+| [`P8-tape.md`](P8-tape.md) | The tape: timeline exploration, ranges, seek, speed, landmarks, gaps, fast-forward, go to, overview frame | built 2026-11-28 (by-eye checks pending) |
 | P5 to P7, P9 | CLI and enrollment, Windows, annunciator, HTTPS | `PLAN.md` 12 only |
 
 ## Every spec has the same parts

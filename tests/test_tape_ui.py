@@ -1,0 +1,214 @@
+"""The tape in the real page (docs/spec/P8-tape.md 6 and the additions asked for during the build): open and close,
+cue by tap and drag, play, seek, marks, go to a date and time, the overview frame, fast-forward, keys, legibility."""
+import json
+import time
+
+import pytest
+
+from alm.history import Row, History
+from test_browser import Server, browser, page_for  # noqa: F401  (browser is a fixture)
+from test_legibility import GROUND, LEG
+
+DAY = 86400
+
+
+@pytest.fixture
+def server(tmp_path):
+    db = tmp_path / "h.db"
+    h = History(db)
+    now = time.time()
+    rows = []
+    for i in range(1200):                                            # a day of traffic, with a 40-minute hole
+        t = now - DAY + i * 72
+        if now - 3 * 3600 - 2400 < t < now - 3 * 3600:
+            continue
+        rows.append(Row(t, "warn" if i % 25 == 0 else "info", "sshd" if i % 3 else "caddy", f"line {i}", "",
+                        "security" if i % 3 else "web"))
+    rows.append(Row(now - 6 * 3600, "error", "alm", "198.51.100.7 hit us 9x in 60s (sshd)", "alm", "app", "alm:burst",
+                    {"ip": "198.51.100.7", "n": 9}))
+    rows.append(Row(now - 3 * 3600, "warn", "alm", "no data for 40m", "alm", "app", "alm:gap",
+                    {"from": int(now - 3 * 3600 - 2400), "to": int(now - 3 * 3600)}))
+    h.add_many(rows)
+    h.close()
+    s = Server(tmp_path, db=db).start()
+    s.db = db
+    yield s
+    s.stop()
+
+
+def act(server, **msg):
+    with server.ws() as ws:
+        json.loads(ws.recv())
+        ws.send(json.dumps(msg))
+        time.sleep(0.3)
+
+
+def state(server):
+    with server.ws() as ws:
+        return json.loads(ws.recv())
+
+
+def open_tape(pg):
+    pg.keyboard.press("y")
+    pg.wait_for_selector("#tape:not([hidden])")
+    pg.wait_for_function("document.querySelectorAll('#tpGlyphs span').length > 0", timeout=8000)
+    time.sleep(0.3)
+
+
+def tracks_point(pg, frac):
+    b = pg.locator("#tpTracks").bounding_box()
+    return b["x"] + b["width"] * frac, b["y"] + b["height"] * 0.5
+
+
+def test_open_close_and_a_playback_survives_closing(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    assert pg.evaluate("document.body.classList.contains('taping')")
+    assert pg.locator("#tpGlyphs span").count() == 2                     # security and web
+    pg.click('#tape [data-zoom="4"]')                                    # 1H
+    time.sleep(0.4)
+    x, y = tracks_point(pg, 0.5)
+    pg.mouse.click(x, y)                                                 # tap: a cue of 2 minutes around there
+    pg.wait_for_function("!document.getElementById('tpCue').hidden")
+    cue = state(server)["cue"]
+    assert cue and abs((cue["out"] if cue["out"] != "now" else time.time()) - cue["in"] - 120) < 2
+    pg.click("#tpPlayKey")
+    pg.wait_for_function("document.getElementById('tpMode').textContent.toLowerCase().startsWith('playing')")
+    pg.keyboard.press("y")                                               # closing the tape never stops a playback
+    pg.wait_for_selector("#tape[hidden]", state="attached")
+    assert state(server)["playback"] is not None and pg.locator("#tlClock:not(.hidden)").count() == 1
+    assert pg.errors == []
+
+
+def test_drag_cues_exactly_and_a_double_tap_plays(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    x0, y = tracks_point(pg, 0.2)
+    x1, _ = tracks_point(pg, 0.4)
+    pg.mouse.move(x0, y); pg.mouse.down(); pg.mouse.move(x1, y, steps=6); pg.mouse.up()
+    time.sleep(0.4)
+    cue = state(server)["cue"]
+    assert cue and 0.15 * DAY < cue["out"] - cue["in"] < 0.25 * DAY      # a fifth of the 24H view
+    assert "to" in pg.inner_text("#tpCueLine").lower() and "about" in pg.inner_text("#tpCueLine").lower()
+    x, y = tracks_point(pg, 0.7)
+    pg.mouse.click(x, y); pg.mouse.click(x, y)
+    pg.wait_for_function("document.getElementById('tpMode').textContent.toLowerCase().startsWith('playing')")
+    pb = state(server)["playback"]
+    assert pb["kind"] == "range" and abs(pb["to"] - pb["from"] - 900) < 2
+    assert pg.errors == []
+
+
+def test_tapping_inside_a_playback_seeks_and_marks_play(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    pg.wait_for_selector('#tpMarks [data-t]')
+    pg.locator('#tpMarks .key.mark', has_text="Burst").first.click()     # a mark plays around its moment
+    pg.wait_for_function("document.getElementById('tpMode').textContent.toLowerCase().startsWith('playing')")
+    pb = state(server)["playback"]
+    assert pb["kind"] == "landmark"
+    play = pg.locator("#tpPlay").bounding_box()
+    pg.mouse.click(play["x"] + play["width"] * 0.8, play["y"] + 20)      # inside the range: seek there
+    time.sleep(0.5)
+    pb2 = state(server)["playback"]
+    assert pb2["virtual_now"] > pb["from"] + 0.6 * (pb["to"] - pb["from"])
+    assert pg.errors == []
+
+
+def test_go_to_a_date_and_time(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    target = time.time() - 9 * 3600
+    lt = time.localtime(target)
+    pg.click('#tape [data-tp="goto"]')
+    pg.fill("#tpWhen", time.strftime("%Y-%m-%dT%H:%M", lt))
+    pg.click('#tape [data-tp="go"]')
+    time.sleep(0.5)
+    cue = state(server)["cue"]
+    mid = (cue["in"] + cue["out"]) / 2
+    assert abs(mid - (target - lt.tm_sec)) < 120                         # a cue around that minute
+    assert pg.locator("#tpWhen").is_hidden()
+    assert pg.errors == []
+
+
+def test_the_overview_frame_moves_and_resizes_the_view(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    pg.click('#tape [data-zoom="3"]')                                    # 6H: the frame is a quarter of the strip
+    time.sleep(0.6)
+    f = pg.locator("#tpFrame").bounding_box()
+    assert 0.15 < f["width"] / pg.locator("#tpOver").bounding_box()["width"] < 0.4
+    scale = lambda: pg.inner_text("#tpScale")
+    before = scale()
+    cx, cy = f["x"] + f["width"] / 2, f["y"] + f["height"] / 2
+    pg.mouse.move(cx, cy); pg.mouse.down(); pg.mouse.move(cx - 200, cy, steps=8); pg.mouse.up()
+    time.sleep(0.5)
+    assert scale() != before                                             # the tape now shows an earlier stretch
+    r = pg.locator('#tpFrame [data-edge="r"]').bounding_box()
+    pg.mouse.move(r["x"] + 8, r["y"] + 10); pg.mouse.down(); pg.mouse.move(r["x"] + 140, r["y"] + 10, steps=8); pg.mouse.up()
+    time.sleep(0.4)
+    assert pg.locator("#tape [data-zoom].on").count() == 0               # a free span between the zoom steps
+    assert pg.errors == []
+
+
+def test_fast_forward_shows_on_the_clock(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    now = time.time()
+    act(server, action="playback", **{"from": now - 3 * 3600 - 2700, "to": now - 3 * 3600 + 300})   # around the gap
+    pg.wait_for_function("document.getElementById('tlMeta').textContent.includes('FF +')", timeout=15000)
+    assert pg.errors == []
+
+
+def test_keys_while_the_tape_is_open(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    pg.keyboard.press("-")                                               # 24H -> 3D
+    time.sleep(0.3)
+    assert pg.locator('#tape [data-zoom="1"].on').count() == 1
+    pg.keyboard.press("+"); pg.keyboard.press("+")                       # -> 6H
+    time.sleep(0.3)
+    assert pg.locator('#tape [data-zoom="3"].on').count() == 1
+    pg.click('#tape [data-zoom="4"]')                                    # 1H, around the middle of that view
+    pg.keyboard.press("ArrowRight")                                       # pan: never past now
+    pg.keyboard.press("1")                                               # speed half (browsing: for the next play)
+    assert pg.locator('#tape [data-speed="half"].on').count() == 1
+    pg.click('#tape [data-zoom="2"]')                                    # 24H ending now
+    time.sleep(0.3)
+    x, y = tracks_point(pg, 0.5)
+    pg.mouse.move(x, y)
+    pg.keyboard.press("[")
+    time.sleep(0.4)
+    assert state(server)["cue"] is not None, pg.evaluate("document.getElementById('tpBox').textContent")
+    pg.keyboard.press("Escape")                                          # closes the tape, never the page
+    pg.wait_for_selector("#tape[hidden]", state="attached")
+    assert pg.errors == []
+
+
+@pytest.mark.parametrize("glass", ["g1", "g2", "g4"])
+def test_the_tape_meets_the_legibility_floor(server, browser, glass, tmp_path, monkeypatch):
+    act(server, action="set_pref", key="glass", value=glass)
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    bad = lambda: [r for r in pg.evaluate(LEG.AUDIT_JS, {"ground": GROUND[glass], "minPx": 11})
+                   if r["ratio"] < r["need"] or not r["smallOk"]]
+    assert bad() == []                                                   # browsing, a gap in view
+    x, y = tracks_point(pg, 0.5)
+    pg.mouse.move(x, y)
+    time.sleep(0.2)
+    assert bad() == []                                                   # cursor readout
+    pg.mouse.click(x, y)
+    time.sleep(0.4)
+    assert bad() == []                                                   # a cue set
+    pg.click("#tpPlayKey")
+    pg.wait_for_function("document.getElementById('tpMode').textContent.toLowerCase().startsWith('playing')")
+    assert bad() == []                                                   # playing
+    pg.click("#tpPlayKey")
+    time.sleep(0.4)
+    assert bad() == []                                                   # held

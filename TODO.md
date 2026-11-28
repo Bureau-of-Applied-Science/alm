@@ -60,7 +60,7 @@ held cue).
 - [ ] **P5. `alm` CLI and enrollment** (forced command, registry, scope, handshake v2, Linux one-liners).
 - [ ] **P6. Windows** (spikes in `docs/windows-research.md` first).
 - [ ] **P7. Annunciator and baselines** (`SILENT`, latching, acknowledgement).
-- [ ] **P8. Tape** (range playback, density, landmarks, named skips).
+- [x] **P8. Tape.** Range playback at four speeds, seek, cue, landmarks and gaps, rollups, the TP-1 view with gestures and keys; added at request: fast-forward through quiet, go to a date and time, the overview strip with a draggable frame. Spec `docs/spec/P8-tape.md`. (On the device still to do: its As built 11.)
 
 ## Decisions (2026-10-29)
 1. Timeline controls: a faint toggle at the lower right (inboard of the exit-swipe zones, reachable with the right thumb) that expands to the window keys on tap; the same in normal and screensaver mode. (Originally a bottom-centre handle; changed 2026-10-30.)

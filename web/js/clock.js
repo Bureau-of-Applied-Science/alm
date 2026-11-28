@@ -33,7 +33,8 @@ export function setPlayback(p, how){
                            flagged_only: pb.flagged_only, kind: pb.kind, since: performance.now() };
   if (p){ S.tail = null; clearTimeout(glitchTimer); tlClock.classList.remove('glitch'); }
   S.pb = p ? { window_s:p.window_s, v_start:p.v_start, v_end:p.v_end, rate:p.rate, v0:p.virtual_now,
-               t0:performance.now(), paused:!!p.paused, skipped:p.skipped || 0, flagged_only:!!p.flagged_only, kind:p.kind || 'window', speed:p.speed || '1' } : null;
+               t0:performance.now(), paused:!!p.paused, skipped:p.skipped || 0, flagged_only:!!p.flagged_only, kind:p.kind || 'window', speed:p.speed || '1',
+               skip: p.state === 'skip' ? { from: p.skip_from, to: p.skip_to, at: performance.now() } : (pb && pb.skip) || null } : null;
   syncHold(how === 'snapshot');
   renderTimeline();
 }
@@ -63,7 +64,9 @@ export function updateClock(){
     const left = Math.max(0, Math.ceil((pb.v_end - v) / pb.rate));
     meta = `LIVE IN ${Math.floor(left / 60)}:${String(left % 60).padStart(2,'0')}`;
   }
-  $('tlMeta').textContent = meta + (pb && pb.skipped ? ` +${pb.skipped}` : '')
+  const ff = pb && pb.skip && performance.now() - pb.skip.at < 2500 ? pb.skip : null;   // a fast-forward just happened
+  if (ff){ const m = Math.round((ff.to - ff.from) / 60); meta = 'FF +' + (m >= 60 ? `${Math.floor(m / 60)}H${String(m % 60).padStart(2, '0')}` : `${Math.max(1, m)}M`); }
+  $('tlMeta').textContent = meta + (pb && pb.skipped && !ff ? ` +${pb.skipped}` : '')
     + (pb ? (pb.paused ? ' PAUSED' : '') : (catchup ? ' LIVE' : ' ENDED'));
   $('lampRun').classList.toggle('on', !!pb && !pb.paused);
   $('lampHold').classList.toggle('on', !!pb && pb.paused);

@@ -51,6 +51,7 @@ Key facts:
 | File | Lines | Responsibility |
 |---|---|---|
 | `alm/engine.py` | ~550 | `Stream` dataclass and `RainEngine`: the sole state authority. Ingest gating, lifecycle (catch/release/dismiss/exit), presence/away, pub/sub, playback orchestration, desk events, snapshot, plus the mock data generator. |
+| `alm/tape.py` | ~200 | The tape's data (P8): `query` (tracks per family per slice from the rollups or the entries, landmarks merged and capped, rare errors, gaps, the traced value's density), served by `History.tape`. |
 | `alm/playback.py` | ~300 | Pure timeline logic (no asyncio, takes the clock as an argument): windows, durations, the digest planner (`select_bucket`, fair by family then source), lens-filtered planning, `Playback` (with `replan` and `skipped_by`), label helpers. |
 | `alm/history.py` | ~200 | `History`: SQLite store, buffered writes, unique index, retention; `Row` (read back whole: feed, family, kind, fields) and `rows(t0, t1, levels=, trace=, limit=)`; the `prefs` and `cursors` tables. |
 | `alm/lenses.py` | ~170 | Lenses (DESIGN 5.11): `Lens`, the built-ins L1-L4, validation, resolution (source, family, `*`), `verdict(entry, lens, solo, trace)` -> show, ghost or hide. Pure logic, stdlib only. |
@@ -158,8 +159,10 @@ A `Stream` is one displayed entry. The server does **not** track position. It st
 | `exit` | `id` | Remove the stream. |
 | `presence` | `present` | Away/at-desk toggled. |
 | `flagged_count` | `count, reason?` | Banked warn/error count. `reason` is `away` or `playback`. |
-| `playback` | `state` (`start/pause/resume/replan/stop/end/snapshot`), `window_s, v_start, v_end, rate, virtual_now, paused, skipped, flagged_only, kind` (`timeline`, `catchup`, `trace`) | A timeline anchor. Clients derive the clock from it; the server never ticks the clock. `replan`: the lens changed mid-playback; the clock did not move. |
+| `playback` | `state` (`start/pause/resume/replan/seek/speed/skip/stop/end/snapshot`), `window_s, v_start, v_end` (aliases `from, to`), `rate, virtual_now, paused, skipped, flagged_only, kind` (`window`, `range`, `landmark`, `trace`, `catchup`, `away`), `speed` (`half`, `1`, `2`, `real`); `skip` adds `skip_from, skip_to` | A timeline anchor. Clients derive the clock from it; the server never ticks the clock. `replan`: the lens changed; `seek`: the head moved; `speed`: the rate changed; `skip`: a fast-forward through quiet. |
 | `playback_stats` | `skipped, shown, skipped_by` (top three `[source, n]`) | 1 Hz while a playback runs. |
+| `cue` | `in, out` (`out` may be `"now"`), or `in: null` | The cue changed (P8); also the snapshot's `cue`. |
+| `tape` | `id, from, to, slice, slices, tracks[{family, data[[n, warn, error]]}], muted, landmarks[{t, type, detail, n}], gaps[{from, to}], oldest, now, trace` | The answer to this client's `tape_query` only. |
 | `prefs` | `prefs` (the whole map) | A preference changed (`alm/prefs.py`, `docs/prefs.md`). |
 | `lens` | `code, name, floors, mute, builtin, solo, hidden` | The whole active lens state after any lens or solo change (also the snapshot's `lens`). |
 | `lens_hidden` | `count` | Muted warn/error since the lens was chosen; at most 1 Hz. |
@@ -173,7 +176,7 @@ Subscribe with `engine.subscribe()` (returns an `asyncio.Queue`); always `unsubs
 
 ### Client actions (browser -> `/ws`, JSON `{action, ...}`)
 
-`catch{id}` (refused on a ghost), `release{id}`, `explain{id}`, `dismiss{id}`, `toggle_presence`, `live_pause`, `live_resume`, `set_filter{level}` (an alias since P4: `all`, `info`, `debug` -> L1, `warn` -> L2, `error` -> L4), `playback{window: "5m"|"30m"|"1h"|"6h"|"12h"|"24h", trace?: true}`, `playback_pause`, `playback_resume`, `playback_stop`, `desk{kind: opened|input|dismissed, detail}`.
+`catch{id}` (refused on a ghost), `release{id}`, `explain{id}`, `dismiss{id}`, `toggle_presence`, `live_pause`, `live_resume`, `set_filter{level}` (an alias since P4: `all`, `info`, `debug` -> L1, `warn` -> L2, `error` -> L4), `playback{window: "5m"|"30m"|"1h"|"6h"|"12h"|"24h", trace?: true, speed?}` or `playback{from, to, speed?, trace?}` (P8), `playback_seek{v}`, `playback_speed{speed}`, `cue{in, out}`, `cue_clear`, `landmark_play{t, span}`, `tape_query{id, from, to, slices, trace?}`, `playback_pause`, `playback_resume`, `playback_stop`, `desk{kind: opened|input|dismissed, detail}`.
 
 Since P3: `set_pref{key, value}`; `set_lens{code}` (clears solo, resets hidden); `set_floor{key, floor}` (`floor` null removes an override) and `set_mute{key, on}`, both copy-on-write on a built-in (the copy takes the next free code L5-L9, named `<NAME>*`, and becomes active); `solo{key, on}`, `solo_clear`; `lens_save{code, name}` (a user code; activates it); `lens_delete{code}` (user lenses only; the active one falls back to L1); `lens_restore{code}` (a built-in back to its shipped definition); `trace{field: ip|user|path, value}`, `trace_clear`. Keys are `*`, `family:<one of the eight>` or `source:<name>`.
 
@@ -224,6 +227,21 @@ Playback is a **digest**, not a transcript. At construction the whole plan is co
 4. Every pool is shared round-robin across **families** first, then across the sources within each family (P3), rotated per bucket, each source contributing an evenly spread sample. A family that cannot use its share leaves it to the others.
 
 **The lens in playback** (P3): only rows the lens shows are candidates (ghosts and muted rows spend no budget; `alm` and `desk` rows always pass; solo and trace apply). One lens applies to timeline, catch-up, away-return and trace playback alike. When the lens, solo or trace changes mid-playback the engine re-reads rows from the playback head and calls `Playback.replan`: the clock, rate, `shown` and counters are kept, nothing already shown repeats, and a paused playback stays paused (event `playback{state: "replan"}`). `playback{window, trace: true}` replays only the traced value's rows (`kind: "trace"`); the playback stays on that value even if the trace ends.
+
+**Ranges, seek, speed, fast-forward** (P8): `play_range(t0, t1, speed, kind)` plays any stretch (cues and
+landmarks clamped to the record; `start_playback(window_s)` is a wrapper); speeds `half`, `1`, `2` divide the
+DESIGN 8 duration, `real` sweeps at 1:1 with no budget but `MAX_ACTIVE`, only up to 30 minutes. `seek` moves the head
+(forward: nothing repeats; backward: replays); `set_speed` rescales from the head. With the `skip_quiet` preference
+(default on), when nothing is due for 2 s of playback and 1 s has passed since the last entry appeared, the head
+jumps to 0.75 s before the next entry or to the end (`playback{state: skip}`).
+
+**The tape's data** (P8, `alm/tape.py`): tables `rollup(minute, ...)` and `rollup10(m10, ...)` count entries per
+bucket, source, family and level, kept in `History.flush` from only the rows really inserted (a re-synced duplicate
+never counts twice), trimmed with pruning, built once for an older store (about 8 s for 5M rows). A query uses the
+entries under two hours of span, the minute rollup up to two days, the ten-minute one beyond (a week of a 5M-row
+store in about 0.1 s). Landmarks come from ALM's own entries and desk events, which carry kinds since P8
+(`alm:burst`, `alm:lost`, `alm:back`, `alm:gap`, `alm:stale`, `alm:fresh`, `desk:*`; `alm:back` and `alm:gap` are
+recorded only), and from rare errors; partial indexes keep both reads small.
 
 The `skipped` count (`+37` on the clock) is entries the clock passed that were not shown (not planned, left out by the lens, or no room); `skipped_by` counts them per source.
 
@@ -307,6 +325,14 @@ them, and `/glass-image` (the screen's G4 picture). No request leaves the machin
 - **Clock glitch**: when the `tail` expires, `glitchOut()` adds `.glitch` to `#tlClock` (CSS `clockGlitch`, 0.52 s, `steps(1)`), then clears `tail` and hides it after 540 ms; a new playback cancels it; `prefers-reduced-motion` skips it.
 - **Live pause**: `pause_live` / `resume_live` (ws `live_pause`, `live_resume`; event `live_pause{paused}`; snapshot `live_paused`). It uses the same stream hold as a timeline pause. `ingest` banks warn/error as it does while away, with `flagged_reason` `paused`; resume starts a catch-up replay (above) or, for a short pause, replays the banked warn/error. `togglePause()` (HOLD and Space) chooses between playback and live pause.
 - **Pause holds the streams**: `pause_playback` sets `held_elapsed` on every stream not caught or dismissing (`_hold_streams`), so `elapsed()` stops and `_reap` cannot expire them; `resume_playback` and `stop_playback` shift `spawn_time` back (`_unhold_streams`). The page eases playback rates to 0 over ~0.8 s (`syncHold`) and back over ~0.5 s; the TUI just stops. The clock outlives the playback (`tail`): it stays, frozen, until no `.stream.replay` is left (1.5 s minimum).
+- **TP-1 tape** (`tape.js`, `tape.css`, P8): `Y` or TAPE opens it along the bottom (the lanes give up its height,
+  the module sits above it, TL-1 moves into its counter box). A `<canvas>` draws bars, ticks, hatching and the trace
+  line; every word is DOM. View state (zoom, pan, follow) is the viewer's; cue and playback are the engine's. It
+  asks `tape_query` for its span (slices = width / 2 px) and for the whole record (the overview strip with the
+  draggable frame), again every 20 s at the live edge and every 60 s for the strip. Gestures: tap to cue, double-tap
+  to play, drag to cue, handles, tap inside a playback or drag the head to seek, marks play, wheel zooms, the scale
+  and the frame pan, the frame's edges resize. Keys (captured while open): Space, `[ ]`, `, .`, `+ -`, arrows, `F`,
+  `N`, `G`, `1`-`4`, `L`, Escape.
 - **TL-1 clock** (`#tlClock`, lower left, above the lanes on a solid plate like the module, quiet by size and place, never by opacity): plate legend, HH:MM, 60-segment stepped strip `#tlRing`, `-6H`, `+N`, RUN/HOLD/AWAY/END lamps, derived locally from the last `playback` anchor with `performance.now()`; the server only sends anchors.
 - **Screensaver mode** (`?screensaver=1`, optional `&ext=<extension id>&token=...`): the same surface as normal mode; the cursor hides after 3 s of calm; streams stay interactive. **Exit** = inward swipe from any edge (24 px zone, 64 px travel, Pointer Events) or Escape (Escape first releases a catch, then folds an open module, then leaves). `leave()` sends the desk `dismissed` event, then after 150 ms tells the extension to close the window, with `window.close()` only as a delayed fallback.
 - Query parameters: `screensaver`, `token`, `ext`, `deskquiet` (milliseconds, test override for the 30 s quiet gap).
@@ -335,7 +361,7 @@ While the saver is up the page reports `opened` (first websocket open), `input` 
 
 ## 16. Tests
 
-Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 330 tests, about 35 s): everything except the browser files. `.venv/bin/pytest -m browser` runs the **browser tier** (Playwright and the extension, the slow part); `.venv/bin/pytest -m ""` runs everything (415 tests, about 8 minutes). The browser files are marked by name in `tests/conftest.py` (`BROWSER_FILES`). Browsers: Playwright Chromium (`playwright install chromium`).
+Three tiers (2026-11-28). `.venv/bin/pytest` runs the **fast tier** (about 360 tests, about 35 s): everything except the browser files and the timing test. `.venv/bin/pytest -m browser` runs the **browser tier** (Playwright and the extension, the slow part); `.venv/bin/pytest -m slow` the **timing** test (a 5M-row store, about 35 s); `.venv/bin/pytest -m ""` runs everything (458 tests, about 9 minutes). The browser files are marked by name in `tests/conftest.py` (`BROWSER_FILES`). Browsers: Playwright Chromium (`playwright install chromium`).
 
 | File | Covers |
 |---|---|
@@ -356,6 +382,7 @@ Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 330 tes
 | `test_ui.py`, `test_timeline_ui.py` | Playwright against the real page: screensaver exit swipes (including CDP touch), interactivity, timeline UI, desk events end to end |
 | `test_web.py`, `test_links.py` | static serving confined to `web/`'s folders, the G4 picture, the WebSocket; links and meters (fake clock) |
 | `test_legibility.py` | DESIGN 4.10 on every state of the page (folded, unfolded, each glass on its worst ground, playback, inspect, offline) and no request leaving the machine |
+| `test_tape.py`, `test_tape_ui.py` | P8: landmark kinds, ranges, speeds, seek, cue, the rollups (a property test against GROUP BY), the query, fast-forward; the tape in the page (gestures, go to, the frame, keys, legibility); `-m slow`: a week of a 5M-row store |
 | `test_lens_ui.py` | the page draws the lens: a ghost is unclickable and exempt from the legibility audit, a traced stream is marked, a lens change ghosts and dismisses what is on the glass |
 | `test_extension.py` | the unpacked extension loaded into real Chromium, driven through its message hook |
 

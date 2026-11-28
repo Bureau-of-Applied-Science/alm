@@ -40,6 +40,8 @@
     <div class="tp-head"><span class="title">TP-1 Tape</span><span class="mode" id="tpMode">Explore</span><span class="spacer"></span>
       <span class="grp"><span class="lg">Zoom</span><button class="key mini" data-zoom="0">7D</button><button class="key mini" data-zoom="1">3D</button><button class="key mini" data-zoom="2">24H</button><button class="key mini" data-zoom="3">6H</button><button class="key mini" data-zoom="4">1H</button><button class="key mini" data-zoom="5">15M</button></span>
       <span class="grp"><span class="lg">Speed</span><button class="key mini" data-speed="half">&frac12;</button><button class="key mini" data-speed="1">1</button><button class="key mini" data-speed="2">2</button><button class="key mini" data-speed="real">1:1</button></span>
+      <span class="grp" id="tpGoto"><button class="key mini" data-tp="goto">Go to</button><input type="datetime-local" id="tpWhen" step="60" hidden aria-label="date and time to go to"><button class="key mini" data-tp="go" hidden>Go</button></span>
+      <button class="key mini" data-tp="skip" title="fast-forward through stretches with nothing to show">Skip quiet</button>
       <button class="key mini" data-tp="live">Live</button></div>
     <div class="tp-body">
       <div class="tp-box" id="tpBox"></div>
@@ -53,6 +55,8 @@
         <div class="tp-scale" id="tpScale"></div>
       </div>
     </div>
+    <div class="tp-over"><span class="lg">Record</span><div class="tp-over-reel" id="tpOver"><canvas id="tpOverCanvas"></canvas>
+      <div class="tp-frame" id="tpFrame"><i class="e l" data-edge="l"></i><i class="e r" data-edge="r"></i></div></div></div>
     <div class="tp-marks"><span class="lg">Marks</span><span class="keys" id="tpMarks"></span></div>
     <div class="tp-cueline"><span class="lg">Cue</span><span class="line" id="tpCueLine"></span>
       <button class="key mini" data-tp="prev">&lt;&lt; Mark</button><button class="key" data-tp="play" id="tpPlayKey">Play</button>

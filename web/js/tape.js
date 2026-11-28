@@ -12,8 +12,9 @@ const REAL_MAX = 1800, REQUERY_MS = 20000, SLICE_PX = 2;
 const KIND_LEGEND = { window: 'Playing', range: 'Playing', landmark: 'Playing', trace: 'Trace', catchup: 'Catch-up', away: 'Since you left' };
 
 const tape = $('tape'), canvas = $('tpCanvas'), tracksEl = $('tpTracks');
-const T = { zoom: 2, view: null, atNow: true, follow: true, data: null, cursor: null, speed: '1', qid: 0, drag: null,
-            lastTap: null, lensSig: '', traceSig: '' };
+const T = { zoom: 2, custom: false, view: null, atNow: true, follow: true, data: null, cursor: null, speed: '1', qid: 0,
+            drag: null, lastTap: null, lensSig: '', traceSig: '', over: null, oqid: 0 };
+const WEEK = 7 * 86400, OVER_PX = 3;
 
 // ---------- time and place ----------
 const now = () => Date.now() / 1000;
@@ -58,6 +59,7 @@ export function setTape(on){
     if (!T.view) setZoom(T.zoom, null, true);
     if (S.pb) followHead(true);
     query();
+    queryOverview();
     tick();
   }
   hooks.stateChanged();
@@ -68,7 +70,9 @@ function setZoom(z, around, toNow){
   z = Math.max(0, Math.min(ZOOMS.length - 1, z));
   const w = ZOOMS[z][1];
   T.zoom = z;
-  if (toNow || !T.view){ T.view = { from: now() - w, to: now() }; T.atNow = true; }
+  T.custom = false;
+  // at the live edge, zooming keeps now in view; elsewhere it zooms around the pointer (or the middle)
+  if (toNow || !T.view || (T.atNow && (around === null || around === undefined))){ T.view = { from: now() - w, to: now() }; T.atNow = true; }
   else {
     const c = around ?? (T.view.from + T.view.to) / 2, f = (c - T.view.from) / span();
     T.view = { from: c - f * w, to: c - f * w + w };
@@ -102,12 +106,96 @@ export function query(){
   }, 80);
 }
 setInterval(() => { if (isOpen() && T.atNow) query(); }, REQUERY_MS);
+setInterval(() => { if (isOpen()) queryOverview(); }, 60000);
+// the whole record (up to the week the screen keeps), for the strip with the draggable frame
+const overEl = $('tpOver'), overCanvas = $('tpOverCanvas'), frame = $('tpFrame');
+function overRange(){
+  const n = now(), o = T.over && T.over.oldest ? Math.max(T.over.oldest, n - WEEK) : n - WEEK;
+  return { from: Math.min(o, T.view ? T.view.from : o), to: n };
+}
+function queryOverview(){
+  if (!isOpen()) return;
+  const r = overRange();
+  T.oqid -= 1;                                // overview ids are negative, the tape's positive
+  send({ action: 'tape_query', id: T.oqid, from: r.from, to: r.to, slices: Math.max(20, Math.floor((overEl.clientWidth || 600) / OVER_PX)) });
+}
 export function receive(msg){
+  if (msg.id < 0){
+    if (msg.id !== T.oqid) return;
+    T.over = msg;
+    // the first answer says where the record starts: ask again for just that stretch, so a short record fills the strip
+    if (msg.oldest !== null && msg.oldest > msg.from + 2 * msg.slice && !T.overNarrowed){ T.overNarrowed = true; queryOverview(); }
+    drawOverview();
+    return;
+  }
   if (msg.id !== T.qid) return;            // a newer query is on its way
   T.data = msg;
   draw();
   render();
 }
+const ovRange = () => T.over ? { from: T.over.from, to: T.over.to } : overRange();
+const ovX = (t) => { const r = ovRange(); return (t - r.from) / (r.to - r.from) * (overEl.clientWidth || 1); };
+const ovT = (x) => { const r = ovRange(); return r.from + x / (overEl.clientWidth || 1) * (r.to - r.from); };
+function drawOverview(){
+  const o = T.over;
+  if (o && isOpen()){
+    const dpr = window.devicePixelRatio || 1, W = overEl.clientWidth || 1, H = overEl.clientHeight || 1;
+    overCanvas.width = Math.round(W * dpr); overCanvas.height = Math.round(H * dpr);
+    const g = overCanvas.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    const sums = Array.from({ length: o.slices }, (_, i) => o.tracks.reduce((a, tr) => a + tr.data[i][0], 0));
+    const errs = Array.from({ length: o.slices }, (_, i) => o.tracks.reduce((a, tr) => a + tr.data[i][2], 0));
+    const lmax = Math.log2(1 + Math.max(1, ...sums)), sw = Math.max(1, o.slice / (o.to - o.from) * W);
+    sums.forEach((n, i) => {
+      if (!n) return;
+      const x = ovX(o.from + i * o.slice), h = Math.max(1, Math.log2(1 + n) / lmax * (H - 4));
+      g.fillStyle = '#3e8a49'; g.fillRect(x, H - h, Math.max(0.8, sw - 0.4), h);
+      if (errs[i]){ g.fillStyle = '#ea5b34'; g.fillRect(x, H - h - 2, Math.max(0.8, sw - 0.4), 2); }
+    });
+    o.gaps.forEach(gp => { g.fillStyle = 'rgba(149,138,120,0.55)'; g.fillRect(ovX(gp.from), 0, Math.max(1, ovX(gp.to) - ovX(gp.from)), H); });
+    if (o.oldest !== null && o.oldest > o.from){ g.fillStyle = 'rgba(149,138,120,0.3)'; g.fillRect(0, 0, ovX(o.oldest), H); }
+  }
+  placeFrame();
+}
+function placeFrame(){
+  if (!T.view) return;
+  const a = Math.max(0, ovX(T.view.from)), b = Math.min(overEl.clientWidth || 1, ovX(T.view.to));
+  frame.style.left = a + 'px'; frame.style.width = Math.max(8, b - a) + 'px';
+}
+// drag the frame to move the view, drag an edge to resize it (a span between the zoom steps)
+frame.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  const edge = e.target.closest('[data-edge]');
+  T.drag = { what: edge ? 'edge-' + edge.dataset.edge : 'frame', x0: e.clientX, view: { ...T.view } };
+  frame.setPointerCapture(e.pointerId);
+});
+frame.addEventListener('pointermove', (e) => {
+  const dr = T.drag;
+  if (!dr || !dr.what.startsWith('frame') && !dr.what.startsWith('edge')) return;
+  const dt = ovT(e.clientX - dr.x0) - ovT(0), n = now(), min = 600;
+  let { from, to } = dr.view;
+  if (dr.what === 'frame'){ from += dt; to += dt; if (to > n){ from -= to - n; to = n; } }
+  else if (dr.what === 'edge-l') from = Math.min(from + dt, to - min);
+  else to = Math.min(n, Math.max(to + dt, from + min));
+  T.view = { from, to };
+  T.atNow = to >= n - (to - from) * 0.01;
+  if (dr.what !== 'frame'){                                         // a free span: the nearest zoom step sets the cue length
+    T.custom = true;
+    const w = to - from;
+    T.zoom = ZOOMS.reduce((best, z, i) => Math.abs(Math.log(z[1] / w)) < Math.abs(Math.log(ZOOMS[best][1] / w)) ? i : best, 0);
+  }
+  T.follow = false;
+  placeFrame(); draw(); render();
+});
+frame.addEventListener('pointerup', () => { if (T.drag){ T.drag = null; query(); if (ovX(T.view.from) < 0) queryOverview(); } });
+// tap the strip outside the frame: centre the view there
+overEl.addEventListener('pointerdown', (e) => {
+  if (e.target !== overEl && e.target !== overCanvas) return;
+  e.stopPropagation();
+  const t = ovT(e.clientX - overEl.getBoundingClientRect().left), w = span(), n = now();
+  T.view = { from: Math.min(t - w / 2, n - w), to: Math.min(t + w / 2, n) };
+  clampView(); T.follow = false; placeFrame(); query();
+});
 // the lens or the trace changed: the tracks change with them
 hooks.tapeState = () => {
   const l = S.lensState || {}, lensSig = (l.code || '') + JSON.stringify(l.mute || []), traceSig = String(S.traceState.value || '');
@@ -169,7 +257,9 @@ function draw(){
 function render(){
   if (!isOpen()) return;
   const d = T.data, pb = S.pb;
-  tape.querySelectorAll('[data-zoom]').forEach(b => b.classList.toggle('on', Number(b.dataset.zoom) === T.zoom));
+  tape.querySelectorAll('[data-zoom]').forEach(b => b.classList.toggle('on', !T.custom && Number(b.dataset.zoom) === T.zoom));
+  tape.querySelector('[data-tp="skip"]').classList.toggle('on', skipQuiet());
+  placeFrame();
   const speedNow = pb ? pb.speed : T.speed;
   const rangeLen = pb ? pb.v_end - pb.v_start : S.cue ? cueOut() - S.cue.in : 0;
   tape.querySelectorAll('[data-speed]').forEach(b => {
@@ -236,6 +326,7 @@ function renderBox(){
   if (pb){
     const by = (S.skippedBy || []).map(([s, n]) => `${esc(s)} ${n}`).join(', ');
     box.innerHTML = `<div class="what">Head${pb.paused ? ' · held' : ''}</div><div class="when head" id="tpHeadTime">${stamp(vnow())}</div>
+      ${pb.skip && performance.now() - pb.skip.at < 2500 ? `<div class="row ff">Fast-forward ${plain(pb.skip.from)} to ${plain(pb.skip.to)}</div>` : ''}
       <div class="row">Not shown <b>+${pb.skipped || 0}</b></div>${by ? `<div class="row">${by}</div>` : ''}
       <div class="row">Speed <b>${pb.speed === 'real' ? '1:1' : pb.speed === 'half' ? '½' : pb.speed}</b></div>`;
     return;
@@ -267,6 +358,38 @@ function renderMarks(){
     `<button class="key mark" data-t="${m.t}"><span class="t">${plain(m.t)}</span><span class="ty ${m.type}">${TYPE_LEGEND[m.type] || m.type}${m.n > 1 ? ' x' + m.n : ''}</span>${esc(String(m.detail).slice(0, 28))}</button>`).join('')
     : '<span class="lg">None in view</span>';
 }
+
+// ---------- go to a date and time ----------
+const when = $('tpWhen'), goKey = tape.querySelector('[data-tp="go"]');
+const localValue = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+function openGoto(){
+  const show = when.hidden;
+  when.hidden = goKey.hidden = !show;
+  if (show){
+    const t = T.cursor ?? (S.pb ? vnow() : S.cue ? S.cue.in : T.view.to - span() / 2);
+    when.value = localValue(t);
+    when.min = localValue(T.data && T.data.oldest ? T.data.oldest : now() - WEEK);
+    when.max = localValue(now());
+    when.focus();
+  }
+}
+function goTo(){
+  const t = new Date(when.value).getTime() / 1000;
+  if (!isFinite(t)) return;
+  const n = now(), oldest = T.data && T.data.oldest ? T.data.oldest : n - WEEK, at = Math.max(oldest, Math.min(n, t));
+  const w = span();
+  T.view = { from: Math.min(at - w / 2, n - w), to: Math.min(at + w / 2, n) };     // the moment in the middle of the tape
+  clampView(); T.follow = false;
+  cueAround(at);
+  T.cursor = at;
+  when.hidden = goKey.hidden = true;
+  placeFrame(); query();
+}
+when.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter'){ e.preventDefault(); goTo(); }
+  else if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); when.hidden = goKey.hidden = true; }
+});
+const skipQuiet = () => (S.prefsState || {}).skip_quiet !== false;
 
 // ---------- actions ----------
 const playLandmark = (t) => send({ action: 'landmark_play', t, span: CUE_LEN[T.zoom] });
@@ -317,6 +440,9 @@ tape.addEventListener('click', (e) => {
   else if (b.dataset.t) playLandmark(Number(b.dataset.t));
   else if (b.dataset.mark !== undefined) playLandmark(T.data.landmarks.filter(m => m.type !== 'desk' && xOf(m.t) >= 16)[Number(b.dataset.mark)].t);
   else if (b.dataset.tp === 'live') live();
+  else if (b.dataset.tp === 'goto') openGoto();
+  else if (b.dataset.tp === 'go') goTo();
+  else if (b.dataset.tp === 'skip') send({ action: 'set_pref', key: 'skip_quiet', value: !skipQuiet() });
   else if (b.dataset.tp === 'play'){ if (S.pb) togglePause(); else playCue(); }
   else if (b.dataset.tp === 'clear') send({ action: 'cue_clear' });
   else if (b.dataset.tp === 'prev') stepMark(-1);
@@ -398,6 +524,13 @@ function tick(){
     if (!(T.drag && T.drag.what === 'head')) head.style.left = xOf(vnow()) + 'px';
     const ht = $('tpHeadTime');
     if (ht) ht.innerHTML = stamp(vnow());
+    const ff = pb.skip && performance.now() - pb.skip.at < 2500 ? pb.skip : null;
+    let band = $('tpSkipBand');
+    if (ff && !band){ band = document.createElement('div'); band.id = 'tpSkipBand'; band.className = 'tp-skip'; tracksEl.appendChild(band); renderBox(); }
+    if (band){
+      if (ff){ band.style.left = xOf(ff.from) + 'px'; band.style.width = Math.max(2, xOf(ff.to) - xOf(ff.from)) + 'px'; }
+      else { band.remove(); renderBox(); }
+    }
   }
   requestAnimationFrame(tick);
 }
@@ -424,7 +557,8 @@ window.addEventListener('keydown', (e) => {
     'ArrowLeft': () => pan(-0.1), 'ArrowRight': () => pan(0.1),
     'f': () => { T.follow = true; followHead(true); }, 'F': () => { T.follow = true; followHead(true); },
     '1': () => setSpeed('half'), '2': () => setSpeed('1'), '3': () => setSpeed('2'), '4': () => setSpeed('real'),
-    'l': live, 'L': live,
+    'l': live, 'L': live, 'g': openGoto, 'G': openGoto,
+    'n': () => { setZoom(T.zoom, null, true); T.follow = false; }, 'N': () => { setZoom(T.zoom, null, true); T.follow = false; },
     'Escape': () => { if (T.drag){ T.drag = null; renderCue(); } else if (!S.moduleOpen) setTape(false); else return false; },
   }[k];
   if (!act) return;

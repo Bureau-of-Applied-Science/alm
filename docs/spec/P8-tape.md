@@ -1,6 +1,8 @@
 # P8: the tape (timeline exploration: finding and replaying any moment of the record)
 
-Status: ready, 2026-11-27. Depends on P3 (full history rows, lens verdicts, replan, `skipped_by`) and P4 (the
+Status: built 2026-11-28 (P8a: 5d65ad4 kinds, 5947369 ranges, 8fa893f seek and speed, 7854510 cue, ba47915 rollup,
+6e9abf9 query, 51be47f landmark play and trace; P8b: 9b8ad51 the view, 88c5167 fast-forward, then go to, the overview
+frame, tests and docs). See "As built" at the end; the by-eye checks on the device are still to do. Was: ready, 2026-11-27. Depends on P3 (full history rows, lens verdicts, replan, `skipped_by`) and P4 (the
 module's TRANSPORT bank, the clock as a module, tokens, the legibility test). Independent of P5 to P7; uses P7's
 `SILENT` landmarks when P7 exists. Product spec: DESIGN 5.6 (timeline) and 5.12 (the tape). View mockup:
 `docs/mockups/module.html?tape=1` (exploring) and `?play=1` (playing).
@@ -378,3 +380,42 @@ The collector keeps 14 days; the screen 7. P8c would let the tape scroll into th
 the hello line gains `oldest`; the page draws the span between the collector's `oldest` and the screen's as
 `ON COLLECTOR`; cueing there asks the engine to fetch the range (`stream --since --until`, a new `--until` flag)
 into a scratch in-memory store and play from it. Designed so P8 does not foreclose it; not built in P8.
+
+## As built (differences from the text above, and why)
+
+1. **Added during the build, at the owner's request**: (a) **fast-forward through quiet**: a playback jumps over
+   stretches with nothing to show (nothing due for 2 s of playback and 1 s since the last entry appeared; it lands
+   0.75 s before the next entry, or at the end), event `playback{state: skip, skip_from, skip_to}`, shown as
+   `FF +2H14` on TL-1, a row in the counter box and a flash on the tape; preference `skip_quiet`, default on, a
+   `SKIP QUIET` key on the tape. (b) **Go to a date and time**: `GO TO` (or `G`) opens a date-and-time field;
+   going centres the view on that minute and cues around it. (c) **The overview strip** (`RECORD`) under the tracks:
+   the whole record with a draggable **frame** for the visible span; drag to move, drag an edge to resize to any span
+   between the zoom steps (no zoom key lit then), tap outside the frame to jump. `N` returns to now; at the live
+   edge, zooming keeps now in view (zooming around the middle drifted the view into the unrecorded past).
+2. **`play_range`, not a new `start_playback` signature**: `start_playback(window_s, ...)` stays (the TUI, the away
+   return and the web call it) and wraps `play_range(t0, t1, ...)`. Window keys, away and trace keep their length;
+   only cues and landmarks are clamped to the record.
+3. **A second rollup at ten minutes** (`rollup10`): the per-minute rollup alone answered a week of the synthetic 5M-row
+   store in 0.9 s (grouping 700,000 rows). Slices are whole grains: under 2 h of span from the entries, up to 2 days
+   from the minute rollup, beyond from the ten-minute one. Measured on the worst case (23 sources, every minute,
+   5M rows): 7D 100-130 ms, 3D 50 ms, 24H 150-180 ms, 15M 20 ms; the one-time build about 8 s per table. A new test
+   tier, `pytest -m slow`, holds the week at under 300 ms.
+4. **Rare errors** are found only when the range holds at most 20,000 errors (counted from the rollup first); a range
+   with more has nothing rare enough to look for, and skipping the read keeps the budget.
+5. **Muted counts** come from the same grouped read (a flag column), not a second scan.
+6. **The tape is 296 px tall** (268 under 700 px of glass), not 150: the mockup's rows (head, tracks, overview, marks,
+   cue line) with 30-32 px keys do not fit in 150. The lanes are squeezed to the remaining height rather than
+   reduced in number, so no stream is cut off; they return to full height when the tape closes.
+7. **The counter box names the top family**, not the top source: the tape's data is per family (sources would make
+   the reply many times larger). The top sources of what a playback left out are named, from `skipped_by`.
+8. **Landmark notches** are DOM buttons (24 px hit area) on the rail; desk events are cream ticks drawn on the canvas
+   under the baseline and listed in MARKS. Trace first and last appearance are landmarks of type `trace`.
+9. **Keys** `G` (go to) and `N` (now) were added; while the tape is open it captures its keys first, so `L` is live
+   there (the lens key elsewhere) and Escape closes the tape before it would leave the screensaver.
+10. **Not built**: P7's `SILENT` landmarks (P7 does not exist yet; the type is drawn when it appears), and the
+    annunciator's cue (P7). P8c as designed.
+11. **To do on the device**: reading density at saver distance, the touch handles and the frame by finger, the paging
+    cut while following, and the acceptance walk of section 10. **Deploy**: the collector must be redeployed (step 1:
+    burst kinds and `alm:gap`); the screen's history gains the rollups and two partial indexes on first start (back up
+    first).
+
