@@ -184,7 +184,7 @@ def test_desk_events_go_to_history_and_never_to_the_live_view(clock):
     e.desk("opened", "screensaver opened")
     e.desk("input", "input after 12m quiet (touch)")
     e.desk("dismissed", "dismissed by edge swipe from right (touch)")
-    rows = h.between(0, 1e12)
+    rows = h.rows(0, 1e12)
     assert [(r[1], r[2]) for r in rows] == [("info", "desk"), ("warn", "desk"), ("warn", "desk")]
     assert not e.streams and not e.flagged                       # not shown live, not banked
     assert q.empty()                                              # nothing broadcast to any renderer
@@ -197,7 +197,7 @@ def test_desk_rejects_unknown_kinds_empty_and_oversize_details(clock):
     e.desk("exploit", "x"); e.desk("input", ""); e.desk("input", "   "); e.desk("input", None); e.desk(None, "x")
     assert h.count() == 0
     e.desk("input", "a\n\nb   c" + "x" * 1000)
-    msg = h.between(0, 1e12)[0][3]
+    msg = h.rows(0, 1e12)[0][3]
     assert "\n" not in msg and len(msg) == 200
 
 

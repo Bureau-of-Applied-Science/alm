@@ -171,7 +171,7 @@ def test_snapshot_without_history_has_no_timeline(tmp_path, browser):
 def desk_rows(server):
     time.sleep(0.6)                                                  # history writes are flushed every 250ms
     h = History(server.db)
-    rows = [r for r in h.between(0, 1e12) if r[2] == "desk"]
+    rows = [r for r in h.rows(0, 1e12) if r[2] == "desk"]
     h.close()
     return rows
 

@@ -177,7 +177,7 @@ async def test_banked_live_entries_replay_after_stop(eng, clock):
 def test_history_still_stores_live_entries_during_playback(eng, clock):
     eng.start_playback(300)
     eng.ingest("info", "s", "stored though hidden")
-    assert any(r[3] == "stored though hidden" for r in eng.history.between(0, 1e12))
+    assert any(r[3] == "stored though hidden" for r in eng.history.rows(0, 1e12))
 
 
 def test_filter_is_respected_during_playback(eng, clock):
@@ -226,6 +226,29 @@ def test_away_return_is_warn_error_playback_since_leaving(eng, clock):
     assert pb.window_s == pytest.approx(600, abs=1)
     assert [r[3] for r in pb._plan] == ["important while away"]
     assert eng.flagged == []
+
+
+def test_a_replayed_pattern_feed_entry_keeps_its_kind_family_and_fields_and_is_explained_by_its_rule(eng, clock):
+    eng.history.add(clock.wall() - 120, "warn", "postfix/smtpd", "NOQUEUE: reject: RCPT from x[198.51.100.7]",
+                    "postfix", {"ip": "198.51.100.7"}, "mail", "feed:postfix:0")
+    eng.start_playback(300)
+    clock.t += 31
+    eng._playback_tick()
+    (s,) = eng.streams
+    assert (s.replay, s.kind, s.family, dict(s.fields)) == (True, "feed:postfix:0", "mail", {"ip": "198.51.100.7"})
+    spawn = [x for x in events(eng) if x["type"] == "spawn"][0]
+    assert (spawn["family"], spawn["kind"]) == ("mail", "feed:postfix:0")
+    ex = eng.explain(s)
+    assert ex["by"] == "feed" and ex["what"].startswith("The mail server refused")
+
+
+def test_banked_entries_replay_with_their_kind(eng, clock):
+    from alm.entry import Entry
+    eng.start_playback(300)
+    eng.ingest_entry(Entry("warn", "postfix/smtpd", "NOQUEUE: reject", None, "postfix", family="mail",
+                           kind="feed:postfix:0"))
+    (ts, e), = eng.flagged
+    assert e.kind == "feed:postfix:0" and e.family == "mail"
 
 
 # ---- helpers shared with the TUI -----------------------------------------------------------------

@@ -103,9 +103,8 @@ def lookup(history, source: str, message: str) -> dict:
 
 def lookup_kind(kind: str) -> dict | None:
     """The explanation a pattern feed ships on its rule (`feed:<name>:<index>`), or None. Pattern feeds arrive
-    already explained (docs/spec/P2b-pattern-feeds.md); entries from Python feeds use `lookup`.
-    Known gap until P3: replays rebuild streams from history rows, which do not carry the kind yet, so a replayed
-    pattern-feed entry falls back to `lookup`."""
+    already explained (docs/spec/P2b-pattern-feeds.md); entries from Python feeds use `lookup`. Replayed streams
+    carry their row's kind (P3), so a replayed pattern-feed entry is explained by its rule too."""
     parts = kind.split(":")
     if len(parts) != 3 or parts[0] != "feed" or not parts[2].isdigit():
         return None

@@ -21,8 +21,8 @@ def test_seed_writes_a_day_of_history_oldest_first_and_is_deterministic():
     a, b = History(":memory:"), History(":memory:")
     n = demo.seed(a, NOW)
     assert demo.seed(b, NOW) == n and n > 3000
-    rows = a.between(NOW - 86400, NOW)
-    assert rows == b.between(NOW - 86400, NOW)
+    rows = a.rows(NOW - 86400, NOW)
+    assert rows == b.rows(NOW - 86400, NOW)
     assert rows[0][0] < NOW - 23 * 3600 and rows[-1][0] > NOW - 60
     assert {r[1] for r in rows} == {"info", "warn", "error"}
 
@@ -30,7 +30,7 @@ def test_seed_writes_a_day_of_history_oldest_first_and_is_deterministic():
 def test_every_address_is_a_documentation_address():
     h = History(":memory:")
     demo.seed(h, NOW)
-    for _, _, _, msg in h.between(0, NOW + 1):
+    for msg in (r.message for r in h.rows(0, NOW + 1)):
         for m in IPS.findall(msg):
             assert any(ipaddress.ip_address(m) in net for net in DOC), msg
 
@@ -39,7 +39,7 @@ def test_every_demo_entry_has_a_shipped_explanation():
     h = History(":memory:")
     explain.load_catalogue(h)
     demo.seed(h, NOW)
-    missing = {explain.signature(s, m)[0] for _, _, s, m in h.between(0, NOW + 1)
+    missing = {explain.signature(s, m)[0] for _, _, s, m, *_ in h.rows(0, NOW + 1)
                if not explain.lookup(h, s, m)["found"]}
     assert not missing, sorted(missing)[:5]
 

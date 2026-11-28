@@ -9,12 +9,32 @@ from __future__ import annotations
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Mapping, NamedTuple, Optional, Sequence
 
-from alm.entry import EMPTY, fields_json
+from alm.entry import EMPTY, fields_from, fields_json
 
 MAX_MESSAGE = 4000
-Row = tuple[float, str, str, str]       # epoch, level, source, message (feed and fields are stored, read in P3)
+
+
+class Row(NamedTuple):
+    """One stored entry, read back whole (P3). The first four stay positional (t, level, source, message), so code
+    that indexes rows is unchanged; `family` is filled from the source for rows stored before families existed."""
+    t: float
+    level: str
+    source: str
+    message: str
+    feed: str = ""
+    family: str = ""
+    kind: str = ""
+    fields: Mapping = EMPTY
+
+
+def as_row(r) -> Row:
+    """A Row from a Row or a plain (t, level, source, message[, ...]) tuple (tests, the demo, add_many)."""
+    return r if isinstance(r, Row) else Row(*r)
+
+
+TRACE_FIELDS = ("ip", "user", "path")
 
 
 # columns added after the first release, each by an additive migration on open (P2a: feed, fields; P2b: family, kind)
@@ -28,6 +48,21 @@ def add_columns(db: sqlite3.Connection, table: str, columns: dict[str, str]) -> 
     for name, decl in columns.items():
         if name not in have:
             db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+
+
+def _row(r: tuple) -> Row:
+    t, level, source, message, feed, family, kind, fields = r
+    if not family:
+        from alm.feeds.journal import family_for_source
+        family = family_for_source(source)
+    return Row(t, level, source, message, feed, family, kind, fields_from(fields) if fields else EMPTY)
+
+
+def has_json1() -> bool:
+    try:
+        return sqlite3.connect(":memory:").execute("SELECT json_extract('{\"a\":1}', '$.a')").fetchone()[0] == 1
+    except sqlite3.OperationalError:
+        return False
 
 
 class History:
@@ -53,15 +88,19 @@ class History:
                          "what TEXT NOT NULL, why TEXT NOT NULL, by TEXT NOT NULL, created REAL NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS cursors(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self._db.commit()
-        self._buf: list[Row] = []
+        self._buf: list[tuple] = []
         self._cur: dict[str, str | None] = {}       # pending cursor writes, committed with the entries
 
     def add(self, t: float, level: str, source: str, message: str, feed: str = "", fields=EMPTY,
             family: str = "", kind: str = "") -> None:
         self._buf.append((float(t), level, source, message[:MAX_MESSAGE], feed, fields_json(fields), family, kind))
 
-    def add_many(self, rows: Iterable[Row]) -> None:
-        self._buf.extend((float(t), l, s, m[:MAX_MESSAGE], "", "", "", "") for t, l, s, m in rows)
+    def add_many(self, rows: Iterable[Sequence]) -> None:
+        """Rows as 4-tuples (t, level, source, message) or whole (Row order: ..., feed, family, kind, fields)."""
+        for r in rows:
+            r = as_row(r)
+            self._buf.append((float(r.t), r.level, r.source, r.message[:MAX_MESSAGE], r.feed, fields_json(r.fields),
+                              r.family, r.kind))
 
     # -- sync cursors: where each source's follower stopped (journal cursor, or last epoch for files) ----------
     def get_cursor(self, key: str) -> str | None:
@@ -92,13 +131,37 @@ class History:
             self._db.commit()
             return len(buf)
 
-    def between(self, t0: float, t1: float, flagged_only: bool = False) -> list[Row]:
+    def rows(self, t0: float, t1: float, *, levels: Optional[Sequence[str]] = None,
+             trace: Optional[tuple[str, str]] = None, limit: Optional[int] = None) -> list[Row]:
+        """Entries with t0 <= t <= t1, in time order, read back whole.
+
+        `levels` keeps only those levels (in SQL). `trace=(field, value)` keeps rows whose fields hold that value
+        (field one of TRACE_FIELDS), using SQLite's JSON1 `json_extract`: instant over a day on a small store; over
+        a full 5M-row store it scans the time range (seconds), acceptable for an explicit action."""
         self.flush()
-        q = "SELECT t, level, source, message FROM entries WHERE t >= ? AND t <= ?"
-        if flagged_only:
-            q += " AND level IN ('warn','error')"
+        q = ("SELECT t, level, source, message, feed, family, kind, fields FROM entries WHERE t >= ? AND t <= ?")
+        args: list = [t0, t1]
+        if levels is not None:
+            levels = [l for l in levels if isinstance(l, str)]
+            q += " AND level IN (" + ",".join("?" * len(levels)) + ")" if levels else " AND 0"
+            args += levels
+        if trace is not None:
+            field, value = trace
+            if field not in TRACE_FIELDS:
+                return []
+            q += f" AND fields != '' AND CAST(json_extract(fields, '$.{field}') AS TEXT) = ?"
+            args.append(str(value))
+        q += " ORDER BY t, rowid"
+        if limit is not None:
+            q += " LIMIT ?"
+            args.append(int(limit))
         with self._lock:
-            return self._db.execute(q + " ORDER BY t, rowid", (t0, t1)).fetchall()
+            raw = self._db.execute(q, args).fetchall()
+        return [_row(r) for r in raw]
+
+    def between(self, t0: float, t1: float, flagged_only: bool = False) -> list[Row]:
+        """Alias of `rows` kept for one phase (P3); in-tree callers use `rows`."""
+        return self.rows(t0, t1, levels=("warn", "error") if flagged_only else None)
 
     def prune(self, now: float) -> int:
         self.flush()

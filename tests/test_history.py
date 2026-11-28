@@ -12,9 +12,9 @@ def test_roundtrip_ordering_and_window():
     h = History(":memory:")
     for t, lvl in [(30, "info"), (10, "error"), (20, "warn"), (40, "info")]:
         h.add(t, lvl, "s", f"m{t}")
-    assert [r[0] for r in h.between(0, 100)] == [10, 20, 30, 40]
-    assert [r[0] for r in h.between(15, 35)] == [20, 30]
-    assert [r[1] for r in h.between(0, 100, flagged_only=True)] == ["error", "warn"]
+    assert [r[0] for r in h.rows(0, 100)] == [10, 20, 30, 40]
+    assert [r[0] for r in h.rows(15, 35)] == [20, 30]
+    assert [r[1] for r in h.rows(0, 100, levels=("warn", "error"))] == ["error", "warn"]
 
 
 def test_duplicates_are_ignored():
@@ -29,7 +29,7 @@ def test_prune_respects_retention():
     h = History(":memory:", keep_s=100)
     h.add(1000, "info", "s", "old"); h.add(1950, "info", "s", "recent")
     assert h.prune(now=2000) == 1
-    assert [r[3] for r in h.between(0, 9999)] == ["recent"]
+    assert [r[3] for r in h.rows(0, 9999)] == ["recent"]
 
 
 def test_prune_row_cap_drops_oldest_first():
@@ -37,19 +37,19 @@ def test_prune_row_cap_drops_oldest_first():
     for t in (10, 20, 30, 40, 50):
         h.add(t, "info", "s", f"m{t}")
     assert h.prune(60) == 2
-    assert [r[0] for r in h.between(0, 100)] == [30, 40, 50]
+    assert [r[0] for r in h.rows(0, 100)] == [30, 40, 50]
 
 
 def test_persists_across_reopen(tmp_path):
     p = tmp_path / "h.db"
     h = History(p); h.add(1, "error", "s", "kept"); h.close()
-    assert [r[3] for r in History(p).between(0, 10)] == ["kept"]
+    assert [r[3] for r in History(p).rows(0, 10)] == ["kept"]
 
 
 def test_oversize_message_is_capped():
     h = History(":memory:")
     h.add(1, "info", "s", "x" * 100_000)
-    assert len(h.between(0, 2)[0][3]) == 4000
+    assert len(h.rows(0, 2)[0][3]) == 4000
 
 
 def test_engine_stores_everything_even_what_sampling_and_presence_drop(clock):
@@ -61,7 +61,7 @@ def test_engine_stores_everything_even_what_sampling_and_presence_drop(clock):
     e.ingest("error", "s", "while away")
     e.set_filter("warn")
     e.ingest("info", "s", "filtered out")
-    msgs = {r[3] for r in h.between(0, 1e12)}
+    msgs = {r[3] for r in h.rows(0, 1e12)}
     assert {"i0", "i39", "while away", "filtered out"} <= msgs
 
 
@@ -69,7 +69,7 @@ def test_engine_uses_source_epoch_when_given(clock):
     h = History(":memory:")
     e = RainEngine(mock=False, history=h)
     s = e.ingest("error", "s", "stamped", ts=1_700_000_000.0)
-    assert h.between(1_699_999_999, 1_700_000_001)[0][3] == "stamped"
+    assert h.rows(1_699_999_999, 1_700_000_001)[0][3] == "stamped"
     assert s.ts.count(":") == 2                           # display label derived from the epoch
 
 
@@ -79,7 +79,7 @@ def test_engine_stamps_arrival_when_source_has_no_epoch(clock):
     e.ingest("error", "s", "no stamp")
     e.ingest("error", "s", "label only", ts="12:00:00")
     t = clock.wall()
-    assert {r[3] for r in h.between(t - 1, t + 1)} == {"no stamp", "label only"}
+    assert {r[3] for r in h.rows(t - 1, t + 1)} == {"no stamp", "label only"}
 
 
 def test_record_stores_without_displaying_or_alerting(clock):
@@ -114,7 +114,7 @@ async def test_journal_first_sync_loads_the_backlog_into_history_only(monkeypatc
             break
     await cancel_and_reap(t)
     assert seen[0][seen[0].index("--since") + 1] == "24 hours ago"      # no cursor yet: first-run window
-    assert [r[3] for r in h.between(0, 2e9) if r[2] == "x"] == [f"old {i}" for i in range(5)]
+    assert [r[3] for r in h.rows(0, 2e9) if r[2] == "x"] == [f"old {i}" for i in range(5)]
     assert not [s for s in e.streams if s.message.startswith("old")]      # history only, nothing displayed
     assert h.get_cursor("journal:local") == "c4"
 
@@ -129,7 +129,7 @@ def test_an_old_history_file_gains_feed_and_fields_and_keeps_its_rows(tmp_path):
     db.commit(); db.close()
     h = History(path)
     h.add(2.0, "warn", "sshd", "new row", "sshd", {"ip": "198.51.100.7", "port": 22})
-    assert h.between(0, 10) == [(1.0, "warn", "sshd", "old row"), (2.0, "warn", "sshd", "new row")]
+    assert [r[:4] for r in h.rows(0, 10)] == [(1.0, "warn", "sshd", "old row"), (2.0, "warn", "sshd", "new row")]
     rows = sqlite3.connect(path).execute("SELECT message, feed, fields FROM entries ORDER BY t").fetchall()
     assert rows == [("old row", "", ""), ("new row", "sshd", '{"ip":"198.51.100.7","port":22}')]
     History(path)                                       # opening again migrates nothing twice
@@ -146,3 +146,45 @@ def test_the_engine_stores_an_entrys_feed_and_fields():
     rows = e.history._db.execute("SELECT message, feed, fields FROM entries ORDER BY t").fetchall()
     assert rows == [("Invalid user x from 198.51.100.7 port 22", "sshd", '{"ip":"198.51.100.7","port":22}'),
                     ("quiet asset", "caddy", '{"verb":"loaded"}')]
+
+
+# ---- P3: rows read back whole ------------------------------------------------------------------
+def test_json1_is_available():
+    from alm.history import has_json1
+    assert has_json1(), "SQLite JSON1 is missing: History.rows(trace=) needs json_extract"
+
+
+def test_rows_come_back_whole_and_index_like_before():
+    from alm.history import Row
+    h = History(":memory:")
+    h.add(1.0, "warn", "postfix/smtpd", "NOQUEUE: reject", "postfix", {"ip": "198.51.100.7"}, "mail", "feed:postfix:2")
+    h.add(2.0, "info", "CRON", "job ran")                          # stored with no family: guessed from the source
+    a, b = h.rows(0, 10)
+    assert isinstance(a, Row) and a[:4] == (1.0, "warn", "postfix/smtpd", "NOQUEUE: reject")
+    assert (a.feed, a.family, a.kind, dict(a.fields)) == ("postfix", "mail", "feed:postfix:2", {"ip": "198.51.100.7"})
+    assert b.family == "jobs" and dict(b.fields) == {}
+    with pytest.raises(TypeError):
+        a.fields["ip"] = "x"                                       # read-only
+
+
+def test_rows_filter_by_level_and_by_traced_field():
+    h = History(":memory:")
+    h.add(1.0, "warn", "sshd", "a", "sshd", {"ip": "198.51.100.7", "user": "root"})
+    h.add(2.0, "info", "sshd", "b", "sshd", {"ip": "198.51.100.8"})
+    h.add(3.0, "error", "caddy", "c", "caddy", {"ip": "198.51.100.7", "status": 500})
+    h.add(4.0, "info", "caddy", "d")
+    assert [r.message for r in h.rows(0, 9, levels=("warn", "error"))] == ["a", "c"]
+    assert [r.message for r in h.rows(0, 9, levels=())] == []
+    assert [r.message for r in h.rows(0, 9, trace=("ip", "198.51.100.7"))] == ["a", "c"]
+    assert [r.message for r in h.rows(0, 9, trace=("user", "root"))] == ["a"]
+    assert h.rows(0, 9, trace=("status", "500")) == []            # only ip, user, path can be traced
+    assert [r.message for r in h.rows(0, 9, limit=2)] == ["a", "b"]
+    assert [r.message for r in h.between(0, 9, flagged_only=True)] == ["a", "c"]   # alias for one phase
+
+
+def test_add_many_takes_four_or_eight_tuples():
+    from alm.history import Row
+    h = History(":memory:")
+    h.add_many([(1.0, "info", "x", "short"), Row(2.0, "warn", "y", "whole", "f", "web", "k", {"path": "/a"})])
+    a, b = h.rows(0, 9)
+    assert a.message == "short" and (b.family, b.kind, dict(b.fields)) == ("web", "k", {"path": "/a"})

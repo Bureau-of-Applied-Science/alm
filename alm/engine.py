@@ -13,11 +13,11 @@ from __future__ import annotations
 import asyncio
 import random
 import time
-from dataclasses import dataclass
-from typing import Optional, Union
+from dataclasses import dataclass, field
+from typing import Mapping, Optional, Union
 
 from alm.burst import BurstDetector
-from alm.entry import Entry
+from alm.entry import EMPTY, Entry
 from alm.feed import infer
 from alm.history import History
 from alm.playback import WINDOWS, Playback
@@ -115,6 +115,8 @@ class Stream:
     frozen_elapsed: float = 0.0
     held_elapsed: Optional[float] = None  # set while the timeline is paused: the stream stands still, its clock too
     kind: str = ""                        # a pattern feed's explanation signature (feed:<name>:<rule>), else empty
+    family: str = "app"                   # one of entry.FAMILIES (DESIGN 4.9)
+    fields: Mapping = field(default_factory=lambda: EMPTY)   # the entry's structured facts (trace reads them)
 
     def elapsed(self, now: float) -> float:
         if self.caught:
@@ -146,7 +148,7 @@ class Stream:
         return {
             "id": self.id, "level": self.level, "source": self.source,
             "message": self.message, "ts": self.ts, "duration": self.duration,
-            "replay": self.replay, "caught": self.caught,
+            "replay": self.replay, "caught": self.caught, "family": self.family, "kind": self.kind,
             "elapsed": self.elapsed(now),
             "dismiss_elapsed": (self.frozen_elapsed if self.dismiss_start is not None else None),
         }
@@ -176,7 +178,7 @@ class RainEngine:
         self.next_id = 0
         self.present = True
         self.level_filter = "all"
-        self.flagged: list[tuple[str, str, str, str]] = []
+        self.flagged: list[tuple[str, Entry]] = []   # banked warn/error: (time label, entry), replayed on return
         self._subscribers: list[asyncio.Queue] = []
         self._spawn_task: Optional[asyncio.Task] = None
         self._reap_task: Optional[asyncio.Task] = None
@@ -227,7 +229,7 @@ class RainEngine:
             else:
                 level, source, message, ts = make_entry()
                 if level in ("warn", "error"):
-                    self.flagged.append((level, source, message, ts))
+                    self.flagged.append((ts, infer(level, source, message, None)))
                     self._broadcast({"type": "flagged_count", "count": len(self.flagged)})
                 delay = random.uniform(0.9, 2.2)
             await asyncio.sleep(delay)
@@ -262,12 +264,13 @@ class RainEngine:
         self.streams = keep
 
     def _add_stream(self, level: str, source: str, message: str, ts: str, replay: bool = False,
-                    kind: str = "") -> Stream:
+                    kind: str = "", family: str = "app", fields: Mapping = EMPTY) -> Stream:
         self.next_id += 1
         duration = (ENTRY_BASE_DURATION_S + min(len(message), 110) * ENTRY_LENGTH_COEF_S) * (1.15 if replay else 1.0)
         s = Stream(
             id=self.next_id, level=level, source=source, message=message, ts=ts,
-            spawn_time=time.monotonic(), duration=duration, replay=replay, kind=kind,
+            spawn_time=time.monotonic(), duration=duration, replay=replay, kind=kind, family=family or "app",
+            fields=fields,
         )
         if self._held:
             s.held_elapsed = 0.0
@@ -275,6 +278,7 @@ class RainEngine:
         self._broadcast({
             "type": "spawn", "id": s.id, "level": s.level, "source": s.source,
             "message": s.message, "ts": s.ts, "duration": s.duration, "replay": s.replay,
+            "family": s.family, "kind": s.kind,
         })
         return s
 
@@ -338,14 +342,14 @@ class RainEngine:
             self._tokens -= 1.0
         if not self.present or self.playback is not None or self.live_paused:
             if level in ("warn", "error"):                     # bank: away, paused, or a timeline is playing ("N live since")
-                self.flagged.append((level, source, message, ts))
+                self.flagged.append((ts, e))
                 self._broadcast({"type": "flagged_count", "count": len(self.flagged), "reason": self._flag_reason()})
             return None
         if self.level_filter != "all" and self.level_filter != level:
             return None
         if len(self.streams) >= MAX_ACTIVE:
             return None
-        return self._add_stream(level, source, message, ts, kind=e.kind)
+        return self._add_stream(level, source, message, ts, kind=e.kind, family=e.family, fields=e.fields)
 
     def _flag_reason(self) -> str:
         if self.playback is not None and self.present:
@@ -376,7 +380,7 @@ class RainEngine:
         wall = time.time()
         if self.history is None or self.playback is not None or wall - self._paused_wall < CATCHUP_MIN_S:
             return False
-        rows = self.history.between(self._paused_wall, wall)
+        rows = self.history.rows(self._paused_wall, wall)
         self.flagged.clear()                                   # they are in the replay; do not show them twice
         self._broadcast({"type": "flagged_count", "count": 0})
         pb = Playback(rows, self._paused_wall, wall, time.monotonic())
@@ -390,9 +394,10 @@ class RainEngine:
         self._broadcast({"type": "flagged_count", "count": 0})
 
         async def run() -> None:
-            for level, source, message, ts in queue:
+            for ts, e in queue:
                 if len(self.streams) < MAX_ACTIVE:
-                    self._add_stream(level, source, message, ts, replay=True)
+                    self._add_stream(e.level, e.source, e.message, ts, replay=True, kind=e.kind, family=e.family,
+                                     fields=e.fields)
                 await asyncio.sleep(0.55)
 
         asyncio.create_task(run())
@@ -480,7 +485,7 @@ class RainEngine:
         if self.playback is not None:
             self.stop_playback(replay_live=False)
         wall = time.time()
-        rows = self.history.between(wall - window_s, wall, flagged_only)
+        rows = self.history.rows(wall - window_s, wall, levels=("warn", "error") if flagged_only else None)
         self._begin_playback(Playback(rows, wall - window_s, wall, time.monotonic(), flagged_only=flagged_only))
         return True
 
@@ -532,13 +537,14 @@ class RainEngine:
         if pb is None:
             return
         now = time.monotonic()
-        for epoch, level, source, message in pb.step(now):
-            if self.level_filter != "all" and self.level_filter != level:
+        for r in pb.step(now):
+            if self.level_filter != "all" and self.level_filter != r.level:
                 continue
             if len(self.streams) >= MAX_ACTIVE:
                 pb.note_dropped()
                 continue
-            self._add_stream(level, source, message, self.fmt_ts(epoch, today_only=False), replay=True)
+            self._add_stream(r.level, r.source, r.message, self.fmt_ts(r.t, today_only=False), replay=True,
+                             kind=r.kind, family=r.family, fields=r.fields)
         if pb.done:
             self.stop_playback(state="end")
 

@@ -341,7 +341,7 @@ async def test_time_resume_skips_what_history_already_has(monkeypatch):
             break
         await _REAL_SLEEP(0.02)
     await cancel_and_reap(t)
-    assert [r[3] for r in e.history.between(0, now + 1)] == ["b"]
+    assert [r[3] for r in e.history.rows(0, now + 1)] == ["b"]
     assert float(e.history.get_cursor("k")) == now - 4000
 
 

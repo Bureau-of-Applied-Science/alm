@@ -10,7 +10,7 @@ import re
 from collections import Counter
 from typing import Optional
 
-from alm.history import Row
+from alm.history import Row, as_row
 
 WINDOWS = {"5m": 300, "30m": 1800, "1h": 3600, "6h": 21600, "12h": 43200, "24h": 86400}
 # (window seconds, playback seconds), DESIGN 8. Other windows (away-replay) interpolate between these.
@@ -121,6 +121,7 @@ class Playback:
         self.flagged_only = flagged_only
         self.kind = "timeline"                                 # or "catchup": the replay that follows a live pause
         self.budget = budget
+        rows = [as_row(r) for r in rows]
         self.paused = False
         self._paused_v = v_start
         self.shown = 0
