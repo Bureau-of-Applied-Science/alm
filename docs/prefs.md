@@ -14,3 +14,4 @@ the WebSocket action `set_pref{key, value}` (ARCHITECTURE 6).
 | `lenses` | lenses | L1 ALL, L2 WATCH, L3 SECURITY, L4 QUIET | see DESIGN 5.11 and `alm/lenses.py` | Lens definitions: the built-ins L1-L4 plus your own, L5-L9. |
 | `replay_badge` | choice | `"mixed"` | `mixed`, `always` | REPLAY tag on replayed streams: only where live and replayed share the glass, or always. |
 | `module_fold_s` | int | `6` | 3 to 30 | Seconds before the control module folds itself. |
+| `skip_quiet` | bool | `true` | true, false | Playback fast-forwards through stretches with nothing to show, the clock showing the jump (P8). |

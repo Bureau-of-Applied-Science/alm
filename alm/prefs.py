@@ -35,6 +35,8 @@ PREFS: dict[str, Pref] = {p.key: p for p in (
     Pref("replay_badge", "choice", "mixed", ("mixed", "always"),
          doc="REPLAY tag on replayed streams: only where live and replayed share the glass, or always."),
     Pref("module_fold_s", "int", 6, bounds=(3, 30), doc="Seconds before the control module folds itself."),
+    Pref("skip_quiet", "bool", True,
+         doc="Playback fast-forwards through stretches with nothing to show, the clock showing the jump (P8)."),
 )}
 
 

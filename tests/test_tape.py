@@ -408,3 +408,33 @@ def test_landmark_play_centres_on_the_moment(eng, clock):
     pb = eng.playback
     assert (pb.kind, pb.v_start, pb.v_end) == ("landmark", w - 1150, w - 850)
     assert not eng.landmark_play("x", 300) and not eng.landmark_play(w, -1)
+
+
+# ---- fast-forward through quiet (asked for during P8) ----------------------------------------------------------
+def test_playback_fast_forwards_through_quiet_and_says_how_far(eng, clock):
+    w = clock.wall()
+    for t in (w - 3500, w - 3490, w - 600):                              # two early, then fifty quiet minutes
+        eng.history.add(t, "error", "sshd", f"e{t}", "sshd", {}, "security")
+    eng.history.flush()
+    eng.start_playback(3600)                                             # 90 s at 40x
+    play_through(eng, clock, 3)                                          # the first two appear
+    assert len(spawned(eng)) == 2
+    drain(eng)
+    play_through(eng, clock, 2.5)                                        # a breath of quiet, then the jump
+    evs = drain(eng)
+    skips = [x for x in evs if x["type"] == "playback" and x["state"] == "skip"]
+    assert skips[0]["skip_to"] == pytest.approx(w - 600 - 0.75 * 40)   # 1 h in 90 s: 40x
+    assert skips[0]["virtual_now"] == pytest.approx(skips[0]["skip_to"], abs=1)
+    assert [x["message"] for x in evs if x["type"] == "spawn"] == [f"e{w - 600}"]   # within seconds, not after 70
+    assert skips[-1]["skip_to"] == pytest.approx(w)                      # and the empty tail is skipped to the end
+
+
+def test_fast_forward_is_a_preference(eng, clock):
+    w = clock.wall()
+    eng.history.add(w - 3500, "error", "sshd", "early")
+    eng.history.add(w - 600, "error", "sshd", "late")
+    eng.set_pref("skip_quiet", False)
+    eng.start_playback(3600)
+    play_through(eng, clock, 5)
+    assert not [x for x in drain(eng) if x.get("state") == "skip"]
+    assert eng.playback.virtual_now(clock.t) == pytest.approx(w - 3600 + 5 * eng.playback.rate)

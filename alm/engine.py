@@ -655,12 +655,17 @@ class RainEngine:
         if pb is None:
             return
         now = time.monotonic()
+        pb.skip_quiet = bool(self.prefs.get("skip_quiet", True))
         for r in pb.step(now):
             if self.readable() >= MAX_ACTIVE:
                 pb.note_dropped(r)
                 continue
             self._add_stream(r.level, r.source, r.message, self.fmt_ts(r.t, today_only=False), replay=True,
                              kind=r.kind, family=r.family, fields=r.fields)
+        if pb.last_skip is not None:                           # a fast-forward: re-anchor every clock, say how far
+            a, b = pb.last_skip
+            pb.last_skip = None
+            self._broadcast({**self._playback_event("skip"), "skip_from": a, "skip_to": b})
         if pb.done:
             self.stop_playback(state="end")
 

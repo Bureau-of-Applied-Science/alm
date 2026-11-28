@@ -25,6 +25,11 @@ SPEEDS = {"half": 0.5, "1": 1.0, "2": 2.0}
 REAL_MAX_S = 1800.0                 # 1:1 only for ranges of 30 minutes or less
 REAL_BUDGET = 1e9                   # at 1:1 everything plays; the screen's MAX_ACTIVE is the only limit
 KINDS = ("window", "range", "landmark", "trace", "catchup", "away")
+# Fast-forward through quiet (asked for during P8): when nothing is planned for a while, the head jumps ahead to just
+# before the next entry instead of sweeping empty time. A breath of quiet first, so the glass can settle.
+SKIP_QUIET_S = 2.0                  # real seconds until the next planned entry that make a stretch "quiet"
+SKIP_BREATH_S = 1.0                 # ...and at least this long since the last entry appeared
+SKIP_LEAD_S = 0.75                  # the head lands this long (real) before the next entry
 
 
 def speed_ok(speed, span_s: float) -> bool:
@@ -184,6 +189,9 @@ class Playback:
         self.kind = "window"                                   # why it plays: one of KINDS
         self.budget = REAL_BUDGET if speed == "real" else budget
         self.paused = False
+        self.skip_quiet = False                                # the engine sets the preference of the same name
+        self.last_skip: Optional[tuple[float, float]] = None   # (from, to) of the latest fast-forward, for the event
+        self._last_out = real_start
         self._paused_v = v_start
         self.shown = 0
         self.skipped = 0                                       # entries the clock passed that were not shown
@@ -312,6 +320,15 @@ class Playback:
             out.append(self._plan[self._i_plan])
             self._i_plan += 1
         self.shown += len(out)
+        if out:
+            self._last_out = now
+        elif self.skip_quiet and now - self._last_out >= SKIP_BREATH_S:
+            nxt = self._plan[self._i_plan][0] if self._i_plan < len(self._plan) else None
+            target = self.v_end if nxt is None else nxt - SKIP_LEAD_S * self.rate
+            if (target - vnow) / self.rate > SKIP_QUIET_S - SKIP_LEAD_S and target > vnow:
+                self.last_skip = (vnow, target)
+                self._place_head(target, now)
+                self._last_out = now
         return out
 
 

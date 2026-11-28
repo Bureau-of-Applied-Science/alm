@@ -34,6 +34,7 @@ async def test_tui_timeline_keys_cycle_pause_and_return_to_live():
     from alm.history import History
     h = History(":memory:")
     engine = RainEngine(mock=False, history=h)
+    engine.set_pref("skip_quiet", False)             # an empty window would otherwise fast-forward to its end at once
     await engine.start()
     app = LogRainApp(engine)
     async with app.run_test(size=(160, 40)) as pilot:
