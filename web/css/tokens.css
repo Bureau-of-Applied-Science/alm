@@ -1,0 +1,6 @@
+/* Colour and size tokens (DESIGN 4.7, 4.10). Every other sheet reads these. */
+:root{
+  --bg-void:#0b100d; --ink-primary:#58b264; --ink-dim:#64776a; --ink-faint:#4b5a4a; --ink-label:#a3b9a6;
+  --accent-info:#43a251; --accent-warn:#f2a73b; --accent-error:#ea5b34; --accent-debug:#6f8a76;
+  --accent-catch:#f4e6c4; --accent-replay:#e8b84a; --chassis-amber:#e0951f; --lane-line: rgba(255,255,255,0.035);
+}

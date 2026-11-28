@@ -1,0 +1,75 @@
+/* Layout, glass layers, lanes and streams. */
+*{box-sizing:border-box;}
+html,body{ margin:0; height:100%; width:100%;
+  background: radial-gradient(120% 140% at 15% -10%, #131b15 0%, var(--bg-void) 45%, #070a08 100%);
+  color:var(--ink-primary); font-family:'JetBrains Mono', monospace; overflow:hidden; }
+#app{ position:relative; height:100vh; width:100vw; display:flex; flex-direction:column; }
+/* atmosphere sits BENEATH everything: only the lane edge fade may dim text (DESIGN 4.6) */
+#app::before{ content:""; position:absolute; inset:0; pointer-events:none; z-index:0;
+  background: repeating-linear-gradient(to bottom, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px),
+    radial-gradient(120% 90% at 50% 50%, transparent 60%, rgba(0,0,0,0.25) 100%); }
+/* nameplate: the Bureau mark and model legend sit BEHIND the datafeed (below #lanes), like a plate on the chassis */
+#nameplate{ position:absolute; inset:0; z-index:0; pointer-events:none; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:2.2vmin; user-select:none; }
+#nameplate .bureau-mark{ width:min(46vw, 640px); height:auto; opacity:0.16; }
+#nameplate .legend{ font-family:'Space Grotesk', sans-serif; text-transform:uppercase; letter-spacing:0.42em; font-size:clamp(10px,1.5vmin,14px);
+  color:#c9740e; opacity:0.32; display:flex; gap:1.6em; align-items:center; padding-top:1.4vmin; border-top:1px solid rgba(201,116,14,0.35); }
+#nameplate .legend b{ font-weight:600; }
+header.chrome, #lanes, footer.status{ position:relative; }
+
+#lanes{ position:relative; z-index:1; flex:1; padding:4px 0; }
+.lane{ position:relative; height:100%; width:100%; border-bottom:1px solid var(--lane-line); overflow:hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 17%, black 83%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, black 17%, black 83%, transparent 100%); }
+.lanes-col{ display:flex; flex-direction:column; height:100%; }
+.stream{ position:absolute; top:50%; left:0; transform:translate(0,-50%); white-space:nowrap; font-size:13px;
+  letter-spacing:0.01em; display:flex; align-items:center; gap:8px; cursor:pointer; padding:0 4px; height:100%; }
+.stream:hover{ background:rgba(255,255,255,0.045); filter:brightness(1.25); }
+.stream .head{ font-weight:600; opacity:0.9; }
+.stream .src{ color:var(--ink-label); font-size:11px; opacity:0.9; }
+.stream .msg-wrap{ max-width:520px; overflow:hidden; position:relative; }
+.stream .msg-wrap.overflow{
+  -webkit-mask-image: linear-gradient(to right, black 0%, black 85%, transparent 100%);
+  mask-image: linear-gradient(to right, black 0%, black 85%, transparent 100%); }
+.stream .msg{ display:inline-block; white-space:nowrap; will-change:transform; }
+.stream.lvl-info .head{ color:var(--accent-info); }
+.stream.lvl-warn .head{ color:var(--accent-warn); }
+.stream.lvl-error .head{ color:var(--accent-error); }
+.stream.lvl-debug .head{ color:var(--accent-debug); }
+.stream.lvl-info .msg{ color:var(--ink-primary); text-shadow: 0 0 6px rgba(67,162,81,0.22), 5px 0 0 rgba(67,162,81,0.10), 10px 0 0 rgba(67,162,81,0.05); }
+.stream.lvl-warn .msg{ color:#f6cf8a; text-shadow: 0 0 6px rgba(242,167,59,0.25), 5px 0 0 rgba(242,167,59,0.14), 10px 0 0 rgba(242,167,59,0.06); }
+.stream.lvl-error .msg{ color:#f5a98a; text-shadow: 0 0 6px rgba(234,91,52,0.28), 5px 0 0 rgba(234,91,52,0.16), 10px 0 0 rgba(234,91,52,0.07); }
+.stream.lvl-debug .msg{ color:var(--ink-faint); }
+/* warn and error lines sit on a phosphor band, as on a CRT with the line highlighted; info and debug have none */
+.stream.lvl-warn{ background:linear-gradient(90deg, transparent, rgba(242,167,59,0.12) 5%, rgba(242,167,59,0.03) 85%, transparent); }
+.stream.lvl-error{ background:linear-gradient(90deg, transparent, rgba(234,91,52,0.20) 5%, rgba(234,91,52,0.05) 85%, transparent); }
+.stream.replay .head{ color:var(--accent-replay); }
+.stream.replay::before{ content:"REPLAY"; font-family:'Space Grotesk',sans-serif; font-size:9px; letter-spacing:0.12em;
+  color:var(--accent-replay); border:1px solid rgba(232,184,74,0.4); border-radius:4px; padding:1px 5px; margin-right:2px; opacity:0.85; }
+.stream.fresh{ animation: freshGlow 700ms ease-out; }
+@keyframes freshGlow{ 0%{ filter:brightness(1); box-shadow:0 0 0 rgba(255,255,255,0);} 25%{ filter:brightness(1.5); box-shadow:0 0 18px rgba(255,255,255,0.28);} 100%{ filter:brightness(1); box-shadow:0 0 0 rgba(255,255,255,0);} }
+.stream.caught{ background:rgba(244,230,196,0.07); box-shadow:0 0 0 1px rgba(244,230,196,0.35), 0 0 18px rgba(244,230,196,0.18); border-radius:6px; }
+.stream.caught .msg-wrap{ mask-image:none; -webkit-mask-image:none; max-width:none; }
+.stream.caught .msg{ text-shadow:none; }
+/* ghost: below the lens floor (DESIGN 5.11). Shape stays so density stays honest; it cannot be read or caught.
+   Exempt from the legibility floor (DESIGN 4.10) because it is marked .ghost: texture, not text. */
+.stream.ghost{ opacity:0.15; filter:blur(0.7px); pointer-events:none; background:none; }
+.stream.ghost .head, .stream.ghost .src{ visibility:hidden; }
+.stream.ghost.replay::before{ visibility:hidden; }
+/* trace: emphasis by addition (cream underline, the value glowing); the rest is desaturated, not dimmed */
+body.tracing .stream:not(.traced):not(.ghost):not(.caught){ filter:saturate(0.3); background:none; }
+body.tracing .stream.traced{ box-shadow:inset 0 -1px 0 rgba(244,230,196,0.55); }
+.stream .msg mark{ background:none; color:inherit; }
+body.tracing .stream.traced .msg mark{ color:var(--accent-catch); text-shadow:0 0 8px rgba(244,230,196,0.45); }
+
+.hidden{ display:none !important; }
+
+/* screensaver mode (?screensaver=1): no header chrome, interactive streams, cursor hides when calm.
+   Leaving is an inward edge swipe or Escape (see "screensaver exit" in the script). */
+body.ss{ touch-action:none; }
+body.ss.calm{ cursor:none; }
+body.ss header.chrome, body.ss #statusText{ display:none !important; }
+body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translateX(-50%); padding:0; z-index:12; }
+#ssOffline{ position:fixed; left:50%; bottom:3vh; transform:translateX(-50%); font:11px 'Space Grotesk',sans-serif;
+  letter-spacing:0.12em; text-transform:uppercase; color:var(--ink-faint); z-index:30; }
+

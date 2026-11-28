@@ -14,12 +14,29 @@ from typing import Optional
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
 from alm.playback import WINDOWS
 from alm.engine import RainEngine
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+# The page's own files (P4): served read-only from these folders of web/, nothing else, no listings.
+STATIC_DIRS = ("css", "js", "img", "fonts")
+TYPES = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml", ".woff2": "font/woff2",
+         ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".txt": "text/plain"}
+NO_CACHE = {"Cache-Control": "no-cache"}          # edits stay live on reload, as index.html always was
+
+
+def static_file(rel: str) -> Optional[Path]:
+    """The file under web/ that `rel` names, or None: only the static folders, only known types, never outside."""
+    parts = rel.split("/")
+    if not parts or parts[0] not in STATIC_DIRS or any(p in ("", ".", "..") or p.startswith(".") for p in parts):
+        return None
+    path = (WEB_DIR / rel).resolve()
+    root = WEB_DIR.resolve()
+    if root not in path.parents or not path.is_file() or path.suffix not in TYPES:
+        return None
+    return path
 
 
 def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
@@ -34,8 +51,8 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
             await engine.start()
 
     @app.get("/", response_class=HTMLResponse)
-    async def index() -> str:
-        return (WEB_DIR / "index.html").read_text()
+    async def index() -> HTMLResponse:
+        return HTMLResponse((WEB_DIR / "index.html").read_text(), headers=NO_CACHE)
 
     @app.get("/api/state")
     async def state(token: Optional[str] = Query(None)) -> dict:
@@ -123,5 +140,13 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
             forward_task.cancel()
             engine.unsubscribe(queue)
             engine.release_owner(owner)          # closing the window must not leave its catch frozen forever
+
+    # last, so it never shadows /api/state
+    @app.get("/{rel:path}", include_in_schema=False)
+    async def static(rel: str):
+        path = static_file(rel)
+        if path is None:
+            raise HTTPException(status_code=404)
+        return FileResponse(path, media_type=TYPES[path.suffix], headers=NO_CACHE)
 
     return app

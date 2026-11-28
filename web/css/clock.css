@@ -1,0 +1,46 @@
+/* TL-1, the playback clock. */
+/* timeline clock: a playback module on the chassis (DESIGN 4.7). Plate = Bureau amber/cream furniture; lit parts use the replay channel color. */
+#tlClock{ position:absolute; left:34px; bottom:46px; z-index:0; width:252px; padding:6px 9px 7px; border-radius:5px; pointer-events:none;
+  background:rgba(24,21,16,0.45); border:1px solid rgba(62,59,54,0.7); font-family:'Space Grotesk', sans-serif; opacity:0.62; }   /* behind #lanes: streams stay on top and legible */
+#tlClock::before, #tlClock::after{ content:""; position:absolute; top:5px; width:5px; height:5px; border-radius:50%;
+  background:radial-gradient(circle at 35% 35%, #6d655a, #2a261f); box-shadow:inset 0 0 0 1px rgba(0,0,0,0.5); }
+#tlClock::before{ left:5px; } #tlClock::after{ right:5px; }
+#tlClock .plate{ display:flex; justify-content:space-between; align-items:baseline; padding:0 12px 5px; font-size:9px;
+  letter-spacing:0.32em; text-transform:uppercase; color:#c9740e; }
+#tlClock .plate i{ font-style:normal; color:#7d6a52; letter-spacing:0.2em; }
+#tlClock .glass{ position:relative; padding:6px 9px 5px; background:rgba(11,10,8,0.5); border-radius:3px;
+  box-shadow:inset 0 0 0 1px #000, inset 0 2px 7px rgba(0,0,0,0.9), 0 1px 0 rgba(249,237,217,0.06); }
+#tlClock .readout{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+#tlClock .time{ font:500 24px 'JetBrains Mono', monospace; color:var(--chassis-amber); letter-spacing:0.04em; line-height:1;
+  text-shadow:0 0 5px rgba(224,149,31,0.25); font-variant-numeric:tabular-nums; }
+#tlClock .meta{ font:500 10.5px 'JetBrains Mono', monospace; letter-spacing:0.08em; color:#a8925f; white-space:nowrap; }
+#tlClock svg.strip{ display:block; width:100%; height:20px; margin-top:7px; }
+#tlClock .trk{ stroke:rgba(224,149,31,0.13); } #tlClock .lit{ stroke:var(--chassis-amber); filter:none; }
+#tlClock .cut{ stroke:#0d0b09; } #tlClock .scl{ stroke:#6b5a3c; stroke-width:1; }
+#tlClock .ends{ display:flex; justify-content:space-between; font-size:8.5px; letter-spacing:0.24em; color:#7d6a52; text-transform:uppercase; }
+#tlClock .lamps{ display:flex; gap:14px; padding:6px 12px 0; font-size:8.5px; letter-spacing:0.26em; text-transform:uppercase; color:#7d6a52; }
+#tlClock .lamps span::before{ content:""; display:inline-block; width:7px; height:7px; margin-right:6px; vertical-align:-1px;
+  border-radius:1px; background:#2b261d; box-shadow:inset 0 0 0 1px #000; }
+#tlClock .lamps span.on{ color:#e8d3a8; } #tlClock .lamps span.on::before{ background:var(--chassis-amber); box-shadow:0 0 3px rgba(224,149,31,0.5); }
+#tlClock .lamps span.on.hold::before{ animation:lampBlink 1.2s steps(1) infinite; }
+@keyframes lampBlink{ 50%{ background:#2b261d; box-shadow:inset 0 0 0 1px #000; } }
+#tlClock.paused .time{ animation:lampBlink2 1.2s steps(1) infinite; }
+@keyframes lampBlink2{ 50%{ opacity:0.45; } }
+#tlClock:not(.hidden) .glass{ animation:refresh .28s steps(1) 1; }   /* display refresh on engage */
+/* leaving: the readout breaks up in stepped slices, flashes, collapses to a line and goes (when the replays have left) */
+#tlClock.glitch{ animation:clockGlitch .52s steps(1,end) forwards; }
+#tlClock.glitch .time{ text-shadow:3px 0 #ea5b34, -3px 0 #f4e6c4; }
+@keyframes clockGlitch{
+  0%{ opacity:0.62; transform:none; clip-path:none; filter:none; }
+  10%{ opacity:0.9; transform:translateX(-6px) skewX(-8deg); clip-path:inset(0 0 60% 0); filter:brightness(1.8); }
+  20%{ opacity:0.5; transform:translateX(7px); clip-path:inset(35% 0 18% 0); filter:none; }
+  30%{ opacity:0.8; transform:translateX(-3px) skewX(5deg); clip-path:inset(0 0 0 0); filter:brightness(1.5); }
+  42%{ opacity:0.15; transform:translateX(9px); clip-path:inset(55% 0 0 0); filter:none; }
+  52%{ opacity:0.85; transform:translateX(-8px); clip-path:inset(12% 0 40% 0); filter:brightness(2); }
+  64%{ opacity:0.4; transform:translateX(2px) skewX(-4deg); clip-path:none; filter:none; }
+  76%{ opacity:0.95; transform:scaleY(0.06); clip-path:none; filter:brightness(2.6); }
+  90%{ opacity:0.7; transform:scale(0.5,0.015); filter:brightness(3); }
+  100%{ opacity:0; transform:scale(0.2,0.01); }
+}
+@keyframes refresh{ 0%{ opacity:0; } 25%{ opacity:0.6; } 50%{ opacity:0.2; } 75%{ opacity:0.9; } 100%{ opacity:1; } }
+
