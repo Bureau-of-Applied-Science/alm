@@ -106,3 +106,27 @@ def test_a_lens_change_ghosts_and_dismisses_what_is_on_the_glass(server, browser
     act(server, action="set_lens", code="L1")
     wait(pg, "!document.querySelector('.stream.ghost')")
     assert pg.errors == []
+
+
+def test_the_inspect_view_traces_a_value_and_offers_its_24h(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.5)
+    emit_json(server, level="warn", source="sshd", message="Invalid user admin from 198.51.100.7 port 22",
+              family="security", fields={"ip": "198.51.100.7", "user": "admin"})
+    wait(pg, "document.querySelectorAll('.stream').length === 1")
+    pg.evaluate("document.querySelectorAll('.stream').forEach(el => el.getAnimations().forEach(a => { a.pause(); a.currentTime = a.effect.getTiming().duration * 0.4; }))")
+    pg.locator(".stream").first.click()
+    pg.wait_for_selector("#detailPanel:not(.hidden)")
+    keys = pg.locator("#detailPanel [data-trace]")
+    assert [k.get_attribute("data-trace") for k in keys.all()] == ["ip", "user"]
+    assert pg.locator("#detailPanel [data-replay24]").count() == 0          # only while a trace is set
+    pg.click('#detailPanel [data-trace="ip"]')
+    wait(pg, "document.body.classList.contains('tracing') && document.querySelector('#detailPanel [data-trace=\"ip\"]').classList.contains('on')")
+    assert pg.locator("#detailPanel [data-replay24]").count() == 1
+    assert pg.evaluate("document.getElementById('lTrace').classList.contains('on')")
+    texts = [r["text"] for r in audit(pg)]
+    assert any("Replay its 24h".lower() in t.lower() for t in texts)   # the view is audited like everything else
+    assert all(r["ratio"] >= r["need"] and r["smallOk"] for r in audit(pg)), [r for r in audit(pg) if r["ratio"] < r["need"] or not r["smallOk"]]
+    pg.click('#detailPanel [data-trace="ip"]')                              # tapping again clears it
+    wait(pg, "!document.body.classList.contains('tracing')")
+    assert pg.errors == []

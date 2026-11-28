@@ -162,7 +162,7 @@ class Stream:
             "id": self.id, "level": self.level, "source": self.source,
             "message": self.message, "ts": self.ts, "duration": self.duration,
             "replay": self.replay, "caught": self.caught, "family": self.family, "kind": self.kind,
-            "ghost": self.ghost, "traced": self.traced,
+            "ghost": self.ghost, "traced": self.traced, "fields": dict(self.fields),
             "elapsed": self.elapsed(now),
             "dismiss_elapsed": (self.frozen_elapsed if self.dismiss_start is not None else None),
         }
@@ -322,7 +322,7 @@ class RainEngine:
         self._broadcast({
             "type": "spawn", "id": s.id, "level": s.level, "source": s.source,
             "message": s.message, "ts": s.ts, "duration": s.duration, "replay": s.replay,
-            "family": s.family, "kind": s.kind, "ghost": s.ghost, "traced": s.traced,
+            "family": s.family, "kind": s.kind, "ghost": s.ghost, "traced": s.traced, "fields": dict(s.fields),
         })
         return s
 

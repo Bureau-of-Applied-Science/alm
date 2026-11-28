@@ -2,7 +2,7 @@
 // Every snapshot starts from a clean slate, so a reconnect cannot duplicate or strand streams.
 import { S, hooks, token, setSender, $ } from './state.js';
 import { spawnStream, applyCatch, applyRelease, applyDismiss, removeStream, clearStreams, setTrace, applyLens } from './rain.js';
-import { closeDetail, showExplanation } from './inspect.js';
+import { closeDetail, showExplanation, renderKeys } from './inspect.js';
 import { setPlayback, setLivePaused, updateClock } from './clock.js';
 import { linkUp, showFlagged, applyPresenceUI } from './module.js';
 import { desk } from './screensaver.js';
@@ -71,7 +71,7 @@ function onMessage(ev){
     case 'lens': S.lensState = msg; hooks.stateChanged(); break;
     case 'lens_hidden': if (S.lensState) S.lensState.hidden = msg.count; hooks.stateChanged(); break;
     case 'prefs': S.prefsState = msg.prefs; hooks.stateChanged(); break;
-    case 'trace': setTrace(msg); hooks.stateChanged(); break;
+    case 'trace': setTrace(msg); renderKeys(); hooks.stateChanged(); break;
     case 'links': S.links = msg.links || {}; hooks.stateChanged(); break;
     case 'meters': S.meters = msg.sources || []; if (msg.links) S.links = msg.links; if (S.moduleOpen) hooks.stateChanged(); break;
     case 'feeds': S.feeds = msg.feeds || {}; break;
