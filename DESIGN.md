@@ -227,7 +227,7 @@ stay (they belong to the display) while panel furniture is physical.
 
 ### 4.8 Glass (background chooser)
 
-*Status: built 2026-11-27 (P4, `docs/spec/P4-module-glass.md`). G4 takes `~/.config/alm/glass.webp|jpg|png`; choosing a picture from the module is later.*
+*Status: built 2026-11-27 (P4, `docs/spec/P4-module-glass.md`). G4 takes `~/.config/alm/glass.webp|jpg|png`; choosing a picture from the module is not built (draft spec `docs/spec/P4b-glass-picture.md`).*
 
 The background is the **glass** of the display: what the data is drawn on.
 A screen has one glass at a time, chosen in the control module (5.10) and
@@ -602,7 +602,7 @@ The page only sees input while it is open; a sleeping device records nothing.
 
 ### 5.10 The control module (one instrument)
 
-*Status: built 2026-11-27 (P4) without the TAPE key (P8) and the pairing card (P5). Mockup: `docs/mockups/module.html`.*
+*Status: built 2026-11-27 (P4); the TAPE key followed with P8. The pairing card (P5) is not built. Mockup: `docs/mockups/module.html`.*
 
 **The collapse.** The screen is glass and data. Everything you can operate
 folds into one instrument at the lower right, **CM-1**. The header (brand,
@@ -987,8 +987,7 @@ points for a rebuild, worth re-tuning by eye rather than treating as exact:
   keep the record itself and stream it by cursor. Synced entries (older than 60 s
   on arrival) go to history only and do not run the burst detector, so the
   collector raises the alerts. `--backfill` is only the first-run window.
-- **Timeline scrubbing** is specced as the tape (5.12, proposed); speed control
-  is not. Backfill does not
+- **Timeline scrubbing and speed control** are built as the tape (5.12). Backfill does not
   run the burst detector, so scans from before a restart show as individual
   warns/blocks, not as a single burst alert.
 - **Mouse/input portability caveats.** Terminal mouse reporting is a

@@ -323,7 +323,7 @@ committing. README's tour, ARCHITECTURE 12 (web client) and DESIGN 5.5, 5.6 and 
     out of it, bottom bank first; closing reverses it. This replaces the discrete steps of section 4. Tests read the
     module's state from the plate's `aria-expanded` and wait for the motion to finish.
 13. **Not done here, by design or for a person**: the TAPE key (P8), the annunciator and pairing card (P7, P5),
-    choosing a G4 picture from the module (P5), banded lanes. On the device (TODO E8): legends, lamps, counter and
+    choosing a G4 picture from the module (since moved to P4b, `P4b-glass-picture.md`), banded lanes. On the device (TODO E8): legends, lamps, counter and
     glyphs from saver distance at DIM 1 and DIM 3 in a dark room, the four glasses, the exit swipe from all four
     edges with the module open, no dropped frames with 30 readable streams plus 20 ghosts.
 

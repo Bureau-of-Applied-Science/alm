@@ -1,6 +1,6 @@
 # ALM todo
 
-Last updated 2026-10-30 (end of the house-style / explanations session). How the code fits together: `ARCHITECTURE.md`; live install and debugging: `docs/OPERATIONS.md`. Specs for the interface batch are in `DESIGN.md` (4.6, 5.5, 5.6, and the 8/9 additions). Order matters: each step lists the test that proves it.
+Last updated 2026-11-28 (deferred work gathered from the plan and specs). How the code fits together: `ARCHITECTURE.md`; live install and debugging: `docs/OPERATIONS.md`. Specs for the interface batch are in `DESIGN.md` (4.6, 5.5, 5.6, and the 8/9 additions). Order matters: each step lists the test that proves it.
 
 ## Interface batch (built 2026-10-29; D2 demo and Chromebook confirmation remain)
 
@@ -57,10 +57,28 @@ held cue).
 - [x] **P2b. Pattern feeds.** (Guide test with a fresh AI session still to run.) Families, `alm feed` tools, catalogue in the handshake, probe-flag bursts. Spec `docs/spec/P2b-pattern-feeds.md`.
 - [x] **P3. Preferences and lenses.** Screen preferences, lenses with ghosts, solo, trace, the digest by family and by lens, history rows read back whole. Spec `docs/spec/P3-prefs-lenses.md`. (By eye on the device still to do: L1 looks like today, L4 still reads busy, no dropped frames at 30 readable plus 20 ghosts. Until P4 a lens is set over the WebSocket, `set_lens{code}`.) The header chips stay until P4 makes `set_filter` a lens alias.
 - [x] **P4. Control module and glasses.** CM-1 (TRANSPORT, LENS with strips, GLASS, LINK), four glasses and DIM, glyphs, the inspect view with TRACE, local fonts, links and meters in the engine, `tests/test_legibility.py`. Spec `docs/spec/P4-module-glass.md`. (On the device still to do: as its As built 12. Extension 0.5.0 needs a reload.)
-- [ ] **P5. `alm` CLI and enrollment** (forced command, registry, scope, handshake v2, Linux one-liners).
+- [ ] **P4b. Your own picture from the module** (G4 add, change, remove; replaces the bare `NO IMAGE` key). Draft spec `docs/spec/P4b-glass-picture.md`; three questions in its section 9 to settle.
+- [ ] **P5. `alm` CLI and enrollment** (forced command, registry, scope, handshake v2, Linux one-liners). No spec yet. It also owes: `alm pref get|set|export|import`, the `collector` and `screen` command groups and `alm demo` (PLAN 10), `alm.toml` and a settable screen name (PLAN 5; `SCREEN` shows the host name), the pairing card (DESIGN 5.10).
 - [ ] **P6. Windows** (spikes in `docs/windows-research.md` first).
 - [ ] **P7. Annunciator and baselines** (`SILENT`, latching, acknowledgement).
 - [x] **P8. Tape.** Range playback at four speeds, seek, cue, landmarks and gaps, rollups, the TP-1 view with gestures and keys; added at request: fast-forward through quiet, go to a date and time, the overview strip with a draggable frame. Spec `docs/spec/P8-tape.md`. (On the device still to do: its As built 11.)
+
+## Settings with no control on screen (found 2026-11-28)
+The engine accepts these; neither the page, the TUI nor the extension offers them. No phase owns them yet.
+- [ ] **Own lenses.** `lens_save`, `lens_delete` and `lens_restore` (P3) have no keys.
+- [ ] **`replay_badge` and `module_fold_s`** (`docs/prefs.md`) can only be set over the WebSocket.
+- [ ] **Preferences on the extension's options page** (PLAN 5 names it as a place to change them).
+
+## Deferred, no phase yet (gathered 2026-11-28)
+- [ ] Banded lanes (DESIGN 4.9).
+- [ ] Phone remote, a `/remote` page that is only the module (PLAN 13.10).
+- [ ] P8c: the tape reaching into the collector's older record (P8 spec 13).
+- [ ] `redact` flag in a screen's scope, masking addresses and users (PLAN 13.8; likely with P5's scope).
+- [ ] One optional relay click when an annunciator tile latches (PLAN 13.11; with P7).
+- [ ] Glass and dim by time of day (PLAN 13.12).
+- [ ] `alm/protocol.py` with a test that only declared events and actions are used, and `docs/protocol.md` rendered from it (PLAN 11).
+- [ ] `CONTRIBUTING.md` and CI running both test tiers (PLAN 11).
+- [ ] Test speed-up with xdist, and first the flaky `test_the_overview_frame_moves_and_resizes_the_view` (PLAN 15).
 
 ## Decisions (2026-10-29)
 1. Timeline controls: a faint toggle at the lower right (inboard of the exit-swipe zones, reachable with the right thumb) that expands to the window keys on tap; the same in normal and screensaver mode. (Originally a bottom-centre handle; changed 2026-10-30.)

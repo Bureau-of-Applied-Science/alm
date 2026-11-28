@@ -32,7 +32,7 @@ GLASS_MAX = 8 * 1024 * 1024
 
 def glass_image() -> Optional[Path]:
     """The screen's own picture for G4 (DESIGN 4.8): the first of ~/.config/alm/glass.webp|jpg|png (under
-    XDG_CONFIG_HOME if set) that exists and is at most 8 MB. Choosing it from the module is later (P5)."""
+    XDG_CONFIG_HOME if set) that exists and is at most 8 MB. Choosing it from the module is not built (docs/spec/P4b-glass-picture.md)."""
     import os
     base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "alm"
     for ext in ("webp", "jpg", "png"):
