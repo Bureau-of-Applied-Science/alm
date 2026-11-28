@@ -1,6 +1,6 @@
 # ALM todo
 
-Last updated 2026-10-30 (end of the house-style / explanations session). How the code fits together: `ARCHITECTURE.md`; live install and debugging: `OPERATIONS.md`. Specs for the interface batch are in `DESIGN.md` (4.6, 5.5, 5.6, and the 8/9 additions). Order matters: each step lists the test that proves it.
+Last updated 2026-10-30 (end of the house-style / explanations session). How the code fits together: `ARCHITECTURE.md`; live install and debugging: `docs/OPERATIONS.md`. Specs for the interface batch are in `DESIGN.md` (4.6, 5.5, 5.6, and the 8/9 additions). Order matters: each step lists the test that proves it.
 
 ## Interface batch (built 2026-10-29; D2 demo and Chromebook confirmation remain)
 
@@ -47,10 +47,10 @@ Last updated 2026-10-30 (end of the house-style / explanations session). How the
 - [ ] **E4. Keep the catalogue fresh.** Run `tools/explain.py todo` now and then (new kinds appear as new things happen). Later: API-key fallback at `explain.lookup` for misses, and explanations that look at the specific path or user for Caddy probes.
 
 ## Next: one glass, many feeds, many screens (opened 2026-11-25)
-Direction and phase table in `PLAN.md` 12; specs in DESIGN 4.8, 5.10 to 5.13 (proposed). E2 and E10 are
+Direction and phase table in `docs/PLAN.md` 12; specs in DESIGN 4.8, 5.10 to 5.13 (proposed). E2 and E10 are
 absorbed by P4 (the control module replaces the header, footer and timeline column; its counter is the
 held cue).
-- [x] **P0. Plan.** `PLAN.md`, DESIGN proposals, `AGENTS.md`, mockup `docs/mockups/module.html`, Windows research.
+- [x] **P0. Plan.** `docs/PLAN.md`, DESIGN proposals, `AGENTS.md`, mockup `docs/mockups/module.html`, Windows research.
 - [x] **P1. Package move** behind a `main.py` shim; fast and browser test tiers; collector deploy ships the package. Spec `docs/spec/P1-package.md`.
 - [x] **Legibility (every phase).** DESIGN 4.10; enforced since P4 by `tests/test_legibility.py` (and `tools/legibility.py` by hand on any new state).
 - [x] **P2a. Feed contract.** `Entry`, `Feed`, today's parsers ported with identical output (corpus first). Spec `docs/spec/P2a-feed-contract.md`.

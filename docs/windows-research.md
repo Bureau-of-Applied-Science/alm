@@ -1,6 +1,6 @@
 # ALM on Windows: research and plan
 
-Status: research, nothing implemented. Written 2026-11-25. The direction it serves is `PLAN.md` (sections 3 and
+Status: research, nothing implemented. Written 2026-11-25. The direction it serves is `docs/PLAN.md` (sections 3 and
 10); this file keeps the evidence and the Windows-only details. Every claim is tagged **verified** (read in
 the code or in a source linked below), **reported** (a secondary source says so, not tested) or **unknown**
 (needs a spike on a real Windows machine). Do not promote a tag without evidence.
@@ -58,7 +58,7 @@ via `SetThreadExecutionState` (reported, from old `power_save_blocker_win.cc`;
 Microsoft documents `ES_DISPLAY_REQUIRED` as resetting the display idle timer
 ([docs](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate)).
 **Unknown**: whether it also holds off Windows' own screensaver and the inactivity lock policy. Microsoft
-says it cannot stop a user-initiated sleep. This is the Windows twin of the ChromeOS item in `OPERATIONS.md`
+says it cannot stop a user-initiated sleep. This is the Windows twin of the ChromeOS item in `docs/OPERATIONS.md`
 that only hardware can verify. Spike S2.
 
 ## 4. Native messaging (the "manage from the extension" part)

@@ -1,6 +1,6 @@
 # Phase specs
 
-`PLAN.md` says where ALM is going and in what order. The files here say **exactly what each phase changes,
+`docs/PLAN.md` says where ALM is going and in what order. The files here say **exactly what each phase changes,
 how to tell it is done, and what must not break**. They are written before the code, reviewed, then
 followed. When a phase lands, its facts move into `ARCHITECTURE.md` and the spec gets a `Status: built`
 line and a link to the commits; it is not deleted, because it records why.
@@ -13,7 +13,7 @@ line and a link to the commits; it is not deleted, because it records why.
 | [`P3-prefs-lenses.md`](P3-prefs-lenses.md) | Preferences, lenses with ghosts, trace, digest by family | built 2026-11-27 (by-eye checks pending) |
 | [`P4-module-glass.md`](P4-module-glass.md) | Control module, glasses, legibility enforced, fonts served | built 2026-11-27 (by-eye checks pending) |
 | [`P8-tape.md`](P8-tape.md) | The tape: timeline exploration, ranges, seek, speed, landmarks, gaps, fast-forward, go to, overview frame | built 2026-11-28 (by-eye checks pending) |
-| P5 to P7, P9 | CLI and enrollment, Windows, annunciator, HTTPS | `PLAN.md` 12 only |
+| P5 to P7, P9 | CLI and enrollment, Windows, annunciator, HTTPS | `docs/PLAN.md` 12 only |
 
 ## Every spec has the same parts
 

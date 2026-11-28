@@ -1,6 +1,6 @@
 # ALM architecture map
 
-Read this first. It explains how the system is put together, where each responsibility lives, and which rules must not be broken. `DESIGN.md` is the product spec (why it looks and behaves this way), `OPERATIONS.md` is how to run and debug the live install, `TODO.md` is what is left.
+Read this first. It explains how the system is put together, where each responsibility lives, and which rules must not be broken. `DESIGN.md` is the product spec (why it looks and behaves this way), `docs/OPERATIONS.md` is how to run and debug the live install, `docs/TODO.md` is what is left.
 
 Contents: 1 What it is | 2 Runtime topology | 3 Module map | 4 The entry pipeline | 5 Stream lifecycle | 6 Engine events and client actions | 7 Time model | 8 Presence | 9 History and timeline playback | 10 Ingestion | 11 Burst detector | 12 Web client | 13 Terminal client | 14 Chrome extension | 15 Desk events | 16 Tests | 17 Invariants | 18 Recipes | 19 Hard-won lessons
 

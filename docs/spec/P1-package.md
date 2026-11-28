@@ -101,7 +101,7 @@ loose `~/alm-collector/tail.py` and `burst.py` (so the shim cannot import a stal
 - `pytest.ini`: register the marker; `addopts = -m "not browser"`. Fast tier: `.venv/bin/pytest`.
   Everything: `.venv/bin/pytest -m ""`. Browser only: `.venv/bin/pytest -m browser`.
 - Record the fast tier's wall time in the commit message. Target: under two minutes. If it is over, list
-  the slowest ten (`--durations=10`) in `TODO.md` rather than fixing them in P1.
+  the slowest ten (`--durations=10`) in `docs/TODO.md` rather than fixing them in P1.
 
 ## Compatibility
 
@@ -124,7 +124,7 @@ loose `~/alm-collector/tail.py` and `burst.py` (so the shim cannot import a stal
    `tests/test_install.py` dry-run expectation updated; `tests/test_collector.py` runs the shim by path as
    before.
 4. **Docs**: ARCHITECTURE 3 (module map, file names), 10, 16, 18; AGENTS.md "where to change what"; CLAUDE.md
-   quick facts (private file, edit locally); OPERATIONS.md if it names files.
+   quick facts (private file, edit locally); docs/OPERATIONS.md if it names files.
 5. **Redeploy the collector** to myserver by hand (`deploy/install-collector.sh myserver`), then confirm a
    screen follows: `alm collector` lines arrive and `tools/doctor.py` is clean.
 
@@ -133,7 +133,7 @@ loose `~/alm-collector/tail.py` and `burst.py` (so the shim cannot import a stal
 - Fast tier and full suite green; counts equal to before the move (no test silently dropped:
   compare `pytest --collect-only -q | tail -1` before and after).
 - `git grep -n "rain_engine\|rain_web\|rain_tui\|^import tail\|from tail import\|import alm_collector"` returns
-  only historical docs (`DESIGN.md` 11, `PLAN.md`), never code.
+  only historical docs (`DESIGN.md` 11, `docs/PLAN.md`), never code.
 - `python -c "import alm.collector"` on Python 3.10 (any 3.10 interpreter, or `uv run -p 3.10`) imports
   without error and without importing `fastapi`, `uvicorn` or `textual` (`sys.modules` check in a test).
 - Live service restarted and serving; deployed collector streaming through the shim.

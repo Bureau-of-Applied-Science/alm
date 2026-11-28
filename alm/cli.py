@@ -1,5 +1,5 @@
 """The `alm` command. Today it has one group, `alm feed`, for writing and checking feeds
-(docs/adding-a-feed.md). The collector and screen roles join it in P5 (PLAN.md 10).
+(docs/adding-a-feed.md). The collector and screen roles join it in P5 (docs/PLAN.md 10).
 
 In a checkout without ALM installed, run it as `.venv/bin/python -m alm ...`.
 """

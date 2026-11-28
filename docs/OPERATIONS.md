@@ -129,4 +129,4 @@ Resetting history: stop the service, delete `history.db*` (all three files), sta
 - Git: small commits as work lands, plain messages, no attribution trailers.
 - Tone: terse, opinionated, no em dashes in prose; verify by running things rather than assuming, and finish a chunk by saying what runs, how, and what is still unverified.
 - Outward-facing or persistent actions (installing services, pushing, sharing) need the maintainer's OK.
-- Update `DESIGN.md` when a behavior decision changes, `ARCHITECTURE.md` when structure changes, `TODO.md` when work lands or is found.
+- Update `DESIGN.md` when a behavior decision changes, `ARCHITECTURE.md` when structure changes, `docs/TODO.md` when work lands or is found.

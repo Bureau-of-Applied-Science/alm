@@ -8,9 +8,9 @@ screens over ssh.
 ## Read in this order
 1. `ARCHITECTURE.md`: topology, module map, the entry pipeline, events, invariants (section 17), recipes.
 2. `DESIGN.md`: the product spec. Read the section you are changing; 4.7 is the house style.
-3. `PLAN.md`: where the architecture is going (feeds, lenses, glass, the control module, installs), and
+3. `docs/PLAN.md`: where the architecture is going (feeds, lenses, glass, the control module, installs), and
    `docs/spec/` for the phase you are working on: follow its steps and acceptance list exactly.
-4. `TODO.md`: open work. `OPERATIONS.md`: running and debugging an install.
+4. `docs/TODO.md`: open work. `docs/OPERATIONS.md`: running and debugging an install.
 
 ## Rules
 - The invariants in `ARCHITECTURE.md` 17 are not negotiable: the engine owns state, history is written
