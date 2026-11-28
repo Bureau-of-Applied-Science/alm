@@ -217,3 +217,20 @@ def test_the_tape_meets_the_legibility_floor(server, browser, glass, tmp_path, m
     pg.click("#tpPlayKey")
     time.sleep(0.4)
     assert bad() == []                                                   # held
+
+
+@pytest.mark.parametrize("size", [(1366, 768), (1280, 640)])
+def test_the_module_stays_on_the_glass_above_the_tape(server, browser, size):
+    pg = page_for(browser, server.url)
+    pg.set_viewport_size({"width": size[0], "height": size[1]})
+    time.sleep(0.6)
+    open_tape(pg)
+    pg.keyboard.press("m")
+    pg.wait_for_selector("#cm.open")
+    time.sleep(0.6)                                                      # the banks slide up
+    assert not pg.locator('#cm [data-bank="link"]').is_visible()
+    assert pg.locator("#cmBanks").bounding_box()["y"] >= 0
+    pg.click('#cm [data-act="tape"]')                                    # the top row is reachable, and closes the tape
+    pg.wait_for_selector("#tape[hidden]", state="attached")
+    pg.keyboard.press("m")
+    pg.wait_for_selector('#cm [data-bank="link"]', state="visible")

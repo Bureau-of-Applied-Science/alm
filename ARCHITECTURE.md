@@ -326,7 +326,7 @@ them, and `/glass-image` (the screen's G4 picture). No request leaves the machin
 - **Live pause**: `pause_live` / `resume_live` (ws `live_pause`, `live_resume`; event `live_pause{paused}`; snapshot `live_paused`). It uses the same stream hold as a timeline pause. `ingest` banks warn/error as it does while away, with `flagged_reason` `paused`; resume starts a catch-up replay (above) or, for a short pause, replays the banked warn/error. `togglePause()` (HOLD and Space) chooses between playback and live pause.
 - **Pause holds the streams**: `pause_playback` sets `held_elapsed` on every stream not caught or dismissing (`_hold_streams`), so `elapsed()` stops and `_reap` cannot expire them; `resume_playback` and `stop_playback` shift `spawn_time` back (`_unhold_streams`). The page eases playback rates to 0 over ~0.8 s (`syncHold`) and back over ~0.5 s; the TUI just stops. The clock outlives the playback (`tail`): it stays, frozen, until no `.stream.replay` is left (1.5 s minimum).
 - **TP-1 tape** (`tape.js`, `tape.css`, P8): `Y` or TAPE opens it along the bottom, `× CLOSE` in its head closes it (the lanes give up its height,
-  the module sits above it, TL-1 moves into its counter box). A `<canvas>` draws bars, ticks, hatching and the trace
+  the module sits above it without its LINK bank and scrolls if still too tall, TL-1 moves into its counter box). A `<canvas>` draws bars, ticks, hatching and the trace
   line; every word is DOM. View state (zoom, pan, follow) is the viewer's; cue and playback are the engine's. It
   asks `tape_query` for its span (slices = width / 2 px) and for the whole record (the overview strip with the
   draggable frame), again every 20 s at the live edge and every 60 s for the strip. Gestures: tap to cue, double-tap

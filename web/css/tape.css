@@ -15,6 +15,11 @@
 body.taping #lanes{ flex:none; height:calc(100vh - var(--tape-h) - 58px); }
 body.taping #cm{ bottom:calc(var(--tape-h) + 48px); }
 body.taping #tlClock{ display:none; }
+/* above the tape height is scarce: the module drops its LINK bank (the plate keeps the LINK lamp) and scrolls
+   inside what is left, so TRANSPORT is always on the glass */
+body.taping #cm .bank[data-bank="link"]{ display:none; }
+body.taping #cm .bank[data-bank="glass"]{ border-bottom:none; }
+body.taping #cm .banks{ max-height:calc(100vh - var(--tape-h) - 112px); }
 
 #tape .lg{ font-size:11px; letter-spacing:var(--track-legend); color:var(--t-legend); }
 #tape .tp-head{ display:flex; align-items:center; gap:12px; font-size:11px; letter-spacing:var(--track-legend); color:var(--t-legend); min-height:30px; }

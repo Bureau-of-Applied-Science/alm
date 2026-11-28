@@ -745,7 +745,8 @@ whole record on the screen drawn as density over time, opened from `TAPE` in the
 still not a log viewer: no table, no search box. The tape finds moments; the rain reads them.
 
 **One instrument, two sizes.** The TL-1 clock is a small tape. Opening the tape grows the clock along the bottom
-of the glass into **TP-1** (in steps); the lanes give up that strip. Closing it (`× CLOSE` at the right of
+of the glass into **TP-1** (in steps); the lanes give up that strip. The module, sitting above it, drops its LINK
+bank (the plate keeps the LINK lamp) and scrolls if still too tall. Closing it (`× CLOSE` at the right of
 its head, `TAPE`, `Y` or Escape) shrinks it back; a playback goes on either way. While live, an open tape is for **browsing**: the rain stays live above it.
 
 **What it shows.**
