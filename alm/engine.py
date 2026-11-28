@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Mapping, Optional, Union
 
+from alm import prefs as P
 from alm.burst import BurstDetector
 from alm.entry import EMPTY, Entry
 from alm.feed import infer
@@ -180,6 +181,7 @@ class RainEngine:
         self.level_filter = "all"
         self.flagged: list[tuple[str, Entry]] = []   # banked warn/error: (time label, entry), replayed on return
         self._subscribers: list[asyncio.Queue] = []
+        self.prefs: dict = P.load(history.prefs() if history else {})   # the screen's preferences (alm/prefs.py)
         self._spawn_task: Optional[asyncio.Task] = None
         self._reap_task: Optional[asyncio.Task] = None
 
@@ -565,6 +567,23 @@ class RainEngine:
         self.level_filter = level
         self._broadcast({"type": "filter", "level": level})
 
+    # -- preferences (alm/prefs.py) ------------------------------------------
+    def set_pref(self, key: str, value) -> bool:
+        """Validate against the table, store, broadcast the whole map. Invalid input is refused silently."""
+        try:
+            value = P.normalize(key, value, self.prefs)
+        except (ValueError, TypeError):
+            return False
+        self._store_pref(key, value)
+        self._broadcast({"type": "prefs", "prefs": dict(self.prefs)})
+        return True
+
+    def _store_pref(self, key: str, value) -> None:
+        import json
+        self.prefs[key] = value
+        if self.history:
+            self.history.put_pref(key, json.dumps(value, separators=(",", ":")))
+
     def snapshot(self) -> dict:
         now = time.monotonic()
         return {
@@ -577,6 +596,7 @@ class RainEngine:
             "playback": self._playback_event("snapshot") if self.playback is not None else None,
             "streams": [s.to_dict(now) for s in self.streams],
             "feeds": self.catalogue,
+            "prefs": dict(self.prefs),
         }
 
     def set_catalogue(self, link: str, feeds: list) -> None:

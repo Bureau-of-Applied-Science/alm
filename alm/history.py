@@ -87,6 +87,7 @@ class History:
                          "sig TEXT PRIMARY KEY, source TEXT NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, "
                          "what TEXT NOT NULL, why TEXT NOT NULL, by TEXT NOT NULL, created REAL NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS cursors(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        self._db.execute("CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self._db.commit()
         self._buf: list[tuple] = []
         self._cur: dict[str, str | None] = {}       # pending cursor writes, committed with the entries
@@ -183,6 +184,16 @@ class History:
         self.flush()
         with self._lock:
             return self._db.execute("SELECT MIN(t) FROM entries").fetchone()[0]
+
+    # -- screen preferences (prefs.py): key -> JSON text. Written at once; they change rarely. ------------------
+    def prefs(self) -> dict[str, str]:
+        with self._lock:
+            return dict(self._db.execute("SELECT key, value FROM prefs").fetchall())
+
+    def put_pref(self, key: str, value_json: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR REPLACE INTO prefs VALUES (?,?)", (key, value_json))
+            self._db.commit()
 
     # -- explanations (explain.py): what a kind of entry is and why it is there. Never pruned. ----------------
     _EXPL_COLS = ("sig", "source", "category", "title", "what", "why", "by", "created")

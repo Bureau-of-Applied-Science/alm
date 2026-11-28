@@ -92,6 +92,9 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                     engine.resume_playback()
                 elif action == "playback_stop":
                     engine.stop_playback()
+                elif action == "set_pref":
+                    if isinstance(msg.get("key"), str):
+                        engine.set_pref(msg["key"], msg.get("value"))
                 elif action == "set_filter":
                     engine.set_filter(msg.get("level", "all"))
         except WebSocketDisconnect:
