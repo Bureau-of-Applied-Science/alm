@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/clock.css">
 <link rel="stylesheet" href="css/inspect.css">
 <link rel="stylesheet" href="css/module.css">
+<link rel="stylesheet" href="css/tape.css">
 <script type="module" src="js/main.js"></script>
 </head>
 <body class="g1 dim1">
@@ -35,6 +36,28 @@
     </div>
     <div class="lamps"><span id="lampRun">Run</span><span id="lampHold" class="hold">Hold</span><span id="lampAway">Away</span><span id="lampEnd">End</span></div>
   </div>
+  <div id="tape" hidden aria-label="TP-1 tape">
+    <div class="tp-head"><span class="title">TP-1 Tape</span><span class="mode" id="tpMode">Explore</span><span class="spacer"></span>
+      <span class="grp"><span class="lg">Zoom</span><button class="key mini" data-zoom="0">7D</button><button class="key mini" data-zoom="1">3D</button><button class="key mini" data-zoom="2">24H</button><button class="key mini" data-zoom="3">6H</button><button class="key mini" data-zoom="4">1H</button><button class="key mini" data-zoom="5">15M</button></span>
+      <span class="grp"><span class="lg">Speed</span><button class="key mini" data-speed="half">&frac12;</button><button class="key mini" data-speed="1">1</button><button class="key mini" data-speed="2">2</button><button class="key mini" data-speed="real">1:1</button></span>
+      <button class="key mini" data-tp="live">Live</button></div>
+    <div class="tp-body">
+      <div class="tp-box" id="tpBox"></div>
+      <div class="tp-reel">
+        <div class="tp-rail" id="tpRail"></div>
+        <div class="tp-tracks" id="tpTracks"><canvas id="tpCanvas"></canvas><div class="tp-labels" id="tpLabels"></div>
+          <div class="tp-play" id="tpPlay" hidden></div>
+          <div class="tp-cue" id="tpCue" hidden><i class="h in" data-handle="in"></i><i class="h out" data-handle="out"></i></div>
+          <div class="tp-cursor" id="tpCursor" hidden></div><div class="tp-head-line" id="tpHead" hidden></div>
+          <div class="tp-glyphs" id="tpGlyphs"></div></div>
+        <div class="tp-scale" id="tpScale"></div>
+      </div>
+    </div>
+    <div class="tp-marks"><span class="lg">Marks</span><span class="keys" id="tpMarks"></span></div>
+    <div class="tp-cueline"><span class="lg">Cue</span><span class="line" id="tpCueLine"></span>
+      <button class="key mini" data-tp="prev">&lt;&lt; Mark</button><button class="key" data-tp="play" id="tpPlayKey">Play</button>
+      <button class="key mini" data-tp="next">Mark &gt;&gt;</button><button class="key mini" data-tp="clear">Clear</button></div>
+  </div>
   <div id="cm" aria-label="ALM-1 control module">
     <div class="banks" id="cmBanks">
       <div class="bank" data-bank="transport"><div class="legend">Transport</div><div class="keys">
@@ -42,6 +65,7 @@
         <span class="sep"></span>
         <button class="key" data-win="5m">5m</button><button class="key" data-win="30m">30m</button><button class="key" data-win="1h">1h</button>
         <button class="key" data-win="6h">6h</button><button class="key" data-win="12h">12h</button><button class="key" data-win="24h">24h</button>
+        <span class="sep"></span><button class="key" data-act="tape">Tape</button>
       </div></div>
       <div class="bank" data-bank="lens"><div class="legend">Lens</div><div>
         <div class="keys" id="lensKeys"></div><div class="strips" id="lensStrips"></div>

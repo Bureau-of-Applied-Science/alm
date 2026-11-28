@@ -6,6 +6,7 @@ import { closeDetail, showExplanation, renderKeys } from './inspect.js';
 import { setPlayback, setLivePaused, updateClock } from './clock.js';
 import { linkUp, showFlagged, applyPresenceUI } from './module.js';
 import { desk } from './screensaver.js';
+import { receive as tapeReceive, cueChanged } from './tape.js';
 import { screensaver } from './state.js';
 
 const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -42,7 +43,7 @@ function onMessage(ev){
   switch (msg.type){
     case 'snapshot':
       resetStreams();
-      S.links = msg.links || {}; S.meters = msg.meters || []; S.feeds = msg.feeds || {}; S.screen = msg.screen || ''; S.glassImage = !!msg.glass_image;
+      S.links = msg.links || {}; S.meters = msg.meters || []; S.feeds = msg.feeds || {}; S.screen = msg.screen || ''; S.glassImage = !!msg.glass_image; S.cue = msg.cue || null;
       applyPresenceUI(msg.present);
       showFlagged(msg.flagged_count, msg.flagged_reason);
       S.livePaused = !!msg.live_paused;
@@ -76,6 +77,8 @@ function onMessage(ev){
     case 'meters': S.meters = msg.sources || []; if (msg.links) S.links = msg.links; if (S.moduleOpen) hooks.stateChanged(); break;
     case 'feeds': S.feeds = msg.feeds || {}; break;
     case 'lens_applied': applyLens(msg); break;
-    case 'playback_stats': if (S.pb){ S.pb.skipped = msg.skipped; updateClock(); } break;
+    case 'playback_stats': if (S.pb){ S.pb.skipped = msg.skipped; S.skippedBy = msg.skipped_by || []; updateClock(); } break;
+    case 'cue': S.cue = msg.in === null || msg.in === undefined ? null : { in: msg.in, out: msg.out }; cueChanged(); break;
+    case 'tape': tapeReceive(msg); break;
   }
 }

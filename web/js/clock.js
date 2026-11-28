@@ -11,7 +11,7 @@ function windowLabel(sec){
   if (sec < 90) return Math.round(sec) + 's';
   return sec >= 3600 ? (sec/3600).toFixed(1).replace(/\.0$/,'') + 'h' : Math.round(sec/60) + 'm';
 }
-function vnow(){
+export function vnow(){
   const pb = S.pb;
   if (!pb) return 0;
   if (pb.paused) return pb.v0;

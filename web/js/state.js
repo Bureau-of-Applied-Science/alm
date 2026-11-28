@@ -24,6 +24,7 @@ export const S = {
   lensState: null, prefsState: null, traceState: { field: null },
   links: {}, meters: [], feeds: {}, screen: '',
   socketUp: false, glassImage: false,
+  cue: null, tapeOpen: false, skippedBy: [],
   moduleOpen: false,
 };
 
@@ -37,6 +38,7 @@ export const hooks = {
   streamsChanged() {},         // the number of streams on the glass changed
   transportChanged() {},       // playback or live pause changed
   stateChanged() {},           // anything the module shows changed
+  tapeState() {},              // the tape redraws what depends on lens, trace, playback, cue
 };
 
 let sender = () => {};

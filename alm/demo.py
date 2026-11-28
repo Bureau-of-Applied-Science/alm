@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
 from typing import Iterator
 
 V4 = ("192.0.2.", "198.51.100.", "203.0.113.")
@@ -145,6 +146,15 @@ def day(rng: random.Random, now: float, hours: float = 24.0) -> Iterator[tuple[f
         yield t2 + 40 + k * 7, e
 
 
+def _row(t: float, level: str, source: str, message: str):
+    """A history row; ALM's own burst alerts carry their landmark kind, as the real detector's do (P8)."""
+    from alm.history import Row
+    m = re.match(r"(\S+) hit us (\d+)x", message) if source == "alm" else None
+    if m:
+        return Row(t, level, source, message, "alm", "app", "alm:burst", {"ip": m.group(1), "n": int(m.group(2))})
+    return (t, level, source, message)
+
+
 def seed(history, now: float, seed_value: int = 7, hours: float = 24.0) -> int:
     rng = random.Random(seed_value)
     rows, seen = [], set()
@@ -154,7 +164,7 @@ def seed(history, now: float, seed_value: int = 7, hours: float = 24.0) -> int:
         while (t, source, message) in seen:
             t += 0.001
         seen.add((t, source, message))
-        rows.append((t, level, source, message))
+        rows.append(_row(t, level, source, message))
     history.add_many(rows)
     history.flush()
     return len(rows)

@@ -3,6 +3,7 @@
 import { S, hooks, send, esc, reduceMotion, $ } from './state.js';
 import { WIN_LABEL, togglePause } from './clock.js';
 import { renderLens, nextLens } from './lens.js';
+import { setTape, isOpen as tapeOpen } from './tape.js';
 
 const cm = $('cm'), plate = $('cmPlate'), counter = $('cmCounter'), counterLegend = $('cmCounterLegend');
 const WINDOWS = ['5m', '30m', '1h', '6h', '12h', '24h'];
@@ -85,6 +86,7 @@ function act(name){
   if (name === 'hold') togglePause();
   else if (name === 'live'){ if (S.pb) send({action:'playback_stop'}); else if (S.livePaused) send({action:'live_resume'}); else if (!S.present) send({action:'toggle_presence'}); }
   else if (name === 'away') send({action:'toggle_presence'});
+  else if (name === 'tape'){ setTape(!tapeOpen()); setOpen(false); }
 }
 cm.querySelectorAll('[data-act]').forEach(k => k.addEventListener('click', () => act(k.dataset.act)));
 cm.querySelectorAll('[data-win]').forEach(k => k.addEventListener('click', () => {
@@ -155,6 +157,7 @@ export function render(){
   const full = !!pb && !pb.flagged_only && ['window', 'range', 'landmark', 'trace'].includes(pb.kind);
   document.body.classList.toggle('playing', !!pb);       // scanlines warm toward replay amber (glass files)
   document.body.classList.toggle('full-replay', full && ((S.prefsState || {}).replay_badge || 'mixed') === 'mixed');
+  hooks.tapeState();
   const n = S.flaggedCount;
   counter.textContent = n > 99 ? '99+' : String(n).padStart(2, '0');
   counter.classList.toggle('on', n > 0);
@@ -164,6 +167,7 @@ export function render(){
   cm.querySelector('[data-act="hold"]').classList.toggle('on', S.livePaused || !!(pb && pb.paused));
   cm.querySelector('[data-act="live"]').classList.toggle('on', S.present && !S.livePaused && !pb);
   cm.querySelector('[data-act="away"]').classList.toggle('on', !S.present);
+  cm.querySelector('[data-act="tape"]').classList.toggle('on', tapeOpen());
   cm.querySelectorAll('[data-win]').forEach(k => k.classList.toggle('on', !!pb && !pb.flagged_only && WIN_LABEL[pb.window_s] === k.dataset.win));
   renderLens();
   const p = S.prefsState || {};

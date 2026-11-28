@@ -1,0 +1,82 @@
+/* TP-1, the tape (DESIGN 5.12, docs/spec/P8-tape.md 6): the record as density over time. It is the TL-1 clock
+   grown along the bottom of the glass; the rain stays live above it and the module sits above it at the right.
+   A solid plate; every label is DOM text on it (the canvas draws only bars, ticks and hatching). */
+#tape{ position:absolute; left:34px; right:44px; bottom:40px; height:var(--tape-h); z-index:13; display:grid;
+  grid-template-rows:auto 1fr auto auto; gap:6px; padding:8px 12px 8px; background:var(--plate-open);
+  border:1px solid var(--plate-edge); border-radius:4px; font-family:'Space Grotesk',sans-serif; text-transform:uppercase;
+  user-select:none; -webkit-tap-highlight-color:transparent; touch-action:none; }
+:root{ --tape-h:262px; }
+@media (max-height:700px){ :root{ --tape-h:236px; } }
+#tape[hidden]{ display:none; }
+#tape.growing{ animation:tapeGrow 180ms steps(3,end); }
+@keyframes tapeGrow{ 0%{ clip-path:inset(85% 0 0 0); } 100%{ clip-path:none; } }
+@media (prefers-reduced-motion: reduce){ #tape.growing{ animation:none; } }
+/* while the tape is open the lanes give up its height, the module sits above it, the clock lives in its box */
+body.taping #lanes{ flex:none; height:calc(100vh - var(--tape-h) - 58px); }
+body.taping #cm{ bottom:calc(var(--tape-h) + 48px); }
+body.taping #tlClock{ display:none; }
+
+#tape .lg{ font-size:11px; letter-spacing:var(--track-legend); color:var(--t-legend); }
+#tape .tp-head{ display:flex; align-items:center; gap:12px; font-size:11px; letter-spacing:var(--track-legend); color:var(--t-legend); min-height:30px; }
+#tape .tp-head .title{ color:var(--t-value); font-weight:600; }
+#tape .tp-head .mode{ color:var(--t-key); }
+#tape .tp-head .spacer{ flex:1; }
+#tape .grp{ display:flex; align-items:center; gap:4px; }
+#tape .grp .lg{ margin-right:4px; }
+#tape .key.mini{ min-height:30px; }
+#tape .key:disabled::before{ background:var(--lamp-off); }
+
+#tape .tp-body{ display:grid; grid-template-columns:200px 1fr; gap:12px; min-height:0; }
+#tape .tp-box{ display:flex; flex-direction:column; gap:2px; border-right:1px solid rgba(224,149,31,0.14); padding-right:12px; min-width:0; overflow:hidden; }
+#tape .tp-box .what{ font-size:11px; letter-spacing:var(--track-legend); color:var(--t-legend); }
+#tape .tp-box .when{ font:500 24px 'JetBrains Mono',monospace; color:var(--t-value); line-height:1.1; text-transform:none; }
+#tape .tp-box .when.head{ color:var(--accent-replay); text-shadow:0 0 8px rgba(232,184,74,0.35); }
+#tape .tp-box .when small{ font-size:12px; margin-right:6px; }
+#tape .tp-box .row{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.08em; color:var(--t-legend); text-transform:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#tape .tp-box .row b{ color:var(--t-key); font-weight:500; }
+
+#tape .tp-reel{ position:relative; display:grid; grid-template-rows:14px 1fr 16px; min-width:0; }
+#tape .tp-rail{ position:relative; }
+#tape .tp-rail .notch{ position:absolute; top:0; width:24px; height:24px; margin-left:-12px; margin-top:-5px; padding:0; border:none;
+  background:none; cursor:pointer; }
+#tape .tp-rail .notch::after{ content:""; position:absolute; left:8px; top:5px; border:4px solid transparent; border-top:7px solid var(--accent-error); }
+#tape .tp-rail .notch.lost::after, #tape .tp-rail .notch.stale::after, #tape .tp-rail .notch.back::after,
+#tape .tp-rail .notch.fresh::after{ border-top-color:var(--accent-warn); border-width:3px 3px 0; border-top-width:5px; left:9px; }
+#tape .tp-rail .notch.silent::after{ border-top-color:var(--accent-warn); }
+#tape .tp-rail .notch.desk::after{ border-top-color:var(--accent-catch); }
+#tape .tp-rail .notch.trace::after{ border-top-color:var(--accent-catch); }
+#tape .tp-rail .notch.gap::after{ border-top-color:var(--t-off); }
+#tape .tp-tracks{ position:relative; cursor:crosshair; }
+#tape canvas{ position:absolute; inset:0; width:100%; height:100%; }
+#tape .tp-glyphs{ position:absolute; left:-2px; top:0; bottom:0; display:flex; flex-direction:column; pointer-events:none; }
+#tape .tp-glyphs span{ flex:1; display:flex; align-items:center; font:500 12px 'JetBrains Mono',monospace; color:var(--t-legend);
+  background:var(--plate-open); padding-right:3px; text-transform:none; }
+#tape .tp-cue{ position:absolute; top:0; bottom:0; border-left:2px solid var(--chassis); border-right:2px solid var(--chassis);
+  background:rgba(224,149,31,0.07); pointer-events:none; }
+#tape .tp-cue[hidden], #tape .tp-head-line[hidden], #tape .tp-cursor[hidden], #tape .tp-play[hidden]{ display:none; }
+/* grab handles: 32 px tall for a finger, drawn as slim grips outside the brackets so a short cue stays readable */
+#tape .tp-cue .h{ position:absolute; top:50%; width:16px; height:32px; margin-top:-16px; pointer-events:auto; cursor:ew-resize; }
+#tape .tp-cue .h::after{ content:""; position:absolute; top:6px; bottom:6px; width:4px; border-radius:2px; background:var(--chassis); }
+#tape .tp-cue .h.in{ left:-18px; } #tape .tp-cue .h.in::after{ right:3px; }
+#tape .tp-cue .h.out{ right:-18px; } #tape .tp-cue .h.out::after{ left:3px; }
+#tape .tp-play{ position:absolute; top:0; bottom:0; background:rgba(232,184,74,0.06); border-top:1px solid rgba(232,184,74,0.5); pointer-events:none; }
+#tape .tp-head-line{ position:absolute; top:-4px; bottom:-4px; width:2px; margin-left:-1px; background:var(--accent-replay);
+  box-shadow:0 0 6px rgba(232,184,74,0.6); cursor:ew-resize; }
+#tape .tp-head-line::before{ content:""; position:absolute; left:-11px; right:-11px; top:0; bottom:0; }   /* a finger's width to grab */
+#tape .tp-cursor{ position:absolute; top:0; bottom:0; width:1px; background:var(--t-legend); pointer-events:none; }
+#tape .tp-labels span{ position:absolute; top:50%; transform:translate(-50%,-50%); font-size:11px; letter-spacing:var(--track-legend);
+  color:var(--t-key); background:var(--plate-open); padding:1px 5px; pointer-events:none; white-space:nowrap; }
+#tape .tp-scale{ position:relative; cursor:grab; }
+#tape .tp-scale span{ position:absolute; top:2px; transform:translateX(-50%); font-size:11px; letter-spacing:0.1em; color:var(--t-legend); white-space:nowrap; }
+
+#tape .tp-marks, #tape .tp-cueline{ display:flex; align-items:center; gap:6px; min-height:30px; overflow:hidden; }
+#tape .tp-marks > .lg, #tape .tp-cueline > .lg{ width:44px; flex:none; }
+#tape .tp-marks .keys{ display:flex; gap:5px; overflow:hidden; }
+#tape .key.mark{ text-transform:none; letter-spacing:0.04em; white-space:nowrap; }
+#tape .key.mark .t{ color:var(--t-value); margin-right:6px; font-family:'JetBrains Mono',monospace; }
+#tape .key.mark .ty{ text-transform:uppercase; letter-spacing:0.12em; margin-right:6px; color:var(--t-legend); }
+#tape .key.mark .ty.burst, #tape .key.mark .ty.error{ color:var(--accent-error); }
+#tape .key.mark .ty.lost, #tape .key.mark .ty.stale, #tape .key.mark .ty.silent{ color:var(--accent-warn); }
+#tape .key.mark .ty.desk, #tape .key.mark .ty.trace{ color:var(--accent-catch); }
+#tape .tp-cueline .line{ flex:1; font-size:11px; letter-spacing:0.12em; color:var(--t-key); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#tape .tp-cueline .line b{ color:var(--t-value); font-weight:500; }

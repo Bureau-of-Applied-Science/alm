@@ -5,6 +5,7 @@ import { buildLanes } from './rain.js';
 import './inspect.js';
 import './clock.js';
 import './module.js';
+import './tape.js';
 import { connect } from './socket.js';
 
 buildLanes();
