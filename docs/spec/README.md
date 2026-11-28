@@ -10,7 +10,7 @@ line and a link to the commits; it is not deleted, because it records why.
 | [`P1-package.md`](P1-package.md) | Package move, test tiers, collector ships the package | built 2026-11-27 |
 | [`P2a-feed-contract.md`](P2a-feed-contract.md) | `Entry`, `Feed`, today's parsers ported with identical output | built 2026-11-27 |
 | [`P2b-pattern-feeds.md`](P2b-pattern-feeds.md) | Pattern feeds, families, `alm feed sample/check`, catalogue in the handshake | built 2026-11-27 (guide test pending) |
-| [`P3-prefs-lenses.md`](P3-prefs-lenses.md) | Preferences, lenses with ghosts, trace, digest by family | ready |
+| [`P3-prefs-lenses.md`](P3-prefs-lenses.md) | Preferences, lenses with ghosts, trace, digest by family | built 2026-11-27 (by-eye checks pending) |
 | [`P4-module-glass.md`](P4-module-glass.md) | Control module, glasses, legibility enforced, fonts served | ready |
 | [`P8-tape.md`](P8-tape.md) | The tape: timeline exploration, ranges, seek, speed, landmarks, gaps | ready |
 | P5 to P7, P9 | CLI and enrollment, Windows, annunciator, HTTPS | `PLAN.md` 12 only |

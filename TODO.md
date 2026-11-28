@@ -55,7 +55,7 @@ held cue).
 - [ ] **Legibility (every phase).** DESIGN 4.10; `tools/legibility.py` on every state a change touches; a test from P4. Baseline failures in today's page: `TIMELINE` toggle 1.35:1, brand, chips and status 4.0:1.
 - [x] **P2a. Feed contract.** `Entry`, `Feed`, today's parsers ported with identical output (corpus first). Spec `docs/spec/P2a-feed-contract.md`.
 - [x] **P2b. Pattern feeds.** (Guide test with a fresh AI session still to run.) Families, `alm feed` tools, catalogue in the handshake, probe-flag bursts. Spec `docs/spec/P2b-pattern-feeds.md`.
-- [ ] **P3. Preferences and lenses** replace the level filter; digest honours the lens.
+- [x] **P3. Preferences and lenses.** Screen preferences, lenses with ghosts, solo, trace, the digest by family and by lens, history rows read back whole. Spec `docs/spec/P3-prefs-lenses.md`. (By eye on the device still to do: L1 looks like today, L4 still reads busy, no dropped frames at 30 readable plus 20 ghosts. Until P4 a lens is set over the WebSocket, `set_lens{code}`.) The header chips stay until P4 makes `set_filter` a lens alias.
 - [ ] **P4. Control module and glasses** in the page; link health in the engine.
 - [ ] **P5. `alm` CLI and enrollment** (forced command, registry, scope, handshake v2, Linux one-liners).
 - [ ] **P6. Windows** (spikes in `docs/windows-research.md` first).

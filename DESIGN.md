@@ -534,8 +534,10 @@ per-second display budget is planned up front, one bucket per second of
 playback, so the digest is fair across the whole window and not just within a
 tick. Per bucket: errors are never dropped; the remaining room is split half to
 *priority warns* and half to the general pool (either side takes what the other
-cannot fill); every pool is shared round-robin across sources, with the start
-rotated per bucket so no source is always first. A message template that
+cannot fill); every pool is shared round-robin across families (4.9) first and
+then across the sources within each family, with the start rotated per bucket
+so no family or source is always first. Only what the lens shows (5.11) is a
+candidate at all. A message template that
 repeats heavily across the window is *noisy* (a template is the source plus the
 first two words with digits masked, and noisy means more than 2% of the window
 and at least 20 repeats). Noisy warns lose the priority slot, and in the general
@@ -704,8 +706,9 @@ override, shown by a lit lamp on that strip).
 
 **Trace (follow one thing).** From the inspect view of a caught entry, `TRACE`
 follows its address (later its user or path) across every source: matching
-streams get a cream underline and the value glows, everything else drops to
-about a third, and the plate's `TRACE` lamp is lit. Cream because tracing is
+streams get a cream underline and the value glows, everything else is
+desaturated (never dimmed: 4.10), and the plate's `TRACE` lamp is lit. A traced
+entry shows whatever the lens says, even from a muted source. Cream because tracing is
 attention, the same channel as caught (4.5). `REPLAY ITS 24H` next to it starts
 a playback of only that address, so "what has this one been doing?" is one
 gesture. Trace needs structured fields on entries (PLAN 4).

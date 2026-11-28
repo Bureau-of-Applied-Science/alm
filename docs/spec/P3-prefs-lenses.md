@@ -1,7 +1,9 @@
 # P3: preferences, lenses with ghosts, trace, the digest by family
 
-Status: ready, 2026-11-27. Depends on P2b (families, probes, kinds on every entry). Blocks P4 (the module draws
-what this phase computes), P7 and P8 (both read lens state and full history rows).
+Status: built 2026-11-27 (commits a886602 rows, 4e0a8df lenses, 9dd971e preferences, 6c39bf2 the lens in ingest,
+bc0d742 lens actions, 88817d8 trace, e8c580f digest, f943dd3 page and TUI, plus docs). See "As built" at the end.
+Depends on P2b (families, probes, kinds on every entry). Blocks P4 (the module draws what this phase computes),
+P7 and P8 (both read lens state and full history rows).
 
 ## Goal
 
@@ -315,3 +317,45 @@ New events: `prefs{prefs}`, `lens{code, name, floors, mute, solo, hidden}`, `len
 2. A lens change dismisses newly muted streams with the normal 0.6 s fade; ghosting is a one-step change.
 3. ALM's own entries bypass the lens at every level (DESIGN 5.11 updated).
 4. Trace overrides mute; the person asked for that thing explicitly.
+
+## As built (differences from the text above, and why)
+
+1. **Step order.** Lenses (step 3) landed before preferences (step 2): the `lenses` preference validates through
+   `alm/lenses.py`, so the table could not be written first without a stub.
+2. **Built-ins held from an older release.** "Built-in codes cannot be redefined (they can be restored)" is
+   implemented as: a built-in in `set_pref("lenses", ...)` must match either its shipped definition or the one the
+   screen already holds. A screen that stored L2 under an older release keeps that L2 until `lens_restore{code}`;
+   built-ins left out of the value are added back. That is what gives `lens_restore` a job, since copy-on-write
+   means a built-in never changes in normal use.
+3. **Edits keep solo and the hidden count.** `set_floor`, `set_mute` and the copy-on-write they may trigger are
+   edits of the lens in hand, not a lens change: solo and `hidden_count` survive them. Only `set_lens` (and
+   `set_pref("lens")`, which is the same call) clears solo and resets the count. `set_floor{key, floor: null}`
+   removes an override, which P4's override lamps need.
+4. **`lens_save` activates** the saved lens: what the glass shows is then what the key says.
+5. **ALM's own entries are never rate-limited into ghosts.** Rule 1 says `alm` cannot be ghosted; the info rate
+   limit would otherwise have turned a third `lost myserver` info into a ghost. `desk` rows always pass too: they
+   reach the verdict only in playback, where they are ALM's record of the screen (DESIGN 5.7).
+6. **Copy names** are the built-in's name cut to fit, plus `*` (`SECURITY*`). With L5-L9 all taken, an edit of a
+   built-in is refused.
+7. **`lens_applied` is sent only when a list is non-empty**, and also after solo and trace changes. Ghosting what is
+   already on the glass is not capped by `MAX_GHOSTS` (the cap applies to new ghosts): a lens change must act on
+   everything at once.
+8. **The digest.** No existing fairness test needed rewriting (each of their sources sat alone in its family, or all
+   shared one). On a scratch copy of the reference screen's real day the per-family shares barely moved (security
+   69.5% to 68.1%, jobs 13.7% to 14.7%, app 4.6% to 5.3%; full table in e8c580f), because fairness acts within
+   each one-second bucket of cap 2 and security has rows in almost every bucket while the others are sparse; its
+   153 errors are never dropped. A whole-window family quota would move it further; that is a tuning question for
+   P8, which shows the shares on the tape.
+9. **Noise is judged once**, over the rows the lens shows at the start; a replan keeps that set.
+10. **`skipped` is counted per row** as the clock passes it (no longer derived from two indices), so a replan keeps
+    it exact; `skipped_by` sums to it.
+11. **A trace playback stays on its value** (`trace_query`) if the trace is cleared mid-playback; a replan re-reads
+    the same rows.
+12. **Plain JSON lines may carry `fields` and `family`** (`alm/feeds/plain.py`): needed so the browser tier can
+    drive a traced stream through the real server, and useful for a local app that logs JSON.
+13. **The page fades a dismissed stream from its own opacity**, so a muted ghost never flashes bright before it
+    goes.
+14. **By eye on the live screen** (L1 looks like today; L4 reads as busy when the server is busy) and the ghost load
+    on the Chromebook (30 readable plus 20 ghosts, performance panel) are not verified here: they need the device
+    and a person, and the page has no lens control until P4 (set one with `set_lens` over the WebSocket to try).
+
