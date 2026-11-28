@@ -367,7 +367,8 @@ class RainEngine:
             return None
         if v == "ghost":
             return self._ghost(e, ts)
-        if level not in ("warn", "error") and not L.traced(e.fields, self.trace):   # a traced entry was asked for
+        if level not in ("warn", "error") and source not in L.ALWAYS and not L.traced(e.fields, self.trace):
+            # the info rate limit; ALM's own entries cannot be ghosted, and a traced entry was asked for
             now = time.monotonic()
             self._tokens = min(INFO_PER_SEC * 2, self._tokens + (now - self._tokens_at) * INFO_PER_SEC)
             self._tokens_at = now
@@ -626,12 +627,19 @@ class RainEngine:
 
     # -- preferences (alm/prefs.py) ------------------------------------------
     def set_pref(self, key: str, value) -> bool:
-        """Validate against the table, store, broadcast the whole map. Invalid input is refused silently."""
+        """Validate against the table, store, broadcast the whole map. Invalid input is refused silently.
+        `lens` is the same as set_lens; a `lenses` change that drops the active lens falls back to L1."""
+        if key == "lens":
+            return self.set_lens(value)
         try:
             value = P.normalize(key, value, self.prefs)
         except (ValueError, TypeError):
             return False
         self._store_pref(key, value)
+        if key == "lenses":
+            if not any(d["code"] == self.prefs["lens"] for d in value):
+                return self.set_lens("L1")
+            self._lens_changed(switched=False)
         self._broadcast({"type": "prefs", "prefs": dict(self.prefs)})
         return True
 
@@ -649,6 +657,152 @@ class RainEngine:
             if d.get("code") == code:
                 return L.from_json(d)
         return L.SHIPPED["L1"]
+
+    # -- lenses (alm/lenses.py, DESIGN 5.11) ---------------------------------
+    def set_lens(self, code) -> bool:
+        """Activate a lens: clears solo, resets hidden_count, applies to the glass, replans a playback."""
+        if not any(d["code"] == code for d in self.prefs["lenses"]):
+            return False
+        self._store_pref("lens", code)
+        self._lens_changed(switched=True)
+        self._broadcast({"type": "prefs", "prefs": dict(self.prefs)})
+        return True
+
+    def _edit_lens(self, change) -> bool:
+        """Apply `change(floors: dict, mute: set)` to the active lens. A built-in is copied first to the next
+        free user code, named `<NAME>*`, and the copy activated, so built-ins never drift. Edits keep solo and
+        the hidden count (the same lens, adjusted)."""
+        cur = self.lens
+        floors, mute = dict(cur.floors), set(cur.mute)
+        if change(floors, mute) is False:
+            return False
+        code, name = cur.code, cur.name
+        if cur.builtin:
+            code = L.free_code(L.from_json(d) for d in self.prefs["lenses"])
+            if code is None:
+                return False                                   # L5-L9 all taken
+            name = cur.name[:L.MAX_NAME - 1] + "*"
+        return self._put_lens(code, name, floors, mute)
+
+    def _put_lens(self, code: str, name: str, floors: dict, mute) -> bool:
+        lenses = [d for d in self.prefs["lenses"] if d["code"] != code]
+        lenses.append({"code": code, "name": name, "floors": floors, "mute": sorted(mute)})
+        try:
+            value = P.normalize("lenses", lenses, self.prefs)
+        except (ValueError, TypeError):
+            return False
+        self._store_pref("lenses", value)
+        self._store_pref("lens", code)
+        self._lens_changed(switched=False)
+        self._broadcast({"type": "prefs", "prefs": dict(self.prefs)})
+        return True
+
+    def set_floor(self, key, floor) -> bool:
+        """One key's floor on the active lens; `floor` None removes a source or family override."""
+        if L.key_problem(key) or (floor is not None and floor not in L.FLOORS):
+            return False
+
+        def change(floors, mute):
+            if floor is None:
+                if key not in floors:
+                    return False
+                del floors[key]
+            else:
+                floors[key] = floor
+        return self._edit_lens(change)
+
+    def set_mute(self, key, on) -> bool:
+        if key == "*" or L.key_problem(key) or not isinstance(on, bool):
+            return False
+
+        def change(floors, mute):
+            if (key in mute) == on:
+                return False
+            (mute.add if on else mute.discard)(key)
+        return self._edit_lens(change)
+
+    def set_solo(self, key, on) -> bool:
+        if key == "*" or L.key_problem(key) or not isinstance(on, bool):
+            return False
+        solo = self.solo | {key} if on else self.solo - {key}
+        if solo == self.solo:
+            return False
+        self.solo = frozenset(solo)
+        self._lens_changed(switched=False)
+        return True
+
+    def solo_clear(self) -> bool:
+        if not self.solo:
+            return False
+        self.solo = frozenset()
+        self._lens_changed(switched=False)
+        return True
+
+    def lens_save(self, code, name) -> bool:
+        """Save the active floors and mutes under a user code (L5-L9) and activate it."""
+        if code not in L.CODES or code in L.SHIPPED or not isinstance(name, str):
+            return False
+        return self._put_lens(code, name.strip(), dict(self.lens.floors), self.lens.mute)
+
+    def lens_delete(self, code) -> bool:
+        if code in L.SHIPPED or not any(d["code"] == code for d in self.prefs["lenses"]):
+            return False
+        self._store_pref("lenses", [d for d in self.prefs["lenses"] if d["code"] != code])
+        if self.prefs["lens"] == code:
+            return self.set_lens("L1")
+        self._broadcast({"type": "prefs", "prefs": dict(self.prefs)})
+        return True
+
+    def lens_restore(self, code) -> bool:
+        """Put a built-in back to its shipped definition (one kept from an older release, DESIGN 5.11)."""
+        if code not in L.SHIPPED:
+            return False
+        self._store_pref("lenses", [L.SHIPPED[code].to_json() if d["code"] == code else d for d in self.prefs["lenses"]])
+        if self.prefs["lens"] == code:
+            self._lens_changed(switched=False)
+        self._broadcast({"type": "prefs", "prefs": dict(self.prefs)})
+        return True
+
+    def _lens_changed(self, switched: bool) -> None:
+        """After any change to what the lens decides: (on a switch) clear solo and the hidden count, tell every
+        client, act on the glass, and replan a running playback from its head."""
+        self.lens = self._active_lens()
+        if switched:
+            self.solo = frozenset()
+            self.hidden_count = 0
+            self._hidden_sent = (0, -1e9)                   # the lens event carries the 0
+        self._broadcast({"type": "lens", **self.lens_state()})
+        self._apply_to_glass()
+        self._replan()
+
+    def _apply_to_glass(self) -> None:
+        """A lens, solo or trace change acts on what is already on the glass (DESIGN 5.11): newly ghosted streams
+        turn to ghosts, ghosts that now pass become readable, newly muted streams take the dismiss fade, trace
+        marks follow. A caught stream is never touched: someone is reading it."""
+        now = time.monotonic()
+        out: dict[str, list[int]] = {"ghost": [], "unghost": [], "dismiss": [], "traced": [], "untraced": []}
+        for s in self.streams:
+            if s.caught or s.dismiss_start is not None:
+                continue
+            v = L.verdict(s, self.lens, self.solo, self.trace)
+            if v == "hide":
+                s.frozen_elapsed = s.elapsed(now)
+                s.dismiss_start = now
+                out["dismiss"].append(s.id)
+                continue
+            ghost = v == "ghost"
+            if ghost != s.ghost:
+                s.ghost = ghost
+                out["ghost" if ghost else "unghost"].append(s.id)
+            traced = not ghost and L.traced(s.fields, self.trace)
+            if traced != s.traced:
+                s.traced = traced
+                out["traced" if traced else "untraced"].append(s.id)
+        if any(out.values()):
+            self._broadcast({"type": "lens_applied", **out})
+
+    def _replan(self) -> None:
+        """Rebuild a running playback's plan from its head under the new lens (step 7)."""
 
     def lens_state(self) -> dict:
         """The whole active lens state, as in the `lens` event and the snapshot."""

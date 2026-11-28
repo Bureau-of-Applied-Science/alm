@@ -95,6 +95,22 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                 elif action == "set_pref":
                     if isinstance(msg.get("key"), str):
                         engine.set_pref(msg["key"], msg.get("value"))
+                elif action == "set_lens":
+                    engine.set_lens(msg.get("code"))
+                elif action == "set_floor":
+                    engine.set_floor(msg.get("key"), msg.get("floor"))
+                elif action == "set_mute":
+                    engine.set_mute(msg.get("key"), msg.get("on"))
+                elif action == "solo":
+                    engine.set_solo(msg.get("key"), msg.get("on"))
+                elif action == "solo_clear":
+                    engine.solo_clear()
+                elif action == "lens_save":
+                    engine.lens_save(msg.get("code"), msg.get("name"))
+                elif action == "lens_delete":
+                    engine.lens_delete(msg.get("code"))
+                elif action == "lens_restore":
+                    engine.lens_restore(msg.get("code"))
                 elif action == "set_filter":
                     engine.set_filter(msg.get("level", "all"))
         except WebSocketDisconnect:

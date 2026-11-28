@@ -293,3 +293,130 @@ def test_a_burst_from_a_muted_family_still_raises_its_alert(engine):
         engine.ingest_entry(Entry("warn", "sshd", f"Invalid user u{i} from 45.33.32.156", None, family="security",
                                   fields=facts(ip="45.33.32.156"), probe=True))
     assert [s.source for s in engine.streams] == ["alm"] and engine.hidden_count >= 9
+
+
+# ---- P3: lens actions (section 6) ------------------------------------------------------------------------------
+def of(evs, kind):
+    return [x for x in evs if x["type"] == kind]
+
+
+def test_set_lens_clears_solo_resets_hidden_and_announces_the_whole_state(engine):
+    engine.set_solo("family:security", True)
+    engine.set_pref("lens", "L4")
+    engine.ingest_entry(entry("error", "CRON", "jobs"))
+    engine.set_solo("source:sshd", True)
+    assert engine.hidden_count == 1 and engine.solo == {"source:sshd"}
+    drain(engine)
+    assert engine.set_lens("L3")
+    assert engine.hidden_count == 0 and engine.solo == frozenset()
+    (lens,) = of(drain(engine), "lens")
+    assert lens == {"type": "lens", "code": "L3", "name": "SECURITY", "builtin": True, "solo": [], "hidden": 0,
+                    "floors": {"*": "err", "family:security": "all"}, "mute": ["family:jobs"]}
+    assert not engine.set_lens("L7") and not engine.set_lens(None) and engine.lens.code == "L3"
+
+
+def test_editing_a_built_in_copies_it_first(engine):
+    engine.set_lens("L3")
+    drain(engine)
+    assert engine.set_floor("family:web", "warn")
+    assert engine.lens.code == "L5" and engine.lens.name == "SECURITY*" and not engine.lens.builtin
+    assert dict(engine.lens.floors) == {"*": "err", "family:security": "all", "family:web": "warn"}
+    from alm.lenses import SHIPPED
+    stored = {d["code"]: d for d in engine.prefs["lenses"]}
+    assert stored["L3"] == SHIPPED["L3"].to_json() and engine.prefs["lens"] == "L5"
+    assert of(drain(engine), "lens")[-1]["code"] == "L5"
+    assert engine.set_mute("source:caddy", True)                    # now a user lens: edited in place
+    assert engine.lens.code == "L5" and "source:caddy" in engine.lens.mute
+    assert engine.set_floor("family:web", None) and "family:web" not in engine.lens.floors
+    assert not engine.set_floor("family:web", None)                 # nothing to remove
+    assert not engine.set_floor("family:weather", "all") and not engine.set_floor("*", "info")
+    assert not engine.set_mute("*", True) and not engine.set_mute("source:caddy", "yes")
+
+
+def test_copy_on_write_names_fit_and_refuse_when_every_code_is_taken(engine):
+    for code in ("L5", "L6", "L7", "L8", "L9"):
+        assert engine.lens_save(code, "MINE " + code[-1])
+    engine.set_lens("L1")
+    assert not engine.set_floor("*", "warn") and engine.lens.code == "L1"
+
+
+def test_save_delete_and_restore(engine, tmp_path):
+    engine.set_lens("L4")
+    engine.set_solo("source:sshd", True)
+    assert engine.lens_save("L6", "  NIGHT ")
+    assert engine.lens.code == "L6" and engine.lens.name == "NIGHT" and engine.lens.mute == {"family:jobs"}
+    assert not engine.lens_save("L2", "X") and not engine.lens_save("L6", "TOO LONG NAME")
+    assert not engine.lens_delete("L1") and not engine.lens_delete("L8")
+    assert engine.lens_delete("L6") and engine.lens.code == "L1"
+    assert [d["code"] for d in engine.prefs["lenses"]] == ["L1", "L2", "L3", "L4"]
+    assert engine.lens_restore("L2") and not engine.lens_restore("L5")
+
+
+def test_restore_puts_back_a_built_in_kept_from_an_older_release(tmp_path):
+    import json
+    from alm.history import History
+    from alm.lenses import BUILT_IN_LENSES, SHIPPED
+    db = tmp_path / "h.db"
+    h = History(db)
+    old = [dict(d) for d in BUILT_IN_LENSES]
+    old[1] = dict(old[1], floors={"*": "warn"})                     # L2 as an earlier release shipped it
+    h.put_pref("lenses", json.dumps(old))
+    h.put_pref("lens", '"L2"')
+    e = RainEngine(mock=False, history=h)
+    assert e.lens.code == "L2" and dict(e.lens.floors) == {"*": "warn"}
+    assert e.lens_restore("L2") and e.lens.same_rules(SHIPPED["L2"])
+
+
+def test_solo(engine):
+    assert engine.set_solo("family:security", True) and engine.solo == {"family:security"}
+    assert not engine.set_solo("family:security", True)            # no change, no event
+    assert engine.ingest_entry(entry("error", "caddy", "web")).ghost
+    assert not engine.ingest_entry(entry("info", "sshd", "security")).ghost
+    assert engine.set_solo("family:security", False) and engine.solo == frozenset()
+    engine.set_solo("source:ufw", True)
+    assert engine.solo_clear() and not engine.solo_clear()
+    assert not engine.set_solo("*", True) and not engine.set_solo("family:nope", True)
+    assert engine.snapshot()["lens"]["solo"] == []
+
+
+def test_a_lens_change_acts_on_the_glass_and_never_touches_a_caught_stream(engine, clock):
+    web = engine.ingest_entry(entry("info", "caddy", "web"))
+    cron = engine.ingest_entry(entry("warn", "CRON", "jobs"))
+    sec = engine.ingest_entry(entry("error", "sshd", "security"))
+    caught = engine.ingest_entry(entry("info", "kernel", "system"))
+    alm = engine.ingest("info", "alm", "lost myserver, retrying")
+    engine.catch(caught.id)
+    drain(engine)
+    engine.set_lens("L3")                                           # * ERR, security ALL, jobs muted
+    (applied,) = of(drain(engine), "lens_applied")
+    assert applied == {"type": "lens_applied", "ghost": [web.id], "unghost": [], "dismiss": [cron.id],
+                       "traced": [], "untraced": []}
+    assert web.ghost and cron.dismiss_start is not None and not sec.ghost and not alm.ghost
+    assert caught.caught and not caught.ghost
+    clock.t += 1
+    engine._reap(clock.t)
+    assert cron not in engine.streams and [x["id"] for x in of(drain(engine), "exit")] == [cron.id]
+    engine.set_lens("L1")
+    (applied,) = of(drain(engine), "lens_applied")
+    assert applied["unghost"] == [web.id] and applied["ghost"] == [] and applied["dismiss"] == []
+    engine.set_lens("L2")
+    assert of(drain(engine), "lens_applied") == []                  # web reads at ALL in WATCH: nothing to change
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
+def test_the_web_socket_dispatches_lens_actions():
+    from fastapi.testclient import TestClient
+    from alm.web import create_app
+    e = RainEngine(mock=False)
+    with TestClient(create_app(e)) as client, client.websocket_connect("/ws") as ws:
+        snap = ws.receive_json()
+        assert snap["lens"]["code"] == "L1" and snap["prefs"]["glass"] == "g1" and snap["trace"] == {"field": None}
+        ws.send_json({"action": "set_lens", "code": "L4"})
+        assert ws.receive_json()["type"] == "lens"
+        ws.send_json({"action": "set_pref", "key": "dim", "value": 2})
+        ws.send_json({"action": "solo", "key": "family:web", "on": True})
+        ws.send_json({"action": "set_floor", "key": "family:web", "floor": "all"})
+        seen = []
+        while not (seen and seen[-1]["type"] == "prefs" and seen[-1]["prefs"]["lens"] == "L5"):
+            seen.append(ws.receive_json())
+    assert e.prefs["dim"] == 2 and e.lens.code == "L5" and e.solo == {"family:web"}
