@@ -67,7 +67,7 @@ document.addEventListener('click', (e) => { if (S.moduleOpen && !cm.contains(e.t
 const COUNTER_LEGEND = { playback: 'Live since', paused: 'Held', away: 'Away' };
 counter.addEventListener('click', (e) => {
   e.stopPropagation();
-  if (!S.flaggedCount) return;
+  if (!S.flaggedCount){ setOpen(!S.moduleOpen); return; }   // nothing held: it is part of the plate
   if (S.flaggedReason === 'paused') send({action:'live_resume'});
   else if (S.flaggedReason === 'playback') send({action:'playback_stop'});   // back to live, banked entries replay
   else if (!S.present) send({action:'toggle_presence'});
@@ -156,7 +156,7 @@ export function render(){
   document.body.classList.toggle('playing', !!pb);       // scanlines warm toward replay amber (glass files)
   document.body.classList.toggle('full-replay', full && ((S.prefsState || {}).replay_badge || 'mixed') === 'mixed');
   const n = S.flaggedCount;
-  counter.textContent = String(Math.min(n, 99)).padStart(2, '0');
+  counter.textContent = n > 99 ? '99+' : String(n).padStart(2, '0');
   counter.classList.toggle('on', n > 0);
   counterLegend.textContent = n > 0 ? COUNTER_LEGEND[S.flaggedReason] || '' : '';
   if (!S.moduleOpen) return;

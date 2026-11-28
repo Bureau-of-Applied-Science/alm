@@ -130,3 +130,17 @@ def test_the_inspect_view_traces_a_value_and_offers_its_24h(server, browser):
     pg.click('#detailPanel [data-trace="ip"]')                              # tapping again clears it
     wait(pg, "!document.body.classList.contains('tracing')")
     assert pg.errors == []
+
+
+def test_the_idle_counter_opens_the_module_and_a_full_one_reads_99_plus(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.5)
+    assert pg.inner_text("#cmCounter") == "00"
+    pg.click("#cmCounter")
+    pg.wait_for_selector("#cm.open", timeout=2000)               # nothing held: a tap opens the module
+    act(server, action="toggle_presence")                        # away: every warn and error banks
+    for i in range(105):
+        emit_json(server, level="warn", source="sshd", message=f"Invalid user u{i} from 198.51.100.7", family="security")
+    wait(pg, "document.getElementById('cmCounter').textContent === '99+'")
+    assert pg.inner_text("#cmCounterLegend").lower() == "away"
+    assert pg.errors == []
