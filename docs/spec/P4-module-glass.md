@@ -1,6 +1,8 @@
 # P4: one glass and one instrument (the control module, glasses, glyphs, legibility enforced)
 
-Status: ready, 2026-11-27. Depends on P3 (preferences, lenses, ghosts, trace, family on every stream). Blocks P7
+Status: built 2026-11-27 (commits c276cfe split, 0574893 fonts and tokens, 8480985 links and meters, 2d5e757 the
+module, 9017901 glasses, 3654e9b streams, 2bd99ba inspect, 8d11d0e legibility test, 68d195d extension page, plus
+media and docs). See "As built" at the end; the by-eye checks on the device are still to do. Depends on P3. Blocks P7
 (the annunciator sits beside the module) and P8 (the tape grows out of the module's transport and the clock).
 
 ## Goal
@@ -287,3 +289,38 @@ committing. README's tour, ARCHITECTURE 12 (web client) and DESIGN 5.5, 5.6 and 
 2. G4 takes a file from the screen's config directory; choosing it from the module is later.
 3. The counter carries the old badge's action; its short legend says what it holds.
 4. Fonts: Space Grotesk and JetBrains Mono, served from `web/fonts/`.
+
+## As built (differences from the text above, and why)
+
+1. **Fonts are not subset.** The official releases (Space Grotesk 2.0.0 as one variable WOFF2, JetBrains Mono 2.304
+   at 400, 500, 600) come to 332 KB, inside the budget, and keep the family glyphs (▲ ● ◆ ■ ▬ ▼ ✚ ○) in the face.
+   `font-display: block` with `<link rel=preload>`; served locally, the block is milliseconds. The extension
+   bundles its own two files (141 KB) because its options page must work while the server is down.
+2. **`static.py` is not a separate module**: `alm/web.py` serves the four folders through one catch-all route
+   registered last (so it never shadows `/api/state`), with a whitelist of types; `tests/test_web.py` tries
+   traversal in a dozen spellings. `/glass-image` is not token-checked (CSS cannot send a token); it serves only
+   the screen's own picture, on the same loopback address as the page.
+3. **Meters list every source seen in the last 24 hours**, quiet ones at rate 0, seeded from history at start
+   (`History.sources_since`): the strips need the day's sources, not only the last minute's. The `meters` event
+   also carries `links`, so `LAST n S` stays fresh without a links event every second. Desk and ALM's own entries
+   have no strip.
+4. **Link labels** are the collector host, the ssh host (journal and files of one host share one link), or
+   `local`. Only collector links (which have heartbeats) can go `down`; a quiet local file stays `ok`. A link is
+   `retrying` from its start until its first line.
+5. **`SCREEN`** shows the machine's host name, read by the engine, sent only to this screen's own page; the demo
+   sets `desk`, so the README media never show a real name.
+6. **The counter's legend** is a word beside it (`LIVE SINCE`, `HELD`, `AWAY`), shown only when the count is above
+   zero; the counter is a button, so the module's own click handling never steals it.
+7. **The inspect view moved to the upper right** (`top: 96px`), where the mockup had it: at the old lower-right spot
+   it covered the module. Its close control is a key, `LET GO`.
+8. **Escape order** in the screensaver: release a catch, then fold an open module, then leave.
+9. **The replay badge rule** treats a trace playback like a timeline (nothing live on the glass) and the away return
+   like a mix (spec: away return keeps the badge).
+10. **The TUI palette** was corrected with the page (`ink-dim`, debug text, the detail hint) and is held to 4.10 by
+    `tests/test_tui.py`.
+11. **The extension is 0.5.0** (options page restyled, fonts bundled): reload it at `chrome://extensions`.
+12. **Not done here, by design or for a person**: the TAPE key (P8), the annunciator and pairing card (P7, P5),
+    choosing a G4 picture from the module (P5), banded lanes. On the device (TODO E8): legends, lamps, counter and
+    glyphs from saver distance at DIM 1 and DIM 3 in a dark room, the four glasses, the exit swipe from all four
+    edges with the module open, no dropped frames with 30 readable streams plus 20 ghosts.
+

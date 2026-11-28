@@ -182,6 +182,7 @@ async def feed(engine, seed_value: int = 11, pace: float = 1.0) -> None:
             batch = [web_error(rng)]
         else:
             batch = cron(rng)[:2]
+        engine.link_seen("myserver")         # the invented link the module's LINK bank shows
         for level, source, message in batch:
             engine.ingest(level, source, message)
             await asyncio.sleep(0.15 / pace)

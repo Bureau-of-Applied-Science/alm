@@ -24,7 +24,7 @@ git clone <this repo> alm && cd alm
 
 ## A tour
 
-**Watch.** Green is routine, amber is a warning, orange-red is an error. Entries enter on the right and leave on the left at a steady pace; the header filters by level.
+**Watch.** Green is routine, amber is a warning, orange-red is an error. Entries enter on the right and leave on the left at a steady pace. The shape before each entry says where it came from (▲ security, ● web, ◆ network, ■ system, ▬ jobs, ▼ data, ✚ mail, ○ anything else). Everything you operate lives in one small instrument at the lower right, the ALM-1 control module: its lamps say whether the link is up and whether you are live, held or away, and its counter holds warnings that arrived while you were not watching.
 
 ![The live view at full size](docs/img/live.webp)
 
@@ -34,9 +34,9 @@ git clone <this repo> alm && cd alm
 
 ![The explanation, zoomed](docs/img/detail-zoom.webp)
 
-**Replay.** The faint `TIMELINE` toggle at the lower right opens window keys (5m, 30m, 1h, 6h, 12h, 24h) and Pause. A window plays back as a digest, errors first, with amber `REPLAY` tags on every entry. Pause holds the screen; resume catches you up on everything that arrived.
+**Operate.** Tap the module (or press `M`) and it opens: TRANSPORT (hold, live, away and the replay windows 5m to 24h), LENS (what reaches the glass: entries below a lens's floor become faint ghosts, so a busy server still looks busy; mute, solo and a floor per family or source), GLASS (four backgrounds and a dimmer) and LINK (each source and how long since it last spoke). It folds itself away after a few seconds. A window plays back as a digest, errors first, on warmer scanlines. Hold freezes the screen; resuming catches you up on everything that arrived.
 
-![The timeline controls](docs/img/timeline-zoom.webp)
+![The control module, open](docs/img/module-zoom.webp)
 
 ![A 30-minute replay playing through, ending with the clock glitching away](docs/img/replay.webp)
 
@@ -103,13 +103,13 @@ Demo: `python3 tools/fake_log.py /tmp/alm.log` in one terminal, `main.py --tail 
 Log line formats for `--tail`: JSON with `level/source/message`, or `[HH:MM:SS] LEVEL source message`; anything else shows as info.
 Info/debug lines are rate-limited (`INFO_PER_SEC` in `alm/engine.py`); warn and error always pass.
 
-`http://host:8000/?screensaver=1` is the screensaver mode: no header, cursor hides when idle, streams stay interactive. Leave with an inward swipe from any screen edge (24 px zone, 64 px travel) or Escape. `?token=` carries the secret.
+`http://host:8000/?screensaver=1` is the screensaver mode: the same surface, the cursor hides when idle, streams stay interactive. Leave with an inward swipe from any screen edge (24 px zone, 64 px travel) or Escape. `?token=` carries the secret.
 
 ## Timeline
 
-Explore history in order: window buttons **5m, 30m, 1h, 6h, 12h, 24h** play the last window back as a catch-up reel, entries entering at the minute the little clock shows. Playback is a digest, not a transcript: a per-second budget is spent errors first, then warns, then info, and the clock shows how many entries were skipped (`+37`). Live entries are hidden while it plays; live warn/error are banked ("N live since", click to return to live and replay them). Returning from away mode plays "warn/error since you left" the same way.
+Explore history in order: window buttons **5m, 30m, 1h, 6h, 12h, 24h** play the last window back as a catch-up reel, entries entering at the minute the little clock shows. Playback is a digest, not a transcript: a per-second budget is spent errors first, then warns, then info, and the clock shows how many entries were skipped (`+37`). Live entries are hidden while it plays; live warn/error are banked (the module's counter reads `LIVE SINCE`; tap it to return to live and replay them). Returning from away mode plays "warn/error since you left" the same way.
 
-- Browser (normal and screensaver): a faint `TIMELINE` toggle at the lower right, within right-thumb reach. Tap it for the window keys (5m to 24h, plus Pause and Live while playing); it folds away after a window is chosen or 6 s idle. The first key there, **Pause** (or Space), holds the live screen; resume catches you up: after a pause of 5 s or more it replays everything that arrived, with the clock counting down to live (`LIVE IN 0:12`), and the clock then glitches away. A shorter pause just replays what warned.
+- Browser (normal and screensaver): the control module at the lower right, within right-thumb reach. Its TRANSPORT bank has the window keys (5m to 24h), **Hold** and **Live**; it folds away after a window is chosen or 6 s idle. **Hold** (or Space) holds the live screen; resume catches you up: after a pause of 5 s or more it replays everything that arrived, with the clock counting down to live (`LIVE IN 0:12`), and the clock then glitches away. A shorter pause just replays what warned.
 - TUI: `t` cycles live, 5m ... 24h, live; `p` pause/resume; `x` back to live.
 - History is a SQLite file, `~/.local/share/alm/history.db` (`--db`), kept 7 days (`--keep-days`). Each source syncs by a stored cursor on every start and reconnect, so sleep or a restart leaves no hole; the very first run loads `--backfill HOURS` (default 24, 0 = from now). `--no-history` turns it all off. Only real sources are stored, never mock data.
 
@@ -118,7 +118,7 @@ Explore history in order: window buttons **5m, 30m, 1h, 6h, 12h, 24h** play the 
 While the screensaver is up, ALM records when it opened, the first input after a quiet spell (`input after 2.1h quiet (touch)`), and how it was dismissed (`dismissed by edge swipe from right (touch)`). They go to history only: you see them in the **timeline playback** (source `desk`) and in the extension's **Recent activity** on its options page, never as live drops. It can tell you something touched the machine and when, not who.
 
 ## Controls in short
-Tap the faint `TIMELINE` toggle at the lower right: window keys (5m to 24h), **Pause** (also Space) and **Live**. Tap a stream to inspect it: the panel says what the entry is and why it is there. Tap outside, press Escape or the x to let it drift on.
+Tap the module at the lower right (or `M`): TRANSPORT, LENS, GLASS, LINK. Keys: Space hold, `L` next lens, `G` next glass, `T` next window, `A` away, Escape fold. Tap a stream to inspect it: the panel says what the entry is and why it is there, and **Trace** follows its address, user or path across every source (**Replay its 24h** plays back just that). Tap outside, press Escape or **Let go** to let it drift on. In the terminal, `1`-`4` pick lenses L1-L4. A picture of your own for the G4 glass goes in `~/.config/alm/glass.webp` (or `.jpg`, `.png`, up to 8 MB).
 
 ## Status
 

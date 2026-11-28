@@ -172,6 +172,12 @@ async def main_async(out: Path, only: set[str]) -> None:
 
             if want("detail"):
                 print("detail")
+                pick = """() => {
+                    const els = [...document.querySelectorAll('.stream.lvl-warn:not(.ghost)')].filter(e => {
+                        const r = e.getBoundingClientRect(); return r.left > 120 && r.right < 1050 && r.top > 90 && r.bottom < 640
+                          && /probed|Invalid user/.test(e.innerText); });
+                    return els.length > 0; }"""
+                await page.wait_for_function(pick, timeout=60000, polling=200)      # one comes by within a minute
                 handle = await page.evaluate_handle("""() => {
                     const els = [...document.querySelectorAll('.stream.lvl-warn')].filter(e => {
                         const r = e.getBoundingClientRect(); return r.left > 120 && r.right < 1050 && r.top > 90 && r.bottom < 640

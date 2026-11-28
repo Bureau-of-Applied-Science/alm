@@ -227,7 +227,7 @@ stay (they belong to the display) while panel furniture is physical.
 
 ### 4.8 Glass (background chooser)
 
-*Status: proposed 2026-11-25 (PLAN 7). Not built.*
+*Status: built 2026-11-27 (P4, `docs/spec/P4-module-glass.md`). G4 takes `~/.config/alm/glass.webp|jpg|png`; choosing a picture from the module is later.*
 
 The background is the **glass** of the display: what the data is drawn on.
 A screen has one glass at a time, chosen in the control module (5.10) and
@@ -254,7 +254,7 @@ Rules:
 
 ### 4.9 Families and glyphs (many sources at a glance)
 
-*Status: proposed 2026-11-27 (PLAN 4, "Scaling to many sources").*
+*Status: families built 2026-11-27 (P2b); glyphs on streams and strips built 2026-11-27 (P4). Banded lanes not built.*
 
 With five sources the small `src` label is enough. With forty it is not:
 nobody reads a label peripherally. Every feed belongs to one of eight fixed
@@ -285,8 +285,8 @@ ALM's own entries keep the plain bar.
 
 ### 4.10 Legibility (binding on every surface)
 
-*Status: adopted 2026-11-27. Measured by `tools/legibility.py`; enforced as a
-test from P4 on. Applies to the page, the module, the tape, the annunciator,
+*Status: adopted 2026-11-27. Measured by `tools/legibility.py`; enforced by
+`tests/test_legibility.py` since P4 (2026-11-27). Applies to the page, the module, the tape, the annunciator,
 the inspect view, the extension's options page and the TUI's colours.*
 
 **Why this exists.** The first module mockup used translucent chassis amber
@@ -451,7 +451,9 @@ away clears a live pause (what banked stays banked). Held state is engine state
 
 ### 5.5 Screensaver mode (browser, full screen, unattended)
 
-*Status: built 2026-10-29.*
+*Status: built 2026-10-29; since P4 (2026-11-27) the same surface as the normal page: the control module, the
+clock and the inspect view behave identically, and Escape first releases a catch, then folds the module, then
+leaves.*
 
 The screensaver is the browser surface (`?screensaver=1`) opened full screen
 by an idle trigger (on ChromeOS, the extension in `extension/`). It is
@@ -488,7 +490,7 @@ or touching a Stream does **not** end it.
 
 ### 5.6 Timeline exploration (chronological playback)
 
-*Status: built 2026-10-29 (engine, browser, screensaver handle, TUI).*
+*Status: built 2026-10-29 (engine, browser, screensaver handle, TUI); the window keys moved to the control module's TRANSPORT bank in P4 (2026-11-27).*
 
 Away-replay (§5.4) answers "what did I miss since I left". Timeline
 exploration generalizes it to "show me the last N, in order": the same
@@ -600,7 +602,7 @@ The page only sees input while it is open; a sleeping device records nothing.
 
 ### 5.10 The control module (one instrument)
 
-*Status: proposed 2026-11-25 (PLAN 8). Mockup: `docs/mockups/module.html`.*
+*Status: built 2026-11-27 (P4) without the TAPE key (P8) and the pairing card (P5). Mockup: `docs/mockups/module.html`.*
 
 **The collapse.** The screen is glass and data. Everything you can operate
 folds into one instrument at the lower right, **CM-1**. The header (brand,
@@ -667,7 +669,7 @@ machine feed.
 
 ### 5.11 Lenses (filtering the glass, not the record)
 
-*Status: proposed 2026-11-25, revised the same day (PLAN 6). Mockup:
+*Status: built 2026-11-27 (engine P3, the LENS bank and strips P4). Mockup:
 `docs/mockups/module.html?lens=l3&open=1` and `?trace=1`.*
 
 **The problem with filtering an ambient display.** Density is the signal

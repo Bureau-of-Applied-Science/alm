@@ -44,7 +44,7 @@ Key facts:
 - The engine runs where the screen is (Crostini), not on myserver. Nothing is installed on myserver; it is read over ssh.
 - The engine is the only process with state. A browser tab, the TUI and the extension never talk to each other, only to the engine (the extension only talks to the page and to Chrome).
 - Default bind is `127.0.0.1`. `--token` (or `ALM_TOKEN`) is required on non-loopback binds (a warning is printed otherwise).
-- Python changes need a service restart. `web/index.html` is read from disk on every `GET /`, so page changes are live on reload. Extension changes need a reload at `chrome://extensions`.
+- Python changes need a service restart. `web/` is read from disk on every request (`Cache-Control: no-cache`), so page changes are live on reload. Extension changes need a reload at `chrome://extensions`.
 
 ## 3. Module map
 
@@ -72,13 +72,13 @@ Key facts:
 | `alm/collector.py` | ~250 | The collector that runs on the watched host (section 10). |
 | `alm/__init__.py` | | Docstring only. It must import nothing: the collector ships the package to servers with only the standard library. |
 | `main.py`, `alm_collector.py` | | Entry-point shims kept at their old paths: the service unit runs `main.py`, and screens run `~/alm-collector/alm_collector.py stream` over ssh, so that path is part of the protocol. |
-| `web/index.html` | ~780 | The whole browser client (CSS + JS in one file): lanes, rendering, catch UI, timeline clock, screensaver behavior, desk events, auto-reconnect. |
+| `web/` | | The browser client, files without a build step (P4): `index.html` (markup only), `css/` (`tokens.css`, `base.css`, `module.css`, `clock.css`, `inspect.css`, `glass/g1-g4.css`), `js/` (ES modules: `state`, `rain`, `module`, `lens`, `clock`, `inspect`, `screensaver`, `socket`, `main`), `img/` (the Bureau mark), `fonts/` (Space Grotesk, JetBrains Mono, OFL). Section 12. |
 | `extension/` | | Chrome MV3 extension: `manifest.json`, `background.js` (service worker), `options.html` + `options.js`. |
 | `install.sh`, `deploy/`, `tools/doctor.py` | | first-run experience: `install.sh` (venv, `--service`, `--check`, `--uninstall`), `deploy/alm.service` and `alm-collector.service` (unit templates rendered by the installers), `alm.env.example`, `install-collector.sh`; `doctor.py` read-only diagnostics. |
 | `alm/demo.py` | | Invented data for `main.py --demo` and the README media: `seed()` writes a day of history (baseline plus three incidents) into an in-memory `History`, `feed()` drips live entries. Documentation-range addresses only, seeded RNG, entry shapes identical to the real parsers, every signature covered by the shipped explanations (tested). |
 | `tools/screenshots.py` | | Regenerates `docs/img/` (stills and GIFs) by driving `--demo` with headless Chromium. Sanitizes the page text before every capture (IPs outside RFC 5737/3849, denylisted words). See README "Regenerating the media". |
 | `tools/fake_log.py` | | Writes a slowly evolving fake log for demos (`--tail`). |
-| `tools/legibility.py` | | Contrast and size audit of every visible text element on a page (DESIGN 4.10); `--state` per query string. Not yet a test (P4). |
+| `tools/legibility.py` | | Contrast and size audit of every visible text element on a page (DESIGN 4.10); `--state` per query string. `tests/test_legibility.py` runs it on every state of the page (P4). |
 | `tools/explain.py` | ~75 | `todo` / `import` / `export` for the explanation catalogue (section 12). |
 | `knowledge/explanations.json` | | The committed copy of the explanations stored in `history.db` (193 kinds at 2026-10-30). |
 | `tests/` | | pytest suite (see section 16). |
@@ -104,9 +104,8 @@ source line
        4. info/debug rate limit  token bucket, INFO_PER_SEC = 2 (burst up to 4). A refused entry takes the ghost path
                                  instead of vanishing. warn/error, ALM's own entries and traced entries skip this gate.
        5. banking                if away, live-paused or a playback is running: warn/error go to engine.flagged, info is dropped. Return.
-       6. level filter           the old header chips (exact level), until P4 turns set_filter into a lens alias.
-       7. MAX_ACTIVE = 30        cap on readable streams (ghosts do not count).
-       8. _add_stream()          the ONLY place a Stream is born; broadcasts a `spawn` event.
+       6. MAX_ACTIVE = 30        cap on readable streams (ghosts do not count).
+       7. _add_stream()          the ONLY place a Stream is born; broadcasts a `spawn` event.
   ghost path: dropped if away, live-paused or playing; own token bucket (GHOST_PER_SEC = 4, burst 8) and cap
               (MAX_GHOSTS = 20 alive); never banked, never counted as hidden, never caught; _add_stream(ghost=True).
 ```
@@ -152,13 +151,12 @@ A `Stream` is one displayed entry. The server does **not** track position. It st
 
 | `type` | Fields | Meaning |
 |---|---|---|
-| `snapshot` | `present, filter, flagged_count, flagged_reason, live_paused, playback, streams[], feeds, prefs, lens, trace` | Sent once on connect. Clients **reset to a clean slate** and rebuild. Streams carry `elapsed`, `caught`, `dismiss_elapsed`, `family`, `kind`, `ghost`, `traced`. |
-| `spawn` | `id, level, source, message, ts, duration, replay, family, kind, ghost, traced` | New stream at elapsed 0. A ghost is drawn as shape only and cannot be caught. |
+| `snapshot` | `present, flagged_count, flagged_reason, live_paused, playback, streams[], feeds, prefs, lens, trace, links, meters, screen, glass_image` | Sent once on connect. Clients **reset to a clean slate** and rebuild. Streams carry `elapsed`, `caught`, `dismiss_elapsed`, `family`, `kind`, `ghost`, `traced`, `fields`. `glass_image` is added by `alm/web.py` (whether the screen has a G4 picture). |
+| `spawn` | `id, level, source, message, ts, duration, replay, family, kind, ghost, traced, fields` | New stream at elapsed 0. A ghost is drawn as shape only and cannot be caught. |
 | `catch` / `release` | `id, elapsed` | Freeze / resume. |
 | `dismiss` | `id, elapsed` | Start the fade. |
 | `exit` | `id` | Remove the stream. |
 | `presence` | `present` | Away/at-desk toggled. |
-| `filter` | `level` | Live filter changed. |
 | `flagged_count` | `count, reason?` | Banked warn/error count. `reason` is `away` or `playback`. |
 | `playback` | `state` (`start/pause/resume/replan/stop/end/snapshot`), `window_s, v_start, v_end, rate, virtual_now, paused, skipped, flagged_only, kind` (`timeline`, `catchup`, `trace`) | A timeline anchor. Clients derive the clock from it; the server never ticks the clock. `replan`: the lens changed mid-playback; the clock did not move. |
 | `playback_stats` | `skipped, shown, skipped_by` (top three `[source, n]`) | 1 Hz while a playback runs. |
@@ -167,17 +165,19 @@ A `Stream` is one displayed entry. The server does **not** track position. It st
 | `lens_hidden` | `count` | Muted warn/error since the lens was chosen; at most 1 Hz. |
 | `lens_applied` | `ghost, unghost, dismiss, traced, untraced` (stream ids) | A lens, solo or trace change acting on streams already on the glass; `dismiss` takes the normal fade. Sent only when a list is non-empty. |
 | `trace` | `field, value` or `field: null` | Trace started or ended (also the snapshot's `trace`). |
-| `feeds` | `feeds` (collector link -> list of feeds) | A collector's hello arrived; the same map is in the snapshot as `feeds`. Clients ignore it until P4. |
+| `feeds` | `feeds` (collector link -> list of feeds) | A collector's hello arrived; the same map is in the snapshot as `feeds`. |
+| `links` | `links` (label -> `{state: ok|retrying|down, last, version}`) | A followed link changed state (P4). Labels are collector hosts, ssh hosts, or `local`. A collector link with no line for 45 s is `down`. |
+| `meters` | `sources` (`[{source, family, rate}]`, rate per minute over the last minute by the entries' own time, every source seen in the last 24 h), `links` | Every 2 s while anyone listens: the module's strip meters and LAST readouts. |
 
 Subscribe with `engine.subscribe()` (returns an `asyncio.Queue`); always `unsubscribe` in a `finally`.
 
 ### Client actions (browser -> `/ws`, JSON `{action, ...}`)
 
-`catch{id}` (refused on a ghost), `release{id}`, `explain{id}`, `dismiss{id}`, `toggle_presence`, `live_pause`, `live_resume`, `set_filter{level}`, `playback{window: "5m"|"30m"|"1h"|"6h"|"12h"|"24h", trace?: true}`, `playback_pause`, `playback_resume`, `playback_stop`, `desk{kind: opened|input|dismissed, detail}`.
+`catch{id}` (refused on a ghost), `release{id}`, `explain{id}`, `dismiss{id}`, `toggle_presence`, `live_pause`, `live_resume`, `set_filter{level}` (an alias since P4: `all`, `info`, `debug` -> L1, `warn` -> L2, `error` -> L4), `playback{window: "5m"|"30m"|"1h"|"6h"|"12h"|"24h", trace?: true}`, `playback_pause`, `playback_resume`, `playback_stop`, `desk{kind: opened|input|dismissed, detail}`.
 
 Since P3: `set_pref{key, value}`; `set_lens{code}` (clears solo, resets hidden); `set_floor{key, floor}` (`floor` null removes an override) and `set_mute{key, on}`, both copy-on-write on a built-in (the copy takes the next free code L5-L9, named `<NAME>*`, and becomes active); `solo{key, on}`, `solo_clear`; `lens_save{code, name}` (a user code; activates it); `lens_delete{code}` (user lenses only; the active one falls back to L1); `lens_restore{code}` (a built-in back to its shipped definition); `trace{field: ip|user|path, value}`, `trace_clear`. Keys are `*`, `family:<one of the eight>` or `source:<name>`.
 
-The engine validates (`set_filter` rejects unknown levels, `desk` rejects unknown kinds and empty detail, every lens and preference action is checked against `alm/lenses.py` and `alm/prefs.py`). Invalid input is refused silently. Never trust the page.
+The engine validates (`set_filter` ignores unknown levels, `desk` rejects unknown kinds and empty detail, every lens and preference action is checked against `alm/lenses.py` and `alm/prefs.py`). Invalid input is refused silently. Never trust the page.
 
 `GET /api/state` returns the same snapshot (token-checked). `WS /ws` closes with code `4401` on a bad token; the token is a `?token=` query parameter, compared with `hmac.compare_digest`.
 
@@ -277,28 +277,43 @@ The durable record lives on the host, so a screen can be asleep, off or new and 
 
 Counts entries a feed marked `probe` by their `ip` field (since P2b; it reads no message text): every `ufw` entry at any level, warn/error from `sshd`, `caddy` access lines and fail2ban, and any pattern-feed rule with `probe = true`. `port` (the local port reached, ufw only) makes the "N ports" note. Private, loopback and multicast addresses are ignored (documentation ranges such as 203.0.113.x are non-global too, so burst tests use scanme.nmap.org). IPv6 addresses count (the old IPv4-only regex missed them; the one deliberate corpus change). Entries that did not come through a feed (ALM's own, the demo, tests) get `probe` and fields inferred from source and text by `feed.infer`. Eight hits in 60 s produce one synthetic **error** from source `alm`: `1.2.3.4 hit us 12x in 60s (3 ports, sshd+ufw)`. Cooldown 300 s, re-alerting earlier only if the pace quadruples. It runs inside `ingest` before sampling. Known issue: an sshd probe and the matching fail2ban "found" count twice.
 
-## 12. Web client (`web/index.html`)
+## 12. Web client (`web/`)
 
-One file, no framework. Structure: CSS, markup (header, `#lanes`, timeline controls and clock, footer, `#detailPanel`, `#ssOffline`), then one IIFE.
+Files without a build step (P4, `docs/spec/P4-module-glass.md`): `index.html` is markup only; the style sheets in
+`css/` read the tokens in `css/tokens.css`; the scripts are ES modules in `js/` loaded by `<script type="module"
+src="js/main.js">`. `alm/web.py` serves `css/`, `js/`, `img/` and `fonts/` read-only, `no-cache`, nothing outside
+them, and `/glass-image` (the screen's G4 picture). No request leaves the machine (a test fails on any).
 
-- **Rendering**: each stream is a DOM element animated with the Web Animations API (a linear `translate` over the remaining duration, plus an inner `translateX` to reveal long text). Catch pauses both animations; release plays them; `snapshot` restores `elapsed`. Log text is untrusted and always goes through `esc()` before `innerHTML`.
+| Module | Does |
+|---|---|
+| `state.js` | Shared state `S`, the stream map, `send`, `esc`, families and glyphs, hooks between modules. Imports nothing. |
+| `rain.js` | Lanes, spawn and animations, catch/release/dismiss, ghosts and traced marks (`lens_applied`), hold easing. |
+| `module.js` | CM-1: plate lamps and counter, TRANSPORT, GLASS (body classes, the cut), LINK, folding, keys. |
+| `lens.js` | The LENS bank: lens keys, HIDDEN, family and source strips. |
+| `clock.js` | TL-1 and the one pause for both modes. |
+| `inspect.js` | The inspect view, explanation, TRACE and REPLAY ITS 24H keys. |
+| `screensaver.js` | Desk events, exit swipe and Escape, cursor hiding. |
+| `socket.js` | Connect, reconnect, the event switch. |
+
+- **Rendering**: each stream is a DOM element animated with the Web Animations API (a linear `translate` over the remaining duration, plus an inner `translateX` to reveal long text). Catch pauses both animations; release plays them; `snapshot` restores `elapsed`. Log text is untrusted and always goes through `esc()` before `innerHTML`. Each stream shows its family's **glyph** in the level colour (DESIGN 4.9; `alm` and `desk` keep the bar), the level word, the source and the message.
 - **Lanes**: `floor(height / 44)` lanes (min 4), free-lane choice is random among free ones (local only).
-- **Websocket**: auto-reconnect with backoff 0.5 s -> 15 s. Every `snapshot` calls `resetStreams()` first (no duplicates or strands after a reconnect). In screensaver mode a "alm offline, retrying" notice shows while disconnected.
-- **Lenses** (P3, minimal until the P4 control module): a stream spawned with `ghost` gets class `ghost` (about 15% opacity, slight blur, head and source hidden, `pointer-events: none`, `aria-hidden`, holds its lane for 40% of the usual time; exempt from the legibility audit because it is marked); `traced` gets class `traced` and its traced value is wrapped in `<mark>` (cream, glowing) while `body.tracing` desaturates the rest without dimming it. `lens_applied` changes classes on streams already present and fades the listed ones. `lens`, `prefs` and `trace` are kept in `lensState`, `prefsState`, `traceState` for P4. A dismiss fades from the stream's own opacity, so a ghost never flashes.
-- **Catch**: click sends `catch`; the detail panel opens only when the `catch` event comes back for the id it asked for (`pendingCatchId`), so a snapshot never pops a panel. Click outside or Escape releases.
-- **Nameplate** (`#nameplate`, first child of `#app`): the Bureau of Applied Science mark (inline SVG, ~29 KB, copied from bureauofapplied.science `logos/logo-2-line.svg`) plus an `ALM-1 AMBIENT LOG MONITOR` legend, centered at `z-index:0` below `#lanes`, `pointer-events:none`, low opacity. Inline because the server serves only `index.html`. It is part of the screensaver too.
-- **Atmosphere**: scanlines and a vignette sit on `#app::before`, *beneath* the lanes, vignette capped at 25%, so only the lane edge fade dims text (readability fix).
-- **Catch-up**: `resume_live` calls `_start_catchup`: if history exists, no playback is running and the pause lasted at least `CATCHUP_MIN_S` (5 s), it builds a `Playback` from `_paused_wall` to now, sets `pb.kind = "catchup"`, clears `flagged` (they are in the replay) and starts it through `_begin_playback` (shared with `start_playback`). The `playback` event and snapshot carry `kind` (`timeline` or `catchup`). Otherwise `replay_flagged` as before. In the page, `kind === "catchup"` changes the clock legend to `CATCH-UP`, shows `LIVE IN m:ss` (remaining virtual time over the rate) in `#tlMeta`, and ends as `LIVE` instead of `ENDED`.
-- **Clock glitch**: when the `tail` expires, `glitchOut()` adds `.glitch` to `#tlClock` (CSS `clockGlitch`, 0.52 s, `steps(1)`), then clears `tail` and hides it after 540 ms; a new playback cancels it (`glitchTimer`); `prefers-reduced-motion` skips it.
-- **Live pause**: `pause_live` / `resume_live` (ws `live_pause`, `live_resume`; event `live_pause{paused}`; snapshot `live_paused`). It uses the same stream hold as a timeline pause. `ingest` banks warn/error as it does while away, with `flagged_reason` `paused`; resume starts a catch-up replay (above) or, for a short pause, replays the banked warn/error. Refused while away or playing; `start_playback` and `toggle_presence` clear it without replaying. The page has one `togglePause()` (the Pause key and Space) choosing between playback and live pause.
-- **Pause holds the streams**: `pause_playback` sets `held_elapsed` on every stream not caught or dismissing (`_hold_streams`), so `elapsed()` stops and `_reap` cannot expire them; `resume_playback` and `stop_playback` shift `spawn_time` back (`_unhold_streams`); streams spawned or released while held start held. The page eases playback rates to 0 over ~0.8 s (`syncHold`) and back over ~0.5 s; the TUI just stops. The clock outlives the playback (`tail`): it stays, frozen, until no `.stream.replay` is left (1.5 s minimum, so the banked replays that follow a stop can spawn).
-- **Timeline**: the lower-right `#tlLabel` toggle (`setTlOpen`, closes after 6 s; timer not `:hover`, which sticks after touch) opens `#tlControls`, whose window chips send `playback{window}`. The clock module (`#tlClock`: plate legend, HH:MM, 60-segment stepped strip `#tlRing` driven by `stroke-dashoffset`, `-6H`, `+N`, RUN/HOLD/AWAY lamps) is derived locally from the last `playback` anchor (`virtual_now`, `rate`, `paused`) with `performance.now()`; the server only sends anchors. Badge "N live since" returns to live.
-- **Screensaver mode** (`?screensaver=1`, optional `&ext=<extension id>&token=...`): header and cursor hidden after 3 s of calm; streams stay interactive (full-lane-height hit area, hover highlight); the timeline toggle sits at the lower right (inboard of the exit zones) and opens on tap. **Exit** = inward swipe from any edge (24 px zone, 64 px travel, Pointer Events) or Escape. `leave()` sends the desk `dismissed` event, then after 150 ms tells the extension to close the window, with `window.close()` only as a delayed fallback (closing first raced the extension's message).
+- **Websocket**: auto-reconnect with backoff 0.5 s -> 15 s. Every `snapshot` calls `resetStreams()` first (no duplicates or strands after a reconnect). In every mode an "alm offline, retrying" notice shows while disconnected.
+- **CM-1, the control module** (`#cm`, lower right, inboard of the exit-swipe zones, DESIGN 5.10). Folded it is one solid plate: `ALM-1`, the lamps LINK (all links ok; blinks while one retries; ring when one is down or there is none), LIVE, HOLD (blinks while held), AWAY, TRACE, and the counter (banked warn/error, `00` when none; its legend says `LIVE SINCE`, `HELD` or `AWAY`; clicking it is the old badge's action). Clicking the plate or `M` unfolds four banks that step open: TRANSPORT (HOLD, LIVE, AWAY, the window keys), LENS (lens keys, `HIDDEN nn`, a strip per family with traffic in 24 h that folds out into its sources: meter, floor dial `ERR WARN ALL`, M, S, an override lamp), GLASS (G1-G4, DIM 1-3), LINK (lamp and `LAST n S` per link, a protocol note, `SCREEN`). It folds after `module_fold_s` without input, after a window or glass is chosen, on Escape and on a click outside (a timer, never `:hover`). Keys: `M`, Space, `L`, `G`, `T`, `A`, Escape. Every key is at least 32 px tall.
+- **Glass** (DESIGN 4.8): three layers beneath the lanes (`#glassImage` with its smoke, `#glassGrid`, `#glassScan`) driven by custom properties that only the glass files set; `body` carries `g1`-`g4` and `dim1`-`dim3` from the preferences; DIM is `brightness()` on `#app`; a change is a three-frame scanline roll. `body.playing` warms the scanlines during a playback; `body.full-replay` drops the REPLAY badge during a full timeline (`replay_badge` `mixed`).
+- **Lenses**: a ghost has class `ghost` (about 15% opacity, slight blur, the glyph kept and the words hidden, `pointer-events: none`, `aria-hidden`, holds its lane for 40% of the usual time; exempt from the legibility audit because it is marked); `traced` wraps the traced value in `<mark>` (cream, glowing) while `body.tracing` desaturates the rest without dimming it. A dismiss fades from the stream's own opacity, so a ghost never flashes.
+- **Catch and inspect**: click sends `catch`; the inspect view opens only when the `catch` event comes back for the id it asked for (`pendingCatchId`), so a snapshot never pops it. A solid plate at the upper right: meta row, the message in its level's colour, the explanation, then TRACE keys for the entry's `ip`, `user` and `path` fields, REPLAY ITS 24H while a trace is set, LET GO. Click outside or Escape releases.
+- **Nameplate** (`#nameplate`, `data-decorative`): the Bureau of Applied Science mark (`img/bureau-mark.svg`, copied from bureauofapplied.science `logos/logo-2-line.svg`) plus an `ALM-1 AMBIENT LOG MONITOR` legend, beneath the lanes; hidden on G2.
+- **Catch-up**: `resume_live` calls `_start_catchup`: if history exists, no playback is running and the pause lasted at least `CATCHUP_MIN_S` (5 s), it builds a `Playback` from `_paused_wall` to now, sets `pb.kind = "catchup"`, clears `flagged` (they are in the replay) and starts it through `_begin_playback` (shared with `start_playback`). In the page, `kind === "catchup"` changes the clock legend to `CATCH-UP`, shows `LIVE IN m:ss` in `#tlMeta`, and ends as `LIVE` instead of `ENDED`.
+- **Clock glitch**: when the `tail` expires, `glitchOut()` adds `.glitch` to `#tlClock` (CSS `clockGlitch`, 0.52 s, `steps(1)`), then clears `tail` and hides it after 540 ms; a new playback cancels it; `prefers-reduced-motion` skips it.
+- **Live pause**: `pause_live` / `resume_live` (ws `live_pause`, `live_resume`; event `live_pause{paused}`; snapshot `live_paused`). It uses the same stream hold as a timeline pause. `ingest` banks warn/error as it does while away, with `flagged_reason` `paused`; resume starts a catch-up replay (above) or, for a short pause, replays the banked warn/error. `togglePause()` (HOLD and Space) chooses between playback and live pause.
+- **Pause holds the streams**: `pause_playback` sets `held_elapsed` on every stream not caught or dismissing (`_hold_streams`), so `elapsed()` stops and `_reap` cannot expire them; `resume_playback` and `stop_playback` shift `spawn_time` back (`_unhold_streams`). The page eases playback rates to 0 over ~0.8 s (`syncHold`) and back over ~0.5 s; the TUI just stops. The clock outlives the playback (`tail`): it stays, frozen, until no `.stream.replay` is left (1.5 s minimum).
+- **TL-1 clock** (`#tlClock`, lower left, above the lanes on a solid plate like the module, quiet by size and place, never by opacity): plate legend, HH:MM, 60-segment stepped strip `#tlRing`, `-6H`, `+N`, RUN/HOLD/AWAY/END lamps, derived locally from the last `playback` anchor with `performance.now()`; the server only sends anchors.
+- **Screensaver mode** (`?screensaver=1`, optional `&ext=<extension id>&token=...`): the same surface as normal mode; the cursor hides after 3 s of calm; streams stay interactive. **Exit** = inward swipe from any edge (24 px zone, 64 px travel, Pointer Events) or Escape (Escape first releases a catch, then folds an open module, then leaves). `leave()` sends the desk `dismissed` event, then after 150 ms tells the extension to close the window, with `window.close()` only as a delayed fallback.
 - Query parameters: `screensaver`, `token`, `ext`, `deskquiet` (milliseconds, test override for the 30 s quiet gap).
 
 ## 13. Terminal client (`alm/tui.py`)
 
-Textual app. Computes cell positions locally from `elapsed`, same as the browser. Ghosts are not drawn (a terminal cannot draw a faint shape well; here density is the readable rain); a traced stream's head marker is cream; lens dismissals are the engine's fade. Keys: `a` away/present, `1-4` filter (all/info/warn/error), `t` cycle timeline (live, 5m ... 24h, live), `p` pause, `x` back to live, `q` quit. Clicking a stream catches it (owner `"tui"`) and opens `DetailScreen`. The status bar shows the playback clock (via `playback.clock_label`) and "N live since". It is only started when `--web-only` is not given; the live service runs web-only.
+Textual app. Computes cell positions locally from `elapsed`, same as the browser. Ghosts are not drawn (a terminal cannot draw a faint shape well; here density is the readable rain); a traced stream's head marker is cream; lens dismissals are the engine's fade. Keys: `a` away/present, `1-4` lens L1-L4 (P4; the status line names it), `t` cycle timeline (live, 5m ... 24h, live), `p` pause, `x` back to live, `q` quit. Clicking a stream catches it (owner `"tui"`) and opens `DetailScreen`. The status bar shows the playback clock (via `playback.clock_label`) and "N live since". It is only started when `--web-only` is not given; the live service runs web-only.
 
 ## 14. Chrome extension (`extension/`, MV3, v0.4.1)
 
@@ -320,7 +335,7 @@ While the saver is up the page reports `opened` (first websocket open), `input` 
 
 ## 16. Tests
 
-Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 310 tests, about 35 s): everything except the browser files. `.venv/bin/pytest -m browser` runs the **browser tier** (Playwright and the extension, the slow part); `.venv/bin/pytest -m ""` runs everything (379 tests, about 6.5 minutes). The browser files are marked by name in `tests/conftest.py` (`BROWSER_FILES`). Browsers: Playwright Chromium (`playwright install chromium`).
+Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 330 tests, about 35 s): everything except the browser files. `.venv/bin/pytest -m browser` runs the **browser tier** (Playwright and the extension, the slow part); `.venv/bin/pytest -m ""` runs everything (415 tests, about 8 minutes). The browser files are marked by name in `tests/conftest.py` (`BROWSER_FILES`). Browsers: Playwright Chromium (`playwright install chromium`).
 
 | File | Covers |
 |---|---|
@@ -339,6 +354,8 @@ Two tiers (2026-11-27). `.venv/bin/pytest` runs the **fast tier** (about 310 tes
 | `test_tui.py` | Textual pilot |
 | `test_browser.py` | `Server` fixture (real uvicorn on a free port, `--no-history` by default, optional `db`); caught-on-connect, reconnect, token |
 | `test_ui.py`, `test_timeline_ui.py` | Playwright against the real page: screensaver exit swipes (including CDP touch), interactivity, timeline UI, desk events end to end |
+| `test_web.py`, `test_links.py` | static serving confined to `web/`'s folders, the G4 picture, the WebSocket; links and meters (fake clock) |
+| `test_legibility.py` | DESIGN 4.10 on every state of the page (folded, unfolded, each glass on its worst ground, playback, inspect, offline) and no request leaving the machine |
 | `test_lens_ui.py` | the page draws the lens: a ghost is unclickable and exempt from the legibility audit, a traced stream is marked, a lens change ghosts and dismisses what is on the glass |
 | `test_extension.py` | the unpacked extension loaded into real Chromium, driven through its message hook |
 

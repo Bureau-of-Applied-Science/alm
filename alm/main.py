@@ -51,6 +51,7 @@ async def run(host: str, port: int, use_web: bool, use_tui: bool, tails: list[st
     engine = RainEngine(mock=not real, history=history if real else None)
     if demo:
         engine.screen = "desk"          # invented data, invented screen: the README media never show a real host name
+        engine.link_seen("myserver")    # and an invented link, lit (demo.feed keeps it fresh)
     if collectors:
         engine.local_bursts = False      # the collector raises the alerts, and they arrive as entries
     if demo:                           # invented data, in memory: the real history is never touched

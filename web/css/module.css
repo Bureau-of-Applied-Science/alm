@@ -76,3 +76,4 @@
   #cm.open .bank{ animation:none; visibility:visible; }
   .lamp.blink i{ animation:none; background:var(--chassis); box-shadow:0 0 0 2px var(--lamp-off), 0 0 0 3px var(--chassis); }
 }
+#cm #linkRows{ min-height:32px; }
