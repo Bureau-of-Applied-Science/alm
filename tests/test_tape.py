@@ -211,3 +211,56 @@ def test_the_cue_is_validated_shared_and_can_track_now(eng, clock):
         assert not eng.set_cue(*bad), bad
     assert eng.cue_clear() and eng.cue is None and not eng.cue_clear()
     assert [x for x in drain(eng) if x["type"] == "cue"][-1] == {"type": "cue", "in": None}
+
+
+# ---- step 5: the rollup --------------------------------------------------------------------------------------
+def rollup_truth(h):
+    from alm.feeds.journal import family_for_source
+    out = {}
+    for t, level, source, family in h._db.execute("SELECT t, level, source, family FROM entries"):
+        k = (int(t // 60), source, family or family_for_source(source), level)
+        out[k] = out.get(k, 0) + 1
+    return sorted(k + (n,) for k, n in out.items())
+
+
+def test_the_rollup_equals_a_group_by_after_inserts_resyncs_pruning_and_the_row_cap():
+    import random
+    rnd = random.Random(5)
+    h = History(":memory:", keep_s=3 * 3600, max_rows=1500)
+    base = 1_800_000_000.0
+    sources = [("sshd", "security"), ("caddy", "web"), ("CRON", ""), ("kernel", "system"), ("postfix/smtpd", "mail")]
+    batches = []
+    for b in range(12):
+        batch = []
+        for _ in range(rnd.randint(50, 400)):
+            t = base + rnd.uniform(0, 5 * 3600)
+            src, fam = rnd.choice(sources)
+            batch.append((round(t, 3), rnd.choice(["info", "warn", "error", "debug"]), src, f"m{rnd.randint(0, 40)}", "", fam))
+        batches.append(batch)
+        for t, lv, src, msg, feed, fam in batch + (batches[b - 1][:60] if b else []):   # re-synced duplicates
+            h.add(t, lv, src, msg, feed, {}, fam)
+        h.flush()
+        assert h.rollup_rows() == rollup_truth(h), f"after batch {b}"
+        if b in (4, 8):
+            h.prune(base + 5 * 3600)                                    # retention, then the row cap
+            assert h.rollup_rows() == rollup_truth(h), f"after prune {b}"
+    h.prune(base + 5 * 3600)
+    assert h.count() <= 1500 and h.rollup_rows() == rollup_truth(h)
+
+
+def test_the_rollup_is_built_once_for_an_existing_store(tmp_path):
+    import sqlite3
+    db = tmp_path / "old.db"
+    h = History(db)
+    for i in range(500):
+        h.add(1_800_000_000 + i * 7, "info", "sshd", f"m{i}", "sshd", {}, "security")
+    h.close()
+    c = sqlite3.connect(db)
+    c.execute("DROP TABLE rollup")                                     # a store from before P8
+    c.commit(); c.close()
+    h = History(db)
+    assert h.rollup_rows() == rollup_truth(h) and sum(r[4] for r in h.rollup_rows()) == 500
+    h.add(1_800_010_000, "warn", "sshd", "new", "sshd", {}, "security")
+    h.close()
+    h = History(db)                                                    # not rebuilt, still exact
+    assert h.rollup_rows() == rollup_truth(h)

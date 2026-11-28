@@ -65,6 +65,15 @@ def has_json1() -> bool:
         return False
 
 
+ROLLUP_DDL = ("CREATE TABLE IF NOT EXISTS rollup(minute INTEGER NOT NULL, source TEXT NOT NULL, family TEXT NOT NULL, "
+              "level TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (minute, source, family, level)) WITHOUT ROWID")
+# the family a row counts under: its own, or (rows stored before families existed) guessed from its source
+ROLLUP_ADD = ("INSERT INTO rollup(minute, source, family, level, n) SELECT CAST(t / 60 AS INTEGER), source, "
+              "CASE WHEN family = '' THEN fam(source) ELSE family END, level, COUNT(*) FROM entries")
+ROLLUP_GROUP = " GROUP BY 1, 2, 3, 4"
+ROLLUP_UPSERT = " ON CONFLICT(minute, source, family, level) DO UPDATE SET n = n + excluded.n"
+
+
 class History:
     def __init__(self, path: str | Path = ":memory:", keep_s: float = 7 * 86400, max_rows: int = 5_000_000):
         self.keep_s = keep_s
@@ -88,6 +97,12 @@ class History:
                          "what TEXT NOT NULL, why TEXT NOT NULL, by TEXT NOT NULL, created REAL NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS cursors(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         self._db.execute("CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        from alm.feeds.journal import family_for_source
+        self._db.create_function("fam", 1, family_for_source, deterministic=True)
+        new_rollup = not self._db.execute("SELECT 1 FROM sqlite_master WHERE name = 'rollup'").fetchone()
+        self._db.execute(ROLLUP_DDL)
+        if new_rollup:
+            self._rollup_build()
         self._db.commit()
         self._buf: list[tuple] = []
         self._cur: dict[str, str | None] = {}       # pending cursor writes, committed with the entries
@@ -122,8 +137,11 @@ class History:
             if not buf and not cur:
                 return 0
             if buf:
+                before = self._db.execute("SELECT COALESCE(MAX(rowid), 0) FROM entries").fetchone()[0]
                 self._db.executemany("INSERT OR IGNORE INTO entries(t, level, source, message, feed, fields, family, kind) "
                                      "VALUES (?,?,?,?,?,?,?,?)", buf)
+                # count only the rows really inserted (a re-synced duplicate is ignored above, so it never counts twice)
+                self._db.execute(ROLLUP_ADD + " WHERE rowid > ? " + ROLLUP_GROUP + ROLLUP_UPSERT, (before,))
             for k, v in cur.items():
                 if v is None:
                     self._db.execute("DELETE FROM cursors WHERE key = ?", (k,))
@@ -181,8 +199,39 @@ class History:
             if excess > 0:      # row cap: a flood must not outgrow the disk inside the retention window
                 n += self._db.execute("DELETE FROM entries WHERE rowid IN "
                                       "(SELECT rowid FROM entries ORDER BY t LIMIT ?)", (excess,)).rowcount
+            if n:
+                self._rollup_trim()
             self._db.commit()
             return n
+
+    # -- the rollup (docs/spec/P8-tape.md 3.1): entries per minute, source, family and level, for the tape ------
+    def _rollup_build(self) -> None:
+        """Once, for a store that existed before the rollup: one GROUP BY over everything (logged with its time)."""
+        import logging
+        import time as _t
+        t0 = _t.monotonic()
+        self._db.execute("DELETE FROM rollup")
+        self._db.execute(ROLLUP_ADD + " WHERE 1 " + ROLLUP_GROUP + ROLLUP_UPSERT)
+        n = self._db.execute("SELECT COUNT(*) FROM rollup").fetchone()[0]
+        if n:
+            logging.getLogger(__name__).warning("rollup built: %d rows in %.1f s", n, _t.monotonic() - t0)
+
+    def _rollup_trim(self) -> None:
+        """After pruning: drop minutes before the oldest entry and recount the oldest minute, which a cut-off
+        inside it left partial."""
+        lo = self._db.execute("SELECT MIN(t) FROM entries").fetchone()[0]
+        if lo is None:
+            self._db.execute("DELETE FROM rollup")
+            return
+        m = int(lo // 60)
+        self._db.execute("DELETE FROM rollup WHERE minute <= ?", (m,))
+        self._db.execute(ROLLUP_ADD + " WHERE t >= ? AND t < ? " + ROLLUP_GROUP + ROLLUP_UPSERT, (m * 60, (m + 1) * 60))
+
+    def rollup_rows(self) -> list[tuple]:
+        """(minute, source, family, level, n), ordered: for tests and tools."""
+        self.flush()
+        with self._lock:
+            return self._db.execute("SELECT minute, source, family, level, n FROM rollup ORDER BY 1, 2, 3, 4").fetchall()
 
     def count(self) -> int:
         self.flush()
