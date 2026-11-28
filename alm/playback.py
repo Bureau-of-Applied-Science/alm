@@ -20,6 +20,23 @@ WINDOWS = {"5m": 300, "30m": 1800, "1h": 3600, "6h": 21600, "12h": 43200, "24h":
 DURATIONS = [(300, 30), (1800, 60), (3600, 90), (21600, 150), (43200, 180), (86400, 240)]
 BUDGET_PER_S = 2.0
 MIN_DURATION_S = 15.0
+# speeds (docs/spec/P8-tape.md 2.1): a factor on the default duration; "real" sweeps at 1 virtual second per second
+SPEEDS = {"half": 0.5, "1": 1.0, "2": 2.0}
+REAL_MAX_S = 1800.0                 # 1:1 only for ranges of 30 minutes or less
+REAL_BUDGET = 1e9                   # at 1:1 everything plays; the screen's MAX_ACTIVE is the only limit
+KINDS = ("window", "range", "landmark", "trace", "catchup", "away")
+
+
+def speed_ok(speed, span_s: float) -> bool:
+    return speed in SPEEDS or (speed == "real" and span_s <= REAL_MAX_S)
+
+
+def duration_for(span_s: float, speed: str = "1") -> float:
+    """Real seconds a playback of `span_s` takes at `speed`: the DESIGN 8 table divided by the factor, or the span
+    itself at 1:1. Half speed takes twice as long and so shows a fuller digest (the per-second budget is fixed)."""
+    if speed == "real":
+        return span_s
+    return playback_duration(span_s) / SPEEDS[speed]
 
 
 def playback_duration(window_s: float) -> float:
@@ -156,15 +173,16 @@ def candidates(rows: list[Row], lens: Optional[L.Lens], solo=frozenset(), trace=
 class Playback:
     def __init__(self, rows: list[Row], v_start: float, v_end: float, real_start: float,
                  duration_s: Optional[float] = None, flagged_only: bool = False, budget: float = BUDGET_PER_S,
-                 lens: Optional[L.Lens] = None, solo=frozenset(), trace=None):
+                 lens: Optional[L.Lens] = None, solo=frozenset(), trace=None, speed: str = "1"):
         self.v_start, self.v_end = v_start, v_end
         self.window_s = v_end - v_start
-        self.duration_s = duration_s if duration_s is not None else playback_duration(self.window_s)
+        self.speed = speed
+        self.duration_s = duration_s if duration_s is not None else duration_for(self.window_s, speed)
         self.rate = self.window_s / self.duration_s            # virtual seconds per real second
         self.real_start = real_start
         self.flagged_only = flagged_only
-        self.kind = "timeline"                                 # "catchup" after a live pause, "trace" for one value
-        self.budget = budget
+        self.kind = "window"                                   # why it plays: one of KINDS
+        self.budget = REAL_BUDGET if speed == "real" else budget
         self.paused = False
         self._paused_v = v_start
         self.shown = 0

@@ -33,7 +33,7 @@ export function setPlayback(p, how){
                            flagged_only: pb.flagged_only, kind: pb.kind, since: performance.now() };
   if (p){ S.tail = null; clearTimeout(glitchTimer); tlClock.classList.remove('glitch'); }
   S.pb = p ? { window_s:p.window_s, v_start:p.v_start, v_end:p.v_end, rate:p.rate, v0:p.virtual_now,
-               t0:performance.now(), paused:!!p.paused, skipped:p.skipped || 0, flagged_only:!!p.flagged_only, kind:p.kind || 'timeline' } : null;
+               t0:performance.now(), paused:!!p.paused, skipped:p.skipped || 0, flagged_only:!!p.flagged_only, kind:p.kind || 'window', speed:p.speed || '1' } : null;
   syncHold(how === 'snapshot');
   renderTimeline();
 }

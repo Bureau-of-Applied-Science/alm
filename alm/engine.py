@@ -23,7 +23,7 @@ from alm.burst import BurstDetector
 from alm.entry import EMPTY, RECORD_ONLY, Entry, facts
 from alm.feed import infer
 from alm.history import History
-from alm.playback import WINDOWS, Playback
+from alm.playback import KINDS, WINDOWS, Playback, speed_ok
 
 # --------------------------------------------------------------- mock data --
 
@@ -559,23 +559,49 @@ class RainEngine:
         assert pb is not None
         return {"type": "playback", "state": state, "window_s": pb.window_s, "v_start": pb.v_start,
                 "v_end": pb.v_end, "rate": pb.rate, "virtual_now": pb.virtual_now(time.monotonic()),
-                "paused": pb.paused, "skipped": pb.skipped, "flagged_only": pb.flagged_only, "kind": pb.kind}
+                "paused": pb.paused, "skipped": pb.skipped, "flagged_only": pb.flagged_only, "kind": pb.kind,
+                "from": pb.v_start, "to": pb.v_end, "speed": pb.speed}
 
-    def start_playback(self, window_s: float, flagged_only: bool = False, trace: bool = False) -> bool:
-        """A timeline over the last `window_s`. `trace` replays only rows carrying the traced value (kind "trace");
-        that query reads JSON in every row of the window: instant over a day of a small store, seconds over a
-        full 5M-row one, acceptable for an explicit action."""
-        if self.history is None or window_s <= 0 or (trace and self.trace is None):
+    MIN_RANGE_S = 10.0
+
+    def start_playback(self, window_s: float, flagged_only: bool = False, trace: bool = False, speed: str = "1") -> bool:
+        """The last `window_s`, ending now: a window key (kind "window"), the away return ("away", warn and error
+        only) or a trace replay ("trace"). A thin wrapper over `play_range`."""
+        if window_s <= 0:
+            return False
+        wall = time.time()
+        kind = "trace" if trace else "away" if flagged_only else "window"
+        return self.play_range(wall - window_s, wall, speed=speed, kind=kind, trace=trace, flagged_only=flagged_only)
+
+    def play_range(self, t0: float, t1: float, *, speed: str = "1", kind: str = "range", trace: bool = False,
+                   flagged_only: bool = False) -> bool:
+        """Play any stretch of the record (docs/spec/P8-tape.md 2.1). A cue or a landmark is clamped to the record
+        (it starts no earlier than a minute before the oldest entry) and to now; window keys keep their length.
+        `speed` is half, 1, 2 or real (1:1, ranges of 30 minutes or less). `trace` keeps only rows carrying the
+        traced value; that query reads JSON in every row of the range: instant over a day of a small store,
+        seconds over a full 5M-row one, acceptable for an explicit action."""
+        if self.history is None or (trace and self.trace is None) or not isinstance(speed, str) or kind not in KINDS:
+            return False
+        try:
+            t0, t1 = float(t0), float(t1)
+        except (TypeError, ValueError):
+            return False
+        wall = time.time()
+        t1 = min(t1, wall)
+        if kind in ("range", "landmark"):
+            oldest = self.history.oldest()
+            if oldest is not None:
+                t0 = max(t0, oldest - 60)
+        if t1 - t0 < self.MIN_RANGE_S or not speed_ok(speed, t1 - t0):
             return False
         self.resume_live(replay=False)         # a timeline takes over; what banked stays banked until it ends
         if self.playback is not None:
             self.stop_playback(replay_live=False)
-        wall = time.time()
-        rows = self.history.rows(wall - window_s, wall, levels=("warn", "error") if flagged_only else None,
-                                 trace=self.trace if trace else None)
-        pb = Playback(rows, wall - window_s, wall, time.monotonic(), flagged_only=flagged_only, **self._lens_args())
+        query = {"levels": ("warn", "error") if flagged_only else None, "trace": self.trace if trace else None}
+        rows = self.history.rows(t0, t1, **query)
+        pb = Playback(rows, t0, t1, time.monotonic(), flagged_only=flagged_only, speed=speed, **self._lens_args())
+        pb.kind = kind
         if trace:
-            pb.kind = "trace"
             pb.trace_query = self.trace                        # the playback stays on this value if the trace ends
         self._begin_playback(pb)
         return True

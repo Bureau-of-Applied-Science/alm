@@ -54,3 +54,77 @@ async def test_a_lost_link_and_its_return_are_landmarks(monkeypatch):
     kinds = [(r.kind, dict(r.fields)) for r in rows(e.history) if r.source == "alm"]
     assert kinds[:2] == [("alm:lost", {"link": "myserver"}), ("alm:back", {"link": "myserver"})]
     assert not any("is back" in s.message for s in e.streams)     # recorded, never live
+
+
+# ---- step 2: playback of any range ---------------------------------------------------------------------------
+@pytest.fixture
+def eng(clock):
+    e = RainEngine(mock=False, history=History(":memory:"))
+    e._q = e.subscribe()
+    return e
+
+
+def drain(e):
+    out = []
+    while not e._q.empty():
+        out.append(e._q.get_nowait())
+    return out
+
+
+def seed(e, clock, n=60, span=3600, level="warn"):
+    w = clock.wall()
+    for i in range(n):
+        e.history.add(w - span + i * span / n, level, "sshd", f"m{i}", "sshd", {}, "security")
+    e.history.flush()
+
+
+def test_a_range_plays_with_its_kind_and_speed_in_the_event(eng, clock):
+    seed(eng, clock)
+    w = clock.wall()
+    assert eng.play_range(w - 3000, w - 1200)
+    ev = [x for x in drain(eng) if x["type"] == "playback"][-1]
+    assert (ev["kind"], ev["speed"], ev["from"], ev["to"]) == ("range", "1", w - 3000, w - 1200)
+    from alm.playback import playback_duration
+    assert eng.playback.duration_s == pytest.approx(playback_duration(1800))
+
+
+@pytest.mark.parametrize("speed,factor", [("half", 2.0), ("1", 1.0), ("2", 0.5)])
+def test_speeds_scale_the_duration_and_keep_the_budget(eng, clock, speed, factor):
+    from alm.playback import BUDGET_PER_S, playback_duration
+    seed(eng, clock, n=3000, level="info")
+    w = clock.wall()
+    assert eng.play_range(w - 3600, w, speed=speed)
+    pb = eng.playback
+    assert pb.duration_s == pytest.approx(playback_duration(3600) * factor)
+    assert pb.planned <= BUDGET_PER_S * pb.duration_s + 2               # a slower playback shows a fuller digest
+
+
+def test_real_time_plays_everything_and_is_refused_over_30_minutes(eng, clock):
+    seed(eng, clock, n=200, span=600, level="info")
+    w = clock.wall()
+    assert not eng.start_playback(3600, speed="real")                  # an hour at 1:1: refused
+    assert eng.play_range(w - 600, w, speed="real")
+    assert eng.playback.rate == pytest.approx(1.0) and eng.playback.planned == 200
+
+
+def test_ranges_are_validated_and_clamped(eng, clock):
+    seed(eng, clock, span=600)
+    w = clock.wall()
+    assert not eng.play_range(w - 5, w)                                 # under 10 s
+    assert not eng.play_range(w - 100, w, speed="4") and not eng.play_range(w - 100, w, speed=["1"])
+    assert not eng.play_range("x", w) and not eng.play_range(w - 100, w, kind="nope")
+    assert eng.play_range(w - 86400 * 3, w + 999)                       # clamped to the record and to now
+    pb = eng.playback
+    assert pb.v_end == w and pb.v_start == pytest.approx(w - 600 - 60)
+    assert eng.start_playback(300) and eng.playback.kind == "window" and eng.playback.v_start == w - 300   # windows keep length
+
+
+def test_window_away_and_trace_kinds(eng, clock):
+    seed(eng, clock)
+    eng.start_playback(300)
+    assert eng.playback.kind == "window"
+    eng.start_playback(600, flagged_only=True)
+    assert eng.playback.kind == "away"
+    eng.set_trace("ip", "198.51.100.7")
+    eng.start_playback(86400, trace=True)
+    assert eng.playback.kind == "trace"

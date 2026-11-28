@@ -152,7 +152,7 @@ export function render(){
   lit($('lAway'), !S.present);
   lit($('lTrace'), !!S.traceState.field);
   applyGlass();
-  const full = !!pb && !pb.flagged_only && (pb.kind === 'timeline' || pb.kind === 'trace');
+  const full = !!pb && !pb.flagged_only && ['window', 'range', 'landmark', 'trace'].includes(pb.kind);
   document.body.classList.toggle('playing', !!pb);       // scanlines warm toward replay amber (glass files)
   document.body.classList.toggle('full-replay', full && ((S.prefsState || {}).replay_badge || 'mixed') === 'mixed');
   const n = S.flaggedCount;
