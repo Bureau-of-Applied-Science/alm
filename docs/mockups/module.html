@@ -11,9 +11,9 @@
   documentation-range addresses. The nameplate is a text stand-in for the real Bureau mark (inline SVG in
   web/index.html). Open the file in a browser. Query parameters for fixed states:
     ?open=1  ?glass=g1|g2|g3|g4  ?dim=1|2|3  ?lens=l1..l4  ?hold=1  ?away=1  ?pair=1
-    ?play=1 (tape and playback)  ?trace=1 (follow one address)  ?ann=1 (annunciator latched)
+    ?play=1 (tape and playback)  ?tape=1 (tape open for browsing, P8)  ?trace=1 (follow one address)  ?ann=1 (annunciator latched)
     ?still=1 (no motion, for captures)
-  Keys: M module, Space hold, L lens, G glass, P play, T trace, K acknowledge, Escape fold.
+  Keys: M module, Space hold, L lens, G glass, Y tape, P play, T trace, K acknowledge, Escape fold.
 -->
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
@@ -170,7 +170,7 @@ body.playing #cm{ bottom:204px; }
 #tape .counterbox{ display:flex; flex-direction:column; gap:4px; border-right:1px solid rgba(224,149,31,0.12); padding-right:12px; }
 #tape .plateline{ display:flex; justify-content:space-between; font-size:11px; letter-spacing:0.16em; color:var(--t-legend); }
 #tape .time{ font:500 26px 'JetBrains Mono',monospace; color:var(--accent-replay); text-shadow:0 0 10px rgba(232,184,74,0.45); letter-spacing:0.02em; line-height:1; }
-#tape .time small{ font-size:12px; margin-right:6px; opacity:0.75; }
+#tape .time small{ font-size:12px; margin-right:6px; color:#c9a04a; }
 #tape .skipped{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.1em; color:var(--t-legend); text-transform:none; line-height:1.5; }
 #tape .skipped b{ color:var(--t-key); font-weight:500; }
 #tape .reel{ position:relative; }
@@ -179,6 +179,33 @@ body.playing #cm{ bottom:204px; }
 #tape .marks{ position:absolute; left:0; right:0; top:0; display:flex; gap:10px; font-size:11px; letter-spacing:0.16em; color:var(--t-legend); }
 #tape .marks b{ color:var(--chassis); font-weight:500; }
 #tape .marks .keys{ margin-left:auto; }
+
+/* ---------- TP-1 open for browsing (DESIGN 5.12, docs/spec/P8-tape.md 6.2): the rain stays live above it ---------- */
+body.exploring #lanes{ bottom:300px; }
+body.exploring #cm{ bottom:298px; }
+#explore{ position:absolute; left:34px; right:44px; bottom:40px; height:246px; z-index:2; font-family:'Space Grotesk',sans-serif;
+  text-transform:uppercase; background:var(--plate-open); border:1px solid var(--plate-edge); border-radius:4px; padding:9px 12px;
+  display:grid; grid-template-rows:auto 1fr auto auto; gap:8px; }
+#explore .head{ display:flex; align-items:center; gap:14px; font-size:11px; letter-spacing:0.16em; color:var(--t-legend); }
+#explore .head .title{ color:var(--t-value); } #explore .head .grp{ display:flex; gap:4px; align-items:center; }
+#explore .head .grp > span{ margin-right:4px; } #explore .head .spacer{ flex:1; }
+#explore .key.disabled{ color:var(--t-off); cursor:default; } #explore .key.disabled::before{ background:var(--lamp-off); box-shadow:inset 0 0 0 1px var(--t-off); }
+#explore .body{ display:grid; grid-template-columns:200px 1fr; gap:14px; min-height:0; }
+#explore .counterbox{ display:flex; flex-direction:column; gap:3px; border-right:1px solid rgba(224,149,31,0.12); padding-right:12px; }
+#explore .counterbox .what{ font-size:11px; letter-spacing:0.16em; color:var(--t-legend); }
+#explore .counterbox .when{ font:500 24px 'JetBrains Mono',monospace; color:var(--t-value); line-height:1.1; }
+#explore .counterbox .when small{ font-size:12px; margin-right:6px; }
+#explore .counterbox .row{ font:500 11px 'Space Grotesk',sans-serif; letter-spacing:0.1em; color:var(--t-legend); text-transform:none; }
+#explore .counterbox .row b{ color:var(--t-key); font-weight:500; }
+#explore .reel{ position:relative; cursor:crosshair; }
+#explore svg{ position:absolute; inset:12px 0 18px 0; width:100%; height:calc(100% - 30px); overflow:visible; }
+#explore .scale{ position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-between; font-size:11px; letter-spacing:0.16em; color:var(--t-legend); }
+#explore .cursor{ position:absolute; top:4px; bottom:16px; width:1px; background:var(--t-legend); pointer-events:none; }
+#explore .marks, #explore .cue{ display:flex; align-items:center; gap:6px; font-size:11px; letter-spacing:0.16em; color:var(--t-legend); }
+#explore .marks > span, #explore .cue > span:first-child{ width:60px; }
+#explore .cue .line{ color:var(--t-key); letter-spacing:0.12em; flex:1; } #explore .cue .line b{ color:var(--t-value); font-weight:500; }
+#explore .key.mark .t{ color:var(--t-value); margin-right:6px; } #explore .key.mark .ty.err{ color:var(--accent-error); }
+#explore .key.mark .ty.warn{ color:var(--accent-warn); } #explore .key.mark .ty.desk{ color:var(--accent-catch); }
 
 /* ---------- ANN-1, the annunciator (latching lamps for what must not scroll away) ---------- */
 #ann{ position:absolute; right:44px; top:28px; z-index:3; display:flex; gap:6px; font-family:'Space Grotesk',sans-serif; text-transform:uppercase; }
@@ -249,6 +276,27 @@ body.playing #cm{ bottom:204px; }
       <svg id="reel" preserveAspectRatio="none"></svg>
       <div class="scale"><span>&nbsp;&nbsp;&nbsp;&nbsp;-24H</span><span>18:00</span><span>00:00</span><span>06:00</span><span>Now</span></div>
     </div>
+  </div>
+
+  <div id="explore" hidden aria-label="TP-1 tape">
+    <div class="head"><span class="title">TP-1 Tape</span><span>Explore</span><span class="spacer"></span>
+      <span class="grp"><span>Zoom</span><button class="key mini">7D</button><button class="key mini">3D</button><button class="key mini on">24H</button><button class="key mini">6H</button><button class="key mini">1H</button><button class="key mini">15M</button></span>
+      <span class="grp"><span>Speed</span><button class="key mini">&frac12;</button><button class="key mini on">1</button><button class="key mini">2</button><button class="key mini disabled" title="real time: ranges of 30 min or less">1:1</button></span>
+      <button class="key mini" data-act="closetape">Live</button></div>
+    <div class="body">
+      <div class="counterbox"><div class="what" id="xWhat">Cursor</div><div class="when" id="xWhen"><small>Tue</small>03:10</div>
+        <div class="row" id="xN"></div><div class="row" id="xLv"></div><div class="row" id="xTop"></div></div>
+      <div class="reel" id="xReel"><svg id="xsvg" preserveAspectRatio="none"></svg><div class="cursor" id="xCursor" hidden></div>
+        <div class="scale"><span>&nbsp;&nbsp;&nbsp;&nbsp;-24H</span><span>18:00</span><span>00:00</span><span>06:00</span><span>Now</span></div></div>
+    </div>
+    <div class="marks"><span>Marks</span>
+      <button class="key mark" data-mark="182"><span class="t">03:12</span><span class="ty err">Burst</span>&nbsp;198.51.100.7</button>
+      <button class="key mark" data-mark="168"><span class="t">02:00</span><span class="ty warn">Silent</span>&nbsp;backup</button>
+      <button class="key mark" data-mark="124"><span class="t">21:40</span><span class="ty">No data</span>&nbsp;1h05</button>
+      <button class="key mark" data-mark="96"><span class="t">20:00</span><span class="ty err">Burst</span>&nbsp;203.0.113.77</button>
+      <button class="key mark" data-mark="40"><span class="t">15:20</span><span class="ty desk">Desk</span>&nbsp;input</button></div>
+    <div class="cue"><span>Cue</span><span class="line" id="xCue"></span>
+      <button class="key mini">&lt;&lt; Mark</button><button class="key" data-act="playcue">Play</button><button class="key mini">Mark &gt;&gt;</button><button class="key mini" data-act="clearcue">Clear</button></div>
   </div>
 
   <div id="cm" aria-label="ALM-1 control module">
@@ -351,6 +399,7 @@ body.playing #cm{ bottom:204px; }
   // ---------- state (in the product this is engine state; the module only renders it) ----------
   const paired = !q.has('pair');
   let held = q.has('hold'), away = q.has('away'), playing = q.has('play'), tracing = q.has('trace');
+  let exploring = q.has('tape') && !playing, xcue = [176, 188];
   let banked = held || away || playing ? 5 : 0, hidden = 0;
   const rate = {}; SOURCES.forEach(s => rate[s] = 0);
 
@@ -391,13 +440,14 @@ body.playing #cm{ bottom:204px; }
     setTimeout(() => anims.forEach(a => { a.playbackRate = from + (to - from) * i / steps; }), ms * i / steps); }
 
   // ---------- tape (DESIGN 5.12): a day as density, with landmarks, gaps and IN/OUT marks ----------
-  function drawTape(){
+  function drawTape(sel = '#reel', cue = [176, 188], head = 182){
     // multitrack (DESIGN 5.12): one track per busy family plus OTHER, log-scaled, landmarks across all tracks
-    const svg = $('#reel'), N = 288, G = 34, W = 1000 + G, H = 100;      // 5-minute slices over 24 h; now = 12:00
+    const svg = $(sel), N = 288, G = 34, W = 1000 + G, H = 100;      // 5-minute slices over 24 h; now = 12:00
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const bw = 1000 / N, X = (i) => G + i * bw, parts = [];
-    const gap = [118, 131], burstAt = [96, 182], deskAt = [40, 41, 186, 260], inS = 176, outS = 188, head = 182, backupDue = 168;
+    const gap = [118, 131], burstAt = [96, 182], deskAt = [40, 41, 186, 260], backupDue = 168;
+    const [inS, outS] = cue || [-1, -1];
     const TRACKS = [['security', 2.2], ['web', 1.6], ['system', 0.7], ['jobs', 0.4], ['other', 0.6]];
     const th = (H - (TRACKS.length - 1) * 3) / TRACKS.length;
     parts.push(`<rect x="${X(inS)}" y="0" width="${(outS - inS) * bw}" height="${H}" fill="rgba(224,149,31,0.07)"/>`);
@@ -413,7 +463,7 @@ body.playing #cm{ bottom:204px; }
         if (fam === 'jobs') n = i % 12 === 0 ? 6 : 0.3;
         const h = Math.min(th, Math.log2(1 + n) / Math.log2(1 + 80) * th);
         const inRange = i >= inS && i < outS;
-        parts.push(`<rect x="${X(i) + 0.6}" y="${base - h}" width="${bw - 1.2}" height="${h}" fill="rgba(88,178,100,${0.25 + 0.3 * inRange})"/>`);
+        parts.push(`<rect x="${X(i) + 0.6}" y="${base - h}" width="${bw - 1.2}" height="${h}" fill="${inRange ? '#58b264' : '#3e8a49'}"/>`);
         if (fam === 'security' && burstAt.some(b => Math.abs(i - b) < 2)) parts.push(`<rect x="${X(i) + 0.6}" y="${y0}" width="${bw - 1.2}" height="2" fill="#ea5b34"/>`);
         else if (fam !== 'jobs' && r() < 0.12) parts.push(`<rect x="${X(i) + 0.6}" y="${base - h - 2}" width="${bw - 1.2}" height="2" fill="#f2a73b" opacity="0.8"/>`);
       }
@@ -425,11 +475,40 @@ body.playing #cm{ bottom:204px; }
     parts.push(`<rect x="${X(gap[0])}" y="0" width="${(gap[1] - gap[0] + 1) * bw}" height="${H}" fill="url(#hatch)"/>`);
     burstAt.forEach(b => parts.push(`<path d="M${X(b) - 5} -9 L${X(b) + 5} -9 L${X(b)} -2 Z" fill="#ea5b34"/>`));
     deskAt.forEach(d => parts.push(`<rect x="${X(d)}" y="${H + 3}" width="2" height="6" fill="#f4e6c4" opacity="0.8"/>`));
-    [inS, outS].forEach((m, k) => parts.push(`<path d="M${X(m) + (k ? -6 : 6)} -3 L${X(m)} -3 L${X(m)} ${H + 3} L${X(m) + (k ? -6 : 6)} ${H + 3}" stroke="#e0951f" stroke-width="2" fill="none"/>`));
-    parts.push(`<line x1="${X(head)}" y1="-6" x2="${X(head)}" y2="${H + 6}" stroke="#e8b84a" stroke-width="2"/>`);
+    if (cue) [inS, outS].forEach((m, k) => parts.push(`<path d="M${X(m) + (k ? -6 : 6)} -3 L${X(m)} -3 L${X(m)} ${H + 3} L${X(m) + (k ? -6 : 6)} ${H + 3}" stroke="#e0951f" stroke-width="2" fill="none"/>`));
+    if (head !== null) parts.push(`<line x1="${X(head)}" y1="-6" x2="${X(head)}" y2="${H + 6}" stroke="#e8b84a" stroke-width="2"/>`);
     svg.innerHTML = parts.join('');
-    $('#skipped').innerHTML = 'Not shown <b>+412</b><br>ufw <b>361</b> &middot; CRON <b>30</b> &middot; caddy <b>21</b><br><span style="color:#f2a73b">&#9644; backup expected 02:00</span>';
+    if (sel === '#reel') $('#skipped').innerHTML = 'Not shown <b>+412</b><br>ufw <b>361</b> &middot; CRON <b>30</b> &middot; caddy <b>21</b><br><span style="color:#f2a73b">&#9644; backup expected 02:00</span>';
   }
+
+  // ---------- the tape open for browsing (P8 6.2-6.3): cursor readout, tap to cue, marks ----------
+  const SLICE_MIN = 5, START_H = 12;                                   // 288 five-minute slices from 12:00 yesterday
+  const hhmm = (i) => { const m = (START_H * 60 + i * SLICE_MIN) % 1440; return `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+  const dayOf = (i) => (START_H * 60 + i * SLICE_MIN) >= 1440 ? 'Tue' : 'Mon';
+  function sliceAt(ev){ const r = $('#xReel').getBoundingClientRect(), g = 34 / 1034 * r.width;
+    return Math.max(0, Math.min(287, Math.floor((ev.clientX - r.left - g) / (r.width - g) * 288))); }
+  function readout(i){
+    let seed = i * 7919 % 2147483647 || 1; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const busy = [96, 182].some(b => Math.abs(i - b) < 3), gap = i >= 118 && i <= 131;
+    const n = gap ? 0 : Math.round((busy ? 380 : 40) + r() * 60), w = gap ? 0 : Math.round(n * (busy ? 0.3 : 0.06)), e = busy ? 1 + (r() * 3 | 0) : (r() < 0.1 ? 1 : 0);
+    $('#xWhat').textContent = gap ? 'Cursor · no data' : 'Cursor';
+    $('#xWhen').innerHTML = `<small>${dayOf(i)}</small>${hhmm(i)}`;
+    $('#xN').innerHTML = `<b>${n}</b> entries in 5 min`;
+    $('#xLv').innerHTML = `warn <b>${w}</b> &middot; error <b>${e}</b>`;
+    $('#xTop').innerHTML = gap ? 'collector down: not recorded' : `top <b>${busy ? 'ufw' : 'caddy'}</b> ${Math.round(n * (busy ? 0.8 : 0.4))}`;
+  }
+  function cueLine(){
+    if (!xcue){ $('#xCue').textContent = 'none: tap the tape, or drag across it'; return; }
+    const [a, b] = xcue, mins = (b - a) * SLICE_MIN, len = mins >= 60 ? `${mins / 60}h`.replace('.5h', 'h30') : `${mins}m`;
+    const dur = Math.round(Math.max(15, mins <= 5 ? 30 : mins <= 30 ? 30 + (mins - 5) * 1.2 : mins <= 60 ? 60 + (mins - 30) : 90));
+    $('#xCue').innerHTML = `<b>${hhmm(a)}</b> to <b>${hhmm(b)}</b> &middot; ${len} &middot; ${Math.round(mins * 60 / dur)}x &middot; about ${dur} s`;
+    document.querySelectorAll('#explore .head .grp')[1].lastElementChild.classList.toggle('disabled', mins > 30);
+  }
+  $('#xReel').addEventListener('pointermove', (ev) => { const i = sliceAt(ev), r = $('#xReel').getBoundingClientRect(), c = $('#xCursor');
+    c.hidden = false; c.style.left = `${ev.clientX - r.left}px`; readout(i); });
+  $('#xReel').addEventListener('pointerleave', () => { $('#xCursor').hidden = true; });
+  $('#xReel').addEventListener('click', (ev) => { const i = sliceAt(ev); xcue = [Math.max(0, i - 1), Math.min(288, i + 2)]; render(); });   // 24H: a 15-minute cue
+  readout(182);
 
   // ---------- annunciator (DESIGN 5.13) ----------
   function drawAnn(){
@@ -474,7 +553,9 @@ body.playing #cm{ bottom:204px; }
       + `<span class="sep"></span><span class="readout">Dim</span>`
       + [1, 2, 3].map(d => `<button class="key${d === dim ? ' on' : ''}" data-dim="${d}">${d}</button>`).join('');
     document.body.className = `g${glass + 1} dim${dim}` + (playing ? ' playing' : '') + (tracing ? ' tracing' : '');
-    $('#tape').hidden = !playing; $('#inspect').hidden = !tracing;
+    $('#tape').hidden = !playing; $('#inspect').hidden = !tracing; $('#explore').hidden = !exploring;
+    document.body.classList.toggle('exploring', exploring);
+    if (exploring){ drawTape('#xsvg', xcue, null); cueLine(); }
   }
   function release(){
     const n = Math.min(banked, 6); banked = 0;
@@ -484,13 +565,20 @@ body.playing #cm{ bottom:204px; }
   document.addEventListener('click', (e) => {
     const fam = e.target.closest('[data-fam]');
     if (fam){ const f = fam.dataset.fam; unfolded.has(f) ? unfolded.delete(f) : unfolded.add(f); if (cm.classList.contains('open')) setOpen(true); render(); return; }
+    const mk = e.target.closest('[data-mark]');
+    if (mk){ const i = +mk.dataset.mark; xcue = [Math.max(0, i - 1), Math.min(288, i + 2)]; exploring = false; playing = true;
+             render(); relayout(); drawTape('#reel', xcue, i); return; }
     const k = e.target.closest('[data-act],[data-lens],[data-glass],[data-dim],[data-src],[data-mute],[data-solo]');
     if (!k) return;
     const act = k.dataset.act;
     if (act === 'hold'){ held = !held; ease(held ? 0 : 1, held ? 800 : 500); if (!held) release(); }
     else if (act === 'live'){ if (held) ease(1, 500); const was = playing; held = away = playing = false; if (was){ render(); relayout(); } release(); }
     else if (act === 'away'){ away = !away; if (!away) release(); }
-    else if (act === 'play'){ playing = !playing; render(); relayout(); if (playing) drawTape(); }
+    else if (act === 'play'){ if (!playing && !exploring){ exploring = true; render(); relayout(); }
+                             else { exploring = false; playing = !playing; render(); relayout(); if (playing) drawTape(); } }
+    else if (act === 'playcue'){ exploring = false; playing = true; render(); relayout(); drawTape('#reel', xcue, xcue[0] + 1); }
+    else if (act === 'closetape'){ exploring = false; render(); relayout(); }
+    else if (act === 'clearcue'){ xcue = null; render(); }
     else if (act === 'trace'){ tracing = !tracing; }
     else if (k.dataset.lens !== undefined){ lens = +k.dataset.lens; loadLens(); hidden = 0; }
     else if (k.dataset.glass !== undefined){ glass = +k.dataset.glass; }
@@ -507,6 +595,7 @@ body.playing #cm{ bottom:204px; }
     else if (k === 'escape') setOpen(false);
     else if (k === 'g'){ glass = (glass + 1) % GLASSES.length; render(); }
     else if (k === 'l'){ lens = (lens + 1) % LENSES.length; loadLens(); render(); }
+    else if (k === 'y'){ exploring = !exploring && !playing; render(); relayout(); }
     else if (k === 'p'){ playing = !playing; render(); relayout(); if (playing) drawTape(); }
     else if (k === 't'){ tracing = !tracing; render(); }
     else if (k === 'k'){ document.querySelectorAll('.tile.new').forEach(t => t.classList.remove('new')); }

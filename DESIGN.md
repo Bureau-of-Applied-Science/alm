@@ -714,8 +714,9 @@ Rules:
 - A lens never touches the record. History, the collector and the burst
   detector see everything.
 - **Quiet, never silent.** Muted warn and error entries are counted
-  (`HIDDEN`). ALM's own entries (source `alm`: bursts, lost links) always show
-  from warn up and cannot be muted or ghosted.
+  (`HIDDEN`). ALM's own entries (source `alm`: bursts, lost links) bypass the
+  lens at every level: they cannot be muted or ghosted (decided 2026-11-27,
+  `docs/spec/P3-prefs-lenses.md`).
 - A lens change acts on what is already on the glass, not only on what comes
   next: newly ghosted streams drop to ghost in one step, muted ones take the
   dismiss fade (0.6 s). Turning a knob must change the glass within a second.
@@ -726,61 +727,61 @@ Rules:
 - Lenses are engine state, shared by every client of the screen (7.3). You
   can edit your own; built-ins can be restored.
 
-### 5.12 The tape (timeline explorer) and how playback looks
+### 5.12 The tape (finding and replaying any moment)
 
-*Status: proposed 2026-11-25 (PLAN 9). Mockup: `docs/mockups/module.html?play=1`. The full specification
-(states, gestures, zoom levels, data, numbers) is `docs/spec/P8-tape.md`, which supersedes details here.*
+*Status: specified 2026-11-27, not built. Engineering spec with every state, gesture and number:
+`docs/spec/P8-tape.md`. Mockup: `docs/mockups/module.html?tape=1` (browsing) and `?play=1` (playing).*
 
-The timeline (5.6) answers "the last N, ending now". The **tape** answers
-"show me that moment". It is the whole retained record drawn as a strip of
-tape across the bottom of the glass, opened from `TAPE` in the module or by
-starting any playback.
+The timeline (5.6) answers "the last N, ending now". The **tape** answers "show me that moment". It is the
+whole record on the screen drawn as density over time, opened from `TAPE` in the module's TRANSPORT bank. It is
+still not a log viewer: no table, no search box. The tape finds moments; the rain reads them.
 
-**One instrument, two sizes.** The TL-1 clock and its 60-segment strip are a
-small tape already. When a playback runs, the clock grows into **TP-1**: the
-counter (`TUE 03:12` in replay amber) at the left, the day's tape to its
-right. The lanes give up the strip of glass the tape needs. When the playback
-ends the tape shrinks back to the clock and glitches away as the clock does
-now (5.6).
+**One instrument, two sizes.** The TL-1 clock is a small tape. Opening the tape grows the clock along the bottom
+of the glass into **TP-1** (in steps); the lanes give up that strip. Closing it shrinks it back; a playback goes
+on either way. While live, an open tape is for **browsing**: the rain stays live above it.
 
-**The tape.**
-- **Density, not lines.** One bar per five minutes: phosphor green for
-  volume, an amber tick when warns were present, an orange-red one for errors.
-  The shape of a day is readable at a glance: nights, scans, outages.
-- **Multitrack.** Like a multitrack recorder, the tape has one thin track per
-  busy family (up to four, with its glyph at the left) and one `OTHER` track,
-  so "the web went quiet while security spiked" is visible as two shapes.
-  Landmarks and the IN/OUT marks span all tracks. Density is drawn on a
-  logarithmic scale so a quiet family and a flood fit the same track.
-- **Landmarks**: burst alerts as orange-red notches along the top, desk events
-  as cream ticks below the baseline.
-- **Gaps are hatched** and labelled (`NO DATA 1H05`): a link down or a screen
-  asleep. Absence must never look like calm.
-- **IN and OUT marks**, as in tape editing, bracket the range being played;
-  the playhead is a replay-amber line. Drag the marks to choose a range;
-  tap a landmark to play a few minutes around it. `<< MARK` and `MARK >>` seek
-  to the previous or next landmark. Stepped motion only.
-- It is still not a log viewer: no table, no search box. Catch a stream to
-  read it. The tape is for finding moments; the rain is for reading them.
+**What it shows.**
+- **Tracks**: one per busy family (up to four, glyph at the left) and `OTHER`, so "the web went quiet while
+  security spiked" reads as two shapes. Bars on a logarithmic scale; an amber tick where a slice held warns, an
+  orange-red one for errors. Muted sources (5.11) are left out and counted (`MUTED nn`); ghosts count, because
+  they are density on the glass too.
+- **Landmarks** on a rail above the tracks: bursts (orange-red), silences (amber outline, 5.13), lost and
+  restored links (short amber ticks), desk events (cream ticks under the baseline), rare errors (a dot on their
+  family's track). The **MARKS** row lists the five nearest as keys.
+- **Gaps** (the collector was down) are hatched and labelled `NO DATA 1H05`; before the start of the record it
+  reads `NOT RECORDED`. Absence must never look like calm. Plain quiet is an empty track, not a gap.
+- **Zoom** in six steps: `7D`, `3D`, `24H`, `6H`, `1H`, `15M`.
+
+**Reading it.** Pointing at the tape reads out the slice under the pointer in the counter box at its left: day
+and time, entries, warns and errors, the top source. No floating tooltips; the readout is part of the hardware.
+
+**Choosing a moment.** Tap the tape to cue a range around that point (its length follows the zoom: an hour at
+`7D`, a minute at `15M`), drag across it to cue an exact span, drag the **IN** and **OUT** handles to adjust.
+The cue line says what PLAY will do before you press it: `CUE 02:40 to 03:40 · 1H · 60X · ABOUT 60 S`. Tapping a
+landmark plays the moment around it at once. `<< MARK` and `MARK >>` step from landmark to landmark.
+
+**Playing it.** PLAY sweeps the cue through the same digest and clock as 5.6. **Speed** `½`, `1`, `2` times the
+usual pace (slower shows a fuller digest, faster a sparser one), or `1:1`, real time, for ranges of 30 minutes or
+less, which shows everything the screen can hold. Tapping inside the playing range or dragging the head
+**seeks**. The view follows the head by pages (a stepped jump when it nears the edge), never a smooth scroll;
+panning away stops following until asked. The window keys stay as shortcuts: cue the last N and play.
 
 **What the glass does during a playback.**
-- The scanlines warm toward replay amber: the whole glass admits it is showing
-  the record. Data colours do not change.
-- Because nothing on the glass is live during a full playback, the per-stream
-  `REPLAY` badge is dropped there; the tape and the warm glass carry it. The
-  badge stays wherever live and replayed streams share the glass (catch-up,
-  the away return, banked entries after a playback). *To be judged on the
-  device; the fallback is to keep the badge.*
-- **What was left out is named, not just counted.** The digest drops most
-  entries (5.6); the counter shows `NOT SHOWN +412` and the top three sources
-  of it (`ufw 361 · CRON 30 · caddy 21`), so a viewer knows the silence of a
-  replay is a choice, and which choice.
-- The horizontal axis of the glass is **not** a time axis during playback:
-  entries enter by virtual time but cross at real speed. Never draw a time
-  ruler on the glass; time lives on the counter and the tape.
-- Live warn and error that arrive meanwhile bank into the plate counter as
-  today. Anything the annunciator latches (5.13) lights there at once, even
-  mid-playback.
+- The scanlines warm toward replay amber: the glass admits it is showing the record. Data colours do not change.
+- In a full playback nothing on the glass is live, so the per-stream `REPLAY` badge is dropped; it stays wherever
+  live and replayed streams mix (catch-up, away return, banked entries after a playback). A setting keeps it
+  always.
+- **What was left out is named, not just counted**: `NOT SHOWN +412` and its top sources
+  (`ufw 361 · CRON 30 · caddy 21`).
+- The horizontal axis of the glass is **not** a time axis during playback: entries enter by virtual time but
+  cross at real speed. Time lives on the counter and the tape, never as a ruler on the glass.
+- Live warn and error that arrive meanwhile bank into the module's counter as today; anything the annunciator
+  latches (5.13) lights at once.
+
+**With the rest.** A trace (5.11) draws the followed address's own density as a cream line over the tracks, and
+`REPLAY ITS 24H` plays only its entries. Catch-up and the away return appear on the tape as their own ranges.
+Everything works by touch in screensaver mode (handles and keys at least 32 px tall, the exit-swipe zones left
+free), by keyboard everywhere, and without motion for reduced-motion users. All text meets 4.10.
 
 ### 5.13 The annunciator (what must not scroll away)
 
