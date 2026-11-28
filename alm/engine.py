@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+from collections import deque
 import time
 from dataclasses import dataclass, field
 from typing import Mapping, Optional, Union
@@ -73,6 +74,9 @@ GHOST_PER_SEC = 4.0        # ghosts (shape without words, DESIGN 5.11): their ow
 GHOST_BURST = 8.0
 MAX_GHOSTS = 20            # ...and their own cap; ghosts never count toward MAX_ACTIVE
 HIDDEN_EVERY_S = 1.0       # lens_hidden is broadcast at most this often
+LINK_DOWN_S = 45.0         # a link with heartbeats and no line for this long is down (three missed heartbeats)
+METER_WINDOW_S = 60.0      # meters: entries per source whose own time falls in the last minute
+METERS_EVERY_S = 2.0       # the meters event, while anyone is listening
 
 # Entry lifetime (duration) is the sole shared knob controlling traversal
 # speed for every renderer (speed = (viewport + footprint) / duration, see
@@ -188,6 +192,10 @@ class RainEngine:
         self.solo: frozenset = frozenset()                    # keys; while not empty, everything else is a ghost
         self.trace: Optional[tuple[str, str]] = None          # (field, value): streams carrying it always show
         self.hidden_count = 0                                 # warn/error the active lens muted, since it was chosen
+        self.links: dict[str, dict] = {}                      # label -> {state, last, version, heartbeat}
+        self._meter: dict[str, deque] = {}                    # source -> entry epochs in the last minute
+        self._meter_family: dict[str, str] = {}
+        self._meters_at = 0.0
         self._hidden_sent = (0, -1e9)                         # (count, when) last broadcast
         self.streams: list[Stream] = []
         self.next_id = 0
@@ -266,6 +274,10 @@ class RainEngine:
 
     def _reap(self, now: float) -> None:
         self._send_hidden(now)
+        self._check_links()
+        if self._subscribers and now - self._meters_at >= METERS_EVERY_S:
+            self._meters_at = now
+            self._broadcast({"type": "meters", "sources": self.meters(), "links": self.links_state()})
         if self.history:
             self.history.flush()
             wall = time.time()
@@ -330,6 +342,7 @@ class RainEngine:
     def record_entry(self, e: Entry) -> None:
         """History only: no display, no burst detection. Used for sync. `quiet` marks a folded Caddy asset;
         the engine does not need it (sinks that store it, like the collector, do)."""
+        self._count(e)
         if self.history:
             self.history.add(self._epoch_and_label(e.t)[0], e.level, e.source, e.message, e.feed, e.fields,
                              e.family, e.kind)
@@ -353,6 +366,7 @@ class RainEngine:
         """Real-data entry point; same gating as the mock spawner (ARCHITECTURE 4)."""
         level, source, message = e.level, e.source, e.message
         epoch, ts = self._epoch_and_label(e.t)
+        self._count(e, epoch)
         if self.history:
             self.history.add(epoch, level, source, message, e.feed, e.fields, e.family, e.kind)   # before any gating
         alert = (self.burst.observe(time.monotonic(), e)   # before sampling can drop evidence
@@ -854,6 +868,71 @@ class RainEngine:
         pb.replan(rows, now, **self._lens_args())
         self._broadcast(self._playback_event("replan"))
 
+    # -- links and meters (what the module's LINK bank and channel strips show) ----------------------
+    def link_open(self, label: str, heartbeat: bool = False) -> None:
+        """A transport starts following `label` (a collector host, or `local`). Retrying until its first line."""
+        if label not in self.links:
+            self.links[label] = {"state": "retrying", "last": None, "version": None, "heartbeat": heartbeat}
+            self._broadcast_links()
+
+    def link_seen(self, label: str) -> None:
+        """A line (entry or heartbeat) arrived on `label`."""
+        link = self.links.setdefault(label, {"state": "retrying", "last": None, "version": None, "heartbeat": False})
+        link["last"] = time.time()
+        if link["state"] != "ok":
+            link["state"] = "ok"
+            self._broadcast_links()
+
+    def link_lost(self, label: str) -> None:
+        link = self.links.setdefault(label, {"state": "ok", "last": None, "version": None, "heartbeat": False})
+        if link["state"] != "retrying":
+            link["state"] = "retrying"
+            self._broadcast_links()
+
+    def link_version(self, label: str, version) -> None:
+        link = self.links.get(label)
+        if link is not None and link["version"] != version:
+            link["version"] = version
+            self._broadcast_links()
+
+    def _check_links(self) -> None:
+        wall = time.time()
+        for link in self.links.values():
+            if (link["heartbeat"] and link["state"] == "ok" and link["last"] is not None
+                    and wall - link["last"] > LINK_DOWN_S):
+                link["state"] = "down"
+                self._broadcast_links()
+
+    def links_state(self) -> dict:
+        return {k: {"state": v["state"], "last": v["last"], "version": v["version"]} for k, v in self.links.items()}
+
+    def _broadcast_links(self) -> None:
+        self._broadcast({"type": "links", "links": self.links_state()})
+
+    def _count(self, e: Entry, epoch: Optional[float] = None) -> None:
+        """Meters count by the entry's own time, so a sync of old entries does not look like a flood."""
+        if epoch is None:
+            epoch = self._epoch_and_label(e.t)[0]
+        wall = time.time()
+        if epoch < wall - METER_WINDOW_S or e.source in ("desk",):
+            return
+        self._meter.setdefault(e.source, deque()).append(epoch)
+        self._meter_family[e.source] = e.family or "app"
+
+    def meters(self) -> list[dict]:
+        """[{source, family, rate}] with rate the entries per minute over the last minute, busiest first."""
+        cut = time.time() - METER_WINDOW_S
+        out = []
+        for source, q in list(self._meter.items()):
+            while q and q[0] < cut:
+                q.popleft()
+            if not q:
+                del self._meter[source]
+                continue
+            out.append({"source": source, "family": self._meter_family.get(source, "app"),
+                        "rate": round(len(q) * 60.0 / METER_WINDOW_S, 1)})
+        return sorted(out, key=lambda m: (-m["rate"], m["source"]))
+
     def lens_state(self) -> dict:
         """The whole active lens state, as in the `lens` event and the snapshot."""
         j = self.lens.to_json()
@@ -875,6 +954,8 @@ class RainEngine:
             "prefs": dict(self.prefs),
             "lens": self.lens_state(),
             "trace": self._trace_state(),
+            "links": self.links_state(),
+            "meters": self.meters(),
         }
 
     def set_catalogue(self, link: str, feeds: list) -> None:

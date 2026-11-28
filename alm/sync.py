@@ -78,6 +78,8 @@ class CollectorWatch:
         feeds = [f for f in h.get("feeds") or [] if isinstance(f, dict) and isinstance(f.get("name"), str)]
         self.engine.set_catalogue(self.label, feeds)
         v = h.get("v")
+        if isinstance(v, int):
+            self.engine.link_version(self.label, v)
         if isinstance(v, int) and v > PROTOCOL and not self.warned_version:
             self.warned_version = True
             self.engine.ingest("warn", "alm", f"collector on {self.label} speaks protocol {v}, this screen {PROTOCOL}: update this screen")
@@ -97,4 +99,5 @@ async def tail_collector(engine: RainEngine, host: str | None, backfill_hours: f
         remote = f"{cmd} stream --after {shlex.quote(cur or '')} --since {since:.0f}"
         return ssh_argv(host, remote) if host else ["sh", "-c", "exec " + remote]
     await follow_command(engine, build, watch, f"{host or 'local'} collector",
-                         key=f"collector:{host or 'local'}", cursor_of=collector_cursor)
+                         key=f"collector:{host or 'local'}", cursor_of=collector_cursor, link=host or "local",
+                         heartbeat=True)

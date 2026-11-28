@@ -23,6 +23,7 @@ from alm.feeds import journal, plain
 async def tail_file(engine: RainEngine, path: str, from_start: bool = False) -> None:
     pos = 0 if from_start else (os.path.getsize(path) if os.path.exists(path) else 0)
     buf = ""
+    engine.link_seen("local")                    # a local file is there or it is not; it has no heartbeat
     while True:
         try:
             size = os.path.getsize(path)
@@ -93,7 +94,8 @@ def time_cursor(text: str, rec) -> str | None:
 
 
 async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: str | None = None,
-                         cursor_of=None, resume: str = "cursor", prepare=None) -> None:
+                         cursor_of=None, resume: str = "cursor", prepare=None, link: str | None = None,
+                         heartbeat: bool = False) -> None:
     """Run a long-lived command, feed each stdout line through `parse` into the engine, and
     restart it with backoff when it dies. Disconnects surface as a warn from source "alm".
     The child is always terminated when this task is cancelled or the engine shuts down.
@@ -105,6 +107,8 @@ async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: st
     records at or before the stored epoch (for `tail`, which cannot resume by itself)."""
     delay, announced = 2.0, False
     hist = engine.history if key else None
+    if link:
+        engine.link_open(link, heartbeat)
     while True:
         started = time.monotonic()
         proc = None
@@ -119,6 +123,8 @@ async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: st
             assert proc.stdout is not None
             async for raw in proc.stdout:
                 lines += 1
+                if link:
+                    engine.link_seen(link)
                 text = raw.decode("utf-8", "replace")
                 rec = as_entry(parse(text))
                 ts = rec.t if rec else None
@@ -143,6 +149,8 @@ async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: st
             await asyncio.shield(_reap(proc))
         if time.monotonic() - started > 30:      # it was healthy for a while: reset backoff
             delay, announced = 2.0, False
+        if link:
+            engine.link_lost(link)
         if not announced:
             engine.ingest("warn", "alm", f"lost {label}, retrying")
             announced = True
@@ -167,7 +175,7 @@ async def tail_journal(engine: RainEngine, extra_args: list[str] | None = None, 
     """Follow the local journald, resuming from the stored cursor."""
     build = journal_argv(backfill_hours if engine.history else 0, False)
     await follow_command(engine, lambda cur: build(cur) + list(extra_args or []), parse_journal, "local journal",
-                         key="journal:local", cursor_of=journal_cursor)
+                         key="journal:local", cursor_of=journal_cursor, link="local")
 
 
 def ssh_argv(host: str, remote_cmd: str) -> list[str]:
@@ -177,7 +185,7 @@ def ssh_argv(host: str, remote_cmd: str) -> list[str]:
 async def tail_ssh_journal(engine: RainEngine, host: str, backfill_hours: float = 0) -> None:
     build = journal_argv(backfill_hours if engine.history else 0, True)
     await follow_command(engine, lambda cur: ssh_argv(host, shlex.join(build(cur))), parse_journal,
-                         f"{host} journal", key=f"journal:{host}", cursor_of=journal_cursor)
+                         f"{host} journal", key=f"journal:{host}", cursor_of=journal_cursor, link=host)
 
 
 async def host_tz_offset(host: str) -> float | None:
@@ -210,4 +218,4 @@ async def tail_ssh_file(engine: RainEngine, host: str, path: str, parser: str, s
         if "tz_offset" in f.needs:
             ctx.tz_offset = await host_tz_offset(host)
     await follow_command(engine, build, lambda line: p(line, ctx), f"{host}:{path}", key=f"file:{host}:{path}",
-                         cursor_of=time_cursor, resume="time", prepare=prepare if f.needs else None)
+                         cursor_of=time_cursor, resume="time", prepare=prepare if f.needs else None, link=host)
