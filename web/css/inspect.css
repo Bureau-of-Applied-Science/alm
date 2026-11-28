@@ -4,15 +4,15 @@
   box-shadow:0 20px 50px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.02); z-index:20; animation:slideIn .22s ease; }
 @keyframes slideIn{ from{ opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
 #detailPanel .dp-top{ display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
-#detailPanel .dp-level{ font-family:'Space Grotesk',sans-serif; font-size:10.5px; letter-spacing:0.1em; text-transform:uppercase;
+#detailPanel .dp-level{ font-family:'Space Grotesk',sans-serif; font-size:var(--fs-legend); letter-spacing:0.1em; text-transform:uppercase;
   padding:2px 9px; border-radius:100px; border:1px solid; }
 #detailPanel .dp-close{ background:none; border:none; color:var(--ink-dim); cursor:pointer; font-size:16px; line-height:1; }
 #detailPanel .dp-close:hover{ color:var(--ink-primary); }
 #detailPanel .dp-meta{ font-size:11px; color:var(--ink-label); margin-bottom:12px; display:flex; gap:14px; }
 #detailPanel .dp-msg{ font-size:13px; line-height:1.6; color:var(--ink-primary); white-space:pre-wrap; word-break:break-word; }
-#detailPanel .dp-hint{ font-size:10.5px; color:var(--ink-faint); margin-top:12px; }
+#detailPanel .dp-hint{ font-size:var(--fs-legend); color:var(--t-off); margin-top:12px; }
 #detailPanel .dp-explain{ margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08); font-family:'Space Grotesk',sans-serif; }
-#detailPanel .dp-cat{ font-size:9.5px; letter-spacing:0.22em; text-transform:uppercase; color:var(--chassis-amber); margin-bottom:5px; }
+#detailPanel .dp-cat{ font-size:var(--fs-legend); letter-spacing:var(--track-legend); text-transform:uppercase; color:var(--chassis-amber); margin-bottom:5px; }
 #detailPanel .dp-title{ font-size:14px; color:var(--ink-primary); margin-bottom:9px; }
 #detailPanel .dp-row{ display:flex; gap:12px; font-size:12.5px; line-height:1.55; color:#b9c9bb; margin-top:6px; }
-#detailPanel .dp-row b{ flex:0 0 38px; font-size:9.5px; letter-spacing:0.18em; text-transform:uppercase; color:var(--ink-label); font-weight:500; padding-top:3px; }
+#detailPanel .dp-row b{ flex:0 0 42px; font-size:var(--fs-legend); letter-spacing:0.14em; text-transform:uppercase; color:var(--ink-label); font-weight:500; padding-top:3px; }

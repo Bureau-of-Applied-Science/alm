@@ -1,6 +1,38 @@
-/* Colour and size tokens (DESIGN 4.7, 4.10). Every other sheet reads these. */
+/* Colour, size and type tokens (DESIGN 4.7, 4.8, 4.10). Every other sheet reads these; a glass (css/glass/)
+   may set only the glass properties at the bottom, never a data colour. */
+
+/* Fonts are served by ALM (web/fonts/, SIL Open Font License 1.1; see OFL-*.txt). No request leaves the machine. */
+@font-face{ font-family:'Space Grotesk'; src:url('../fonts/SpaceGrotesk-Variable.woff2') format('woff2');
+  font-weight:300 700; font-style:normal; font-display:block; }
+@font-face{ font-family:'JetBrains Mono'; src:url('../fonts/JetBrainsMono-Regular.woff2') format('woff2');
+  font-weight:400; font-style:normal; font-display:block; }
+@font-face{ font-family:'JetBrains Mono'; src:url('../fonts/JetBrainsMono-Medium.woff2') format('woff2');
+  font-weight:500; font-style:normal; font-display:block; }
+@font-face{ font-family:'JetBrains Mono'; src:url('../fonts/JetBrainsMono-SemiBold.woff2') format('woff2');
+  font-weight:600; font-style:normal; font-display:block; }
+
 :root{
-  --bg-void:#0b100d; --ink-primary:#58b264; --ink-dim:#64776a; --ink-faint:#4b5a4a; --ink-label:#a3b9a6;
+  /* data (DESIGN 4.7): the colours of the record, never part of a glass */
+  --bg-void:#0b100d; --ink-primary:#58b264; --ink-label:#a3b9a6;
+  --ink-dim:#7a8e7f;            /* 4.10 correction: was #64776a (4.0:1) */
+  --ink-faint:#4b5a4a;          /* lines and rules only, never text */
+  --t-debug:#7f9283;            /* debug message text; 4.10 correction: was #4b5a4a (2.6:1) */
   --accent-info:#43a251; --accent-warn:#f2a73b; --accent-error:#ea5b34; --accent-debug:#6f8a76;
-  --accent-catch:#f4e6c4; --accent-replay:#e8b84a; --chassis-amber:#e0951f; --lane-line: rgba(255,255,255,0.035);
+  --accent-catch:#f4e6c4; --accent-replay:#e8b84a; --lane-line: rgba(255,255,255,0.035);
+
+  /* chassis: the instrument around the data */
+  --chassis-amber:#e0951f; --chassis:#e0951f; --lamp-off:#232a24;
+  --plate:#0e130f;              /* solid at rest: nothing shows through text */
+  --plate-open:#0a0e0b;
+  --plate-edge:rgba(224,149,31,0.22);
+
+  /* text tokens (DESIGN 4.10): every functional text colour, contrast on the plate in the comment */
+  --t-legend:#b8802e;           /* 5.7:1  bank and plate legends, labels, detents */
+  --t-value:#e0951f;            /* 7.8:1  lit values, active codes, lit lamp labels */
+  --t-key:#b9ab95;              /* 8.6:1  key labels, explanation text */
+  --t-key-on:#f9edd9;           /* 16.7:1 active key labels */
+  --t-off:#958a78;              /* 5.7:1  unlit lamp labels, zero counters, muted strips */
+
+  /* sizes: 11 px is the floor for functional text, 13 px for data */
+  --fs-legend:11px; --fs-data:13px; --track-legend:0.16em;
 }
