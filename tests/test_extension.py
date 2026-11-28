@@ -289,3 +289,19 @@ def test_logging_and_state_writes_do_not_reopen_a_closed_saver(tmp_path, ctx):
         assert [e["what"] for e in events(pg)].count("opened") == 1
     finally:
         srv.stop()
+
+
+def test_options_page_meets_the_legibility_floor(ctx):
+    """DESIGN 4.10 on the extension's own page, against its own plate (P4 step 9)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("legibility", ROOT / "tools" / "legibility.py")
+    leg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(leg)
+    pg = options_page(ctx)
+    time.sleep(0.5)
+    rows = pg.evaluate(leg.AUDIT_JS, {"ground": [0x0a, 0x0e, 0x0b], "minPx": 11})
+    assert len(rows) > 8
+    bad = [r for r in rows if r["ratio"] < r["need"] or not r["smallOk"]]
+    assert bad == []
+    fonts = pg.evaluate("[...document.fonts].filter(f => f.status === 'loaded').map(f => f.family)")
+    assert any("Space Grotesk" in f for f in fonts)

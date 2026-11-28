@@ -2,23 +2,32 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>ALM Screensaver</title>
+<title>ALM-1 Screensaver</title>
 <style>
-  body{ font:14px system-ui,sans-serif; background:#0a0d10; color:#dbe2e8; max-width:520px; margin:48px auto; padding:0 20px; }
-  h1{ font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:#5c6670; font-weight:500; }
-  label{ display:block; margin:18px 0 6px; color:#8d98a3; font-size:12px; }
-  input[type=text],input[type=password],input[type=number]{ width:100%; padding:8px 10px; background:#10151a; color:inherit;
-    border:1px solid #2a323a; border-radius:6px; font:inherit; box-sizing:border-box; }
-  .row{ display:flex; gap:10px; margin-top:22px; align-items:center; }
-  button{ background:transparent; color:inherit; border:1px solid #39424b; border-radius:100px; padding:7px 16px; cursor:pointer; font:inherit; }
-  button:hover{ border-color:#6fb8c9; }
-  #status,#lock{ color:#8d98a3; font-size:12px; margin-top:14px; }
-  .warn{ color:#d9a54c !important; }
+  /* ALM house style (DESIGN 4.7) and the legibility floor (4.10): every text colour 4.5:1 or better on the plate,
+     11 px minimum, no opacity on text. Fonts ship with the extension (fonts/, SIL OFL 1.1). */
+  @font-face{ font-family:'Space Grotesk'; src:url('fonts/SpaceGrotesk-Variable.woff2') format('woff2'); font-weight:300 700; font-display:block; }
+  @font-face{ font-family:'JetBrains Mono'; src:url('fonts/JetBrainsMono-Regular.woff2') format('woff2'); font-weight:400; font-display:block; }
+  :root{ --plate:#0a0e0b; --field:#11160f; --t-legend:#b8802e; --t-value:#e0951f; --t-key:#b9ab95; --t-key-on:#f9edd9; --t-off:#958a78; }
+  body{ font:14px 'Space Grotesk',system-ui,sans-serif; background:var(--plate); color:var(--t-key); max-width:560px; margin:48px auto; padding:0 20px; }
+  h1{ font-size:13px; letter-spacing:.16em; text-transform:uppercase; color:var(--t-legend); font-weight:600; }
+  h1 #ver{ color:var(--t-off); font-weight:500; letter-spacing:.08em; }
+  label{ display:block; margin:18px 0 6px; color:var(--t-legend); font-size:12px; letter-spacing:.04em; }
+  .note{ color:var(--t-off); }
+  input[type=text],input[type=password],input[type=number]{ width:100%; padding:8px 10px; background:var(--field); color:var(--t-key-on);
+    border:1px solid rgba(249,237,217,0.2); border-radius:2px; font:13px 'JetBrains Mono',monospace; box-sizing:border-box; }
+  .row{ display:flex; gap:8px; margin-top:22px; align-items:center; }
+  button{ background:var(--field); color:var(--t-key); border:1px solid rgba(249,237,217,0.2); border-radius:2px; min-height:32px;
+    padding:6px 14px; cursor:pointer; font:500 12px 'Space Grotesk',sans-serif; letter-spacing:.14em; text-transform:uppercase; }
+  button:hover{ border-color:rgba(224,149,31,0.55); color:var(--t-key-on); }
+  #status,#lock{ color:var(--t-key); font-size:12px; margin-top:14px; }
+  .warn{ color:var(--t-value) !important; }
+  #log{ font:12px 'JetBrains Mono',ui-monospace,monospace; color:var(--t-key); white-space:pre-wrap; line-height:1.5; }
 </style>
 </head>
 <body>
-<h1>ALM Screensaver <span id="ver" style="opacity:.6"></span></h1>
-<label style="margin-top:8px"><input type="checkbox" id="enabled"> Enabled <span style="opacity:.7">(applies at once; the toolbar button toggles it too, handy while watching something)</span></label>
+<h1>ALM-1 Screensaver <span id="ver"></span></h1>
+<label style="margin-top:8px"><input type="checkbox" id="enabled"> Enabled <span class="note">(applies at once; the toolbar button toggles it too, handy while watching something)</span></label>
 <label for="url">ALM address</label>
 <input type="text" id="url" placeholder="http://127.0.0.1:8000">
 <label for="token">Token (optional, matches --token on the server)</label>
@@ -33,7 +42,7 @@
 </div>
 <div id="status"></div>
 <h1 style="margin-top:34px">Recent activity</h1>
-<div id="log" style="font:12px ui-monospace,monospace;color:#8d98a3;white-space:pre-wrap;line-height:1.5"></div>
+<div id="log"></div>
 <div class="row"><button id="refresh">Refresh</button><button id="clear">Clear</button></div>
 <script src="options.js"></script>
 </body>
