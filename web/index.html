@@ -81,6 +81,16 @@ header.chrome{ display:flex; align-items:center; justify-content:space-between; 
 .stream.caught{ background:rgba(244,230,196,0.07); box-shadow:0 0 0 1px rgba(244,230,196,0.35), 0 0 18px rgba(244,230,196,0.18); border-radius:6px; }
 .stream.caught .msg-wrap{ mask-image:none; -webkit-mask-image:none; max-width:none; }
 .stream.caught .msg{ text-shadow:none; }
+/* ghost: below the lens floor (DESIGN 5.11). Shape stays so density stays honest; it cannot be read or caught.
+   Exempt from the legibility floor (DESIGN 4.10) because it is marked .ghost: texture, not text. */
+.stream.ghost{ opacity:0.15; filter:blur(0.7px); pointer-events:none; background:none; }
+.stream.ghost .head, .stream.ghost .src{ visibility:hidden; }
+.stream.ghost.replay::before{ visibility:hidden; }
+/* trace: emphasis by addition (cream underline, the value glowing); the rest is desaturated, not dimmed */
+body.tracing .stream:not(.traced):not(.ghost):not(.caught){ filter:saturate(0.3); background:none; }
+body.tracing .stream.traced{ box-shadow:inset 0 -1px 0 rgba(244,230,196,0.55); }
+.stream .msg mark{ background:none; color:inherit; }
+body.tracing .stream.traced .msg mark{ color:var(--accent-catch); text-shadow:0 0 8px rgba(244,230,196,0.45); }
 
 footer.status{ display:flex; align-items:center; gap:12px; padding:9px 22px 14px 22px; font-family:'Space Grotesk', sans-serif;
   font-size:11px; color:var(--ink-dim); letter-spacing:0.04em; z-index:5; }
@@ -272,6 +282,8 @@ body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translat
   let pendingCatchId = null;
   let openDetailId = null;
   let zCounter = 0;
+  // lens state from the engine (P3). Stored for the control module (P4); the page only draws its results here.
+  let lensState = null, prefsState = null, traceState = { field: null };
 
   function updateStatus(activeCount){
     statusText.textContent = present && livePaused
@@ -284,18 +296,42 @@ body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translat
   // log text is untrusted: escape before it goes anywhere near innerHTML
   const esc = (v) => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+  // the message, with the traced value marked where it appears (escaped piece by piece)
+  function msgHtml(entry){
+    const v = traceState.field && entry.traced ? String(traceState.value) : '';
+    if (!v || !entry.message.includes(v)) return esc(entry.message);
+    return entry.message.split(v).map(esc).join(`<mark>${esc(v)}</mark>`);
+  }
+  function setTrace(t){
+    traceState = t && t.field ? t : { field: null };
+    document.body.classList.toggle('tracing', !!traceState.field);
+  }
+  // a lens, solo or trace change acting on streams already on the glass (engine-computed, lens_applied)
+  function applyLens(msg){
+    const mark = (ids, fn) => (ids || []).forEach(id => { const rec = streamEls.get(id); if (rec) fn(rec); });
+    mark(msg.ghost, rec => { rec.entry.ghost = true; rec.el.classList.add('ghost'); });
+    mark(msg.unghost, rec => { rec.entry.ghost = false; rec.el.classList.remove('ghost'); });
+    mark(msg.traced, rec => { rec.entry.traced = true; rec.el.classList.add('traced');
+                              rec.el.querySelector('.msg').innerHTML = msgHtml(rec.entry); });
+    mark(msg.untraced, rec => { rec.entry.traced = false; rec.el.classList.remove('traced');
+                                rec.el.querySelector('.msg').innerHTML = msgHtml(rec.entry); });
+    (msg.dismiss || []).forEach(applyDismiss);
+  }
+
   // ---------- rendering a stream ----------
   function spawnStream(entry, elapsedSeconds){
     const idx = freeLaneIndex();
     if (idx === -1) return; // this client's local lane budget is full - just skip it visually
     const lane = laneEls[idx];
     const el = document.createElement('div');
-    el.className = 'stream lvl-' + entry.level + (entry.replay ? ' replay' : '') + ' fresh';
+    el.className = 'stream lvl-' + entry.level + (entry.replay ? ' replay' : '') + (entry.ghost ? ' ghost' : ' fresh')
+      + (entry.traced ? ' traced' : '');
+    if (entry.ghost) el.setAttribute('aria-hidden', 'true');
     el.style.zIndex = ++zCounter;
     el.innerHTML = `
       <span class="head">▍${esc(entry.level.toUpperCase())}</span>
       <span class="src">${esc(entry.source)}</span>
-      <span class="msg-wrap"><span class="msg">${esc(entry.message)}</span></span>
+      <span class="msg-wrap"><span class="msg">${msgHtml(entry)}</span></span>
     `;
     lane.appendChild(el);
 
@@ -304,7 +340,7 @@ body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translat
     const durationMs = entry.duration * 1000;
     const remainingMs = Math.max(0, durationMs - elapsedSeconds*1000);
 
-    laneNextAvailable[idx] = performance.now() + remainingMs * OVERLAP_AT;
+    laneNextAvailable[idx] = performance.now() + remainingMs * OVERLAP_AT * (entry.ghost ? 0.4 : 1);   // ghosts give the lane back early
 
     const rec = { el, laneIdx: idx, translateAnim:null, innerAnim:null, caught:false, entry };
     streamEls.set(entry.id, rec);
@@ -340,6 +376,7 @@ body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translat
 
     el.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (rec.entry.ghost) return;                     // shape only: nothing to read (the engine refuses it too)
       // already caught elsewhere (or by a snapshot): the engine won't re-broadcast, so open detail directly
       if (rec.caught){ openDetail(entry); return; }
       pendingCatchId = entry.id;
@@ -386,7 +423,8 @@ body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translat
     rec.el.classList.remove('caught');
     rec.translateAnim && rec.translateAnim.pause();
     rec.innerAnim && rec.innerAnim.pause();
-    const fade = rec.el.animate([{opacity:1},{opacity:0}], {duration:650, easing:'ease-in', fill:'forwards'});
+    const from = Number(getComputedStyle(rec.el).opacity) || 1;     // a ghost fades from its own faintness
+    const fade = rec.el.animate([{opacity:from},{opacity:0}], {duration:650, easing:'ease-in', fill:'forwards'});
     fade.onfinish = () => removeStream(id);
     if (openDetailId === id) closeDetail();
   }
@@ -731,6 +769,7 @@ body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translat
         showFlagged(msg.flagged_count, msg.flagged_reason);
         livePaused = !!msg.live_paused;
         setPlayback(msg.playback, 'snapshot');
+        lensState = msg.lens || null; prefsState = msg.prefs || null; setTrace(msg.trace);
         msg.streams.forEach(entry => {
           spawnStream(entry, entry.elapsed);
           // spawnStream positions at entry.elapsed; freeze there. No detail panel: pendingCatchId is unset.
@@ -770,6 +809,21 @@ body.ss footer.status{ position:fixed; left:50%; bottom:76px; transform:translat
         break;
       case 'playback':
         if (msg.state === 'stop' || msg.state === 'end') setPlayback(null, msg.state); else setPlayback(msg);
+        break;
+      case 'lens':
+        lensState = msg;
+        break;
+      case 'lens_hidden':
+        if (lensState) lensState.hidden = msg.count;
+        break;
+      case 'prefs':
+        prefsState = msg.prefs;
+        break;
+      case 'trace':
+        setTrace(msg);
+        break;
+      case 'lens_applied':
+        applyLens(msg);
         break;
       case 'playback_stats':
         if (pb){ pb.skipped = msg.skipped; updateClock(); }

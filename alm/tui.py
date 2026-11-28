@@ -38,6 +38,7 @@ ACCENT_WARN = (242, 167, 59)
 ACCENT_ERROR = (234, 91, 52)
 ACCENT_DEBUG = (111, 138, 118)
 ACCENT_REPLAY = (232, 184, 74)
+ACCENT_CATCH = (244, 230, 196)     # cream: attention (caught, traced), DESIGN 4.5
 
 LEVEL_COLOR = {"info": ACCENT_INFO, "warn": ACCENT_WARN, "error": ACCENT_ERROR, "debug": ACCENT_DEBUG}
 MSG_COLOR = {"info": INK_PRIMARY, "warn": (246, 207, 138), "error": (245, 169, 138), "debug": INK_FAINT}
@@ -77,8 +78,8 @@ def chip_chars(s: Stream, now: float) -> list[tuple[str, tuple[int, int, int]]]:
     msg_color = MSG_COLOR[s.level]
 
     chars: list[tuple[str, tuple[int, int, int]]] = []
-    for ch in header:
-        chars.append((ch, tag_color))
+    for i, ch in enumerate(header):
+        chars.append((ch, ACCENT_CATCH if s.traced and i == 0 else tag_color))   # a traced stream: cream marker
     chars.append((" ", INK_DIM))
     for ch in src:
         chars.append((ch, INK_DIM))
@@ -117,6 +118,8 @@ class RainView(Widget):
         now = time.monotonic()
         live_ids = set()
         for s in self.engine.streams:
+            if s.ghost:
+                continue                    # a terminal cannot draw a faint shape well: here density is the readable rain
             live_ids.add(s.id)
             if s.id not in self.display_lane:
                 lane_count = self._lane_count()
@@ -189,7 +192,7 @@ class RainView(Widget):
 
         cells: list[tuple[str, tuple[int, int, int], bool]] = [(" ", BG, False) for _ in range(width)]
         lane_streams = sorted(
-            (s for s in self.engine.streams if self.display_lane.get(s.id) == y),
+            (s for s in self.engine.streams if self.display_lane.get(s.id) == y and not s.ghost),
             key=lambda s: s.id,
         )
 

@@ -70,3 +70,29 @@ async def test_tui_timeline_without_history_does_not_crash():
         await pilot.pause(0.2)
         assert engine.playback is None
     engine.stop()
+
+
+async def test_tui_skips_ghosts_marks_traced_and_lets_lens_dismissals_fade():
+    from alm.entry import Entry, facts
+    from alm.tui import ACCENT_CATCH, chip_chars
+    engine = RainEngine(mock=False)
+    await engine.start()
+    app = LogRainApp(engine)
+    async with app.run_test(size=(160, 40)) as pilot:
+        engine.set_lens("L4")
+        ghost = engine.ingest_entry(Entry("info", "caddy", "ghostly", None, family="web"))
+        engine.set_trace("ip", "198.51.100.7")
+        traced = engine.ingest_entry(Entry("error", "sshd", "from 198.51.100.7", None, family="security",
+                                           fields=facts(ip="198.51.100.7")))
+        cron = engine.ingest_entry(Entry("error", "CRON", "job", None, family="system"))
+        await pilot.pause(0.3)
+        view = app.query_one(RainView)
+        assert ghost.ghost and ghost.id not in view.display_lane
+        assert traced.id in view.display_lane and chip_chars(traced, time.monotonic())[0][1] == ACCENT_CATCH
+        engine.set_pref("lenses", engine.prefs["lenses"] + [
+            {"code": "L5", "name": "NOSYS", "floors": {}, "mute": ["family:system"]}])
+        engine.set_lens("L5")
+        assert cron.dismiss_start is not None                    # the TUI draws the engine's fade
+        await pilot.pause(1.0)
+        assert cron.id not in view.display_lane
+    engine.stop()

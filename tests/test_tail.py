@@ -362,3 +362,10 @@ def test_ssh_shares_one_connection_per_host():
     from alm import follow
     argv = follow.ssh_argv("myserver", "true")
     assert "ControlMaster=auto" in argv and any(a.startswith("ControlPath=") and "%C" in a for a in argv)
+
+
+def test_a_plain_json_line_may_carry_fields_and_a_family():
+    from alm.feeds.plain import parse
+    e = parse('{"level":"warn","source":"app","message":"x","family":"web","fields":{"ip":"198.51.100.7","n":3,"b":true}}', None)
+    assert e.family == "web" and dict(e.fields) == {"ip": "198.51.100.7", "n": 3}
+    assert parse('{"level":"warn","source":"app","message":"x","family":"weather","fields":[1]}', None).family == "app"
