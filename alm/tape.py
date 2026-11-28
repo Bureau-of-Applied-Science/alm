@@ -70,7 +70,8 @@ def _signature(source: str, message: str) -> str:
     return source + " " + " ".join(_DIGITS.sub("#", message.lower()).split()[:2])
 
 
-def query(history, t0: float, t1: float, slices: int, mute: Iterable[str] = (), now: Optional[float] = None) -> dict:
+def query(history, t0: float, t1: float, slices: int, mute: Iterable[str] = (), now: Optional[float] = None,
+          trace: Optional[tuple[str, str]] = None) -> dict:
     now = time.time() if now is None else now
     t1 = min(t1, now)
     if t1 <= t0:
@@ -104,6 +105,12 @@ def query(history, t0: float, t1: float, slices: int, mute: Iterable[str] = (), 
         errors = db.execute("SELECT t, source, message, kind FROM entries WHERE level = 'error' AND t >= ? AND t < ? "
                             "AND source NOT IN ('alm', 'desk')", (t0, t1)).fetchall() if n_errors <= RARE_SCAN else []
         oldest = db.execute("SELECT MIN(t) FROM entries").fetchone()[0]
+        traced = []
+        if trace is not None and trace[0] in ("ip", "user", "path"):
+            traced = db.execute(
+                f"SELECT CAST((t - ?) / ? AS INTEGER), COUNT(*), MIN(t), MAX(t) FROM entries WHERE t >= ? AND t < ? "
+                f"AND fields != '' AND CAST(json_extract(fields, '$.{trace[0]}') AS TEXT) = ? GROUP BY 1",
+                (t0, length, t0, t1, str(trace[1]))).fetchall()
 
     # tracks: the four busiest families in the range, in the fixed order, plus OTHER
     totals: dict[str, int] = {}
@@ -124,7 +131,18 @@ def query(history, t0: float, t1: float, slices: int, mute: Iterable[str] = (), 
             cell[2] += c
 
     marks, gaps = landmarks(own, errors, t0, length, n)
-    return {"from": t0, "to": t1, "slice": length, "slices": n,
+    trace_out = None
+    if trace is not None:
+        trace_out = [0] * n
+        for i, c, lo, hi in traced:
+            if 0 <= i < n:
+                trace_out[i] += c
+        if traced:                                     # its first and last appearance in the view are landmarks
+            first, last = min(r[2] for r in traced), max(r[3] for r in traced)
+            marks += [{"t": first, "type": "trace", "detail": f"first {trace[1]}", "n": 1},
+                      {"t": last, "type": "trace", "detail": f"last {trace[1]}", "n": 1}][: 1 if first == last else 2]
+            marks.sort(key=lambda m: m["t"])
+    return {"from": t0, "to": t1, "slice": length, "slices": n, "trace": trace_out,
             "tracks": [{"family": f, "data": d} for f, d in zip(names, data)],
             "muted": muted, "landmarks": marks, "gaps": gaps, "oldest": oldest, "now": now}
 

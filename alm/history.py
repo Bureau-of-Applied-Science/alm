@@ -242,10 +242,11 @@ class History:
             self._db.execute(f"DELETE FROM {table} WHERE {col} <= ?", (b,))
             self._db.execute(_rollup_add(table, col, grain, "t >= ? AND t < ?"), (b * grain, (b + 1) * grain))
 
-    def tape(self, t0: float, t1: float, slices: int, mute=(), now: Optional[float] = None) -> dict:
+    def tape(self, t0: float, t1: float, slices: int, mute=(), now: Optional[float] = None,
+             trace: Optional[tuple[str, str]] = None) -> dict:
         """The tape between t0 and t1 in `slices` columns (alm/tape.py, docs/spec/P8-tape.md 3.2)."""
         from alm import tape
-        return tape.query(self, t0, t1, slices, mute, now)
+        return tape.query(self, t0, t1, slices, mute, now, trace)
 
     def rollup_rows(self, table: str = "rollup") -> list[tuple]:
         """(bucket, source, family, level, n), ordered: for tests and tools."""

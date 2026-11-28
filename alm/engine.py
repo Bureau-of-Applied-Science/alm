@@ -912,13 +912,21 @@ class RainEngine:
         self._broadcast({"type": "cue", "in": None})
         return True
 
-    def tape(self, t0, t1, slices) -> Optional[dict]:
-        """The tape for the page (docs/spec/P8-tape.md 3.2), with the active lens's mutes; None without a history.
-        Blocking (SQL): alm/web.py runs it in a worker thread."""
+    def tape(self, t0, t1, slices, trace: bool = False) -> Optional[dict]:
+        """The tape for the page (docs/spec/P8-tape.md 3.2), with the active lens's mutes and, with `trace`, the
+        traced value's own density; None without a history. Blocking (SQL): alm/web.py runs it in a worker thread."""
         num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
         if self.history is None or not (num(t0) and num(t1) and num(slices)) or t1 <= t0:
             return None
-        return self.history.tape(float(t0), float(t1), int(slices), mute=self.lens.mute)
+        return self.history.tape(float(t0), float(t1), int(slices), mute=self.lens.mute,
+                                 trace=self.trace if trace else None)
+
+    def landmark_play(self, t, span) -> bool:
+        """Play the stretch around a landmark: [t - span/2, t + span/2], kind "landmark"."""
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        if not num(t) or not num(span) or span <= 0:
+            return False
+        return self.play_range(t - span / 2, t + span / 2, kind="landmark")
 
     def _rows_for(self, pb: Playback, t0: float) -> list:
         return self.history.rows(t0, pb.v_end, levels=("warn", "error") if pb.flagged_only else None,

@@ -106,7 +106,8 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
             qid = msg.get("id")
             tape_latest["id"] = qid
             try:
-                reply = await asyncio.to_thread(engine.tape, msg.get("from"), msg.get("to"), msg.get("slices"))
+                reply = await asyncio.to_thread(engine.tape, msg.get("from"), msg.get("to"), msg.get("slices"),
+                                                msg.get("trace") is True)
             except Exception:                              # a bad range must not take the socket down
                 reply = None
             if reply is not None and tape_latest["id"] == qid:
@@ -143,6 +144,8 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                         engine.play_range(msg["from"], msg["to"], speed=speed, trace=msg.get("trace") is True)
                 elif action == "tape_query":          # to this client only, from a worker thread
                     asyncio.create_task(tape_query(msg))
+                elif action == "landmark_play":
+                    engine.landmark_play(msg.get("t"), msg.get("span"))
                 elif action == "cue":
                     engine.set_cue(msg.get("in"), msg.get("out"))
                 elif action == "cue_clear":

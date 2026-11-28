@@ -388,3 +388,23 @@ def _timed(fn):
     t = _t.perf_counter()
     fn()
     return _t.perf_counter() - t
+
+
+def test_the_trace_density_and_its_first_and_last_appearance():
+    e = [(BASE + 100 + i * 60, "warn", "sshd", "security", f"m{i}", {"ip": "198.51.100.7" if i % 2 else "198.51.100.8"})
+         for i in range(10)]
+    h = store(e)
+    r = h.tape(BASE, BASE + 3600, 60, now=BASE + 3600, trace=("ip", "198.51.100.7"))
+    assert sum(r["trace"]) == 5
+    tr = [m for m in r["landmarks"] if m["type"] == "trace"]
+    assert [m["detail"] for m in tr] == ["first 198.51.100.7", "last 198.51.100.7"]
+    assert h.tape(BASE, BASE + 3600, 60, now=BASE + 3600)["trace"] is None
+
+
+def test_landmark_play_centres_on_the_moment(eng, clock):
+    seed(eng, clock)
+    w = clock.wall()
+    assert eng.landmark_play(w - 1000, 300)
+    pb = eng.playback
+    assert (pb.kind, pb.v_start, pb.v_end) == ("landmark", w - 1150, w - 850)
+    assert not eng.landmark_play("x", 300) and not eng.landmark_play(w, -1)
