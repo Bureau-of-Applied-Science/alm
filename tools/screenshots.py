@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from alm.sanitize import denied, leaks  # noqa: E402
 W, H = 1280, 720
+CW, CH = 896, 504      # hero, inspect and replay use a smaller screen, so their text is readable at README width
 
 
 def shown(path: Path) -> str:
@@ -159,41 +160,43 @@ async def main_async(out: Path, only: set[str]) -> None:
 
             want = lambda name: not only or name in only
 
+            if want("hero") or want("detail"):
+                close = await browser.new_context(viewport={"width": CW, "height": CH}, device_scale_factor=2)
+                near = await close.new_page()
+                await near.goto(url)
+                await wait_for_rain(near, n=8)
+                await near.wait_for_timeout(15000)
+
             if want("hero"):
-                print("hero")
-                await page.mouse.move(W - 4, H - 4)
-                await grab(page, out / "live.webp", width=1600, label="live view")
-                rec = Recorder(page, ctx)
+                print("hero (waits for an error to be crossing)")
+                await near.mouse.move(CW - 4, CH - 4)
+                # all three levels should be readable at once: an error well inside the frame
+                await near.wait_for_function("""() => [...document.querySelectorAll('.stream.lvl-error')].some(e => {
+                    const r = e.getBoundingClientRect(); return r.left > 220 && r.left < 520; })""",
+                    timeout=180000, polling=100)
+                rec = Recorder(near, close, scale=2)
                 await rec.start()
-                await asyncio.sleep(4.5)
+                await asyncio.sleep(5)
                 frames = await rec.stop()
-                sanitize_text(await page_text(page), "hero gif")
-                save_anim(frames, out / "hero.webp", width=900, max_fps=30, quality=70, loop_pause=0.8)
+                sanitize_text(await page_text(near), "hero animation")
+                save_anim(frames, out / "hero.webp", width=1280, max_fps=24, quality=62, loop_pause=0.6)
 
             if want("detail"):
                 print("detail")
-                pick = """() => {
-                    const els = [...document.querySelectorAll('.stream.lvl-warn:not(.ghost)')].filter(e => {
-                        const r = e.getBoundingClientRect(); return r.left > 120 && r.right < 1050 && r.top > 90 && r.bottom < 640
-                          && /probed|Invalid user/.test(e.innerText); });
-                    return els.length > 0; }"""
-                await page.wait_for_function(pick, timeout=60000, polling=200)      # one comes by within a minute
-                handle = await page.evaluate_handle("""() => {
-                    const els = [...document.querySelectorAll('.stream.lvl-warn')].filter(e => {
-                        const r = e.getBoundingClientRect(); return r.left > 120 && r.right < 1050 && r.top > 90 && r.bottom < 640
-                          && /probed|Invalid user/.test(e.innerText); });
-                    return els[0] || null; }""")
-                el = handle.as_element()
-                if el is None:
-                    sys.exit("no warn stream in view to inspect")
-                await el.evaluate("e => e.click()")
-                await page.wait_for_selector("#detailPanel:not(.hidden)", timeout=5000)
-                await page.wait_for_timeout(900)
-                await page.mouse.move(W - 4, H - 4)
-                await grab(page, out / "detail.webp", width=1600, label="detail view")
-                await grab(page, out / "detail-zoom.webp", clip=await box(page, "#detailPanel", pad=16), label="detail panel")
-                await page.keyboard.press("Escape")
-                await page.wait_for_timeout(600)
+                pick = """() => [...document.querySelectorAll('.stream.lvl-warn:not(.ghost)')].find(e => {
+                    const r = e.getBoundingClientRect(); return r.left > 30 && r.left < 330 && r.top > 40 && r.bottom < 240
+                      && /Invalid user/.test(e.innerText); }) || null"""
+                handle = await near.wait_for_function(pick, timeout=120000, polling=100)   # one comes by in a minute or so
+                await handle.as_element().evaluate("e => e.click()")
+                await near.wait_for_selector("#detailPanel:not(.hidden)", timeout=5000)
+                await near.wait_for_timeout(900)
+                await near.mouse.move(CW - 4, CH - 4)
+                await grab(near, out / "detail.webp", width=1600, label="detail view")
+                await near.keyboard.press("Escape")
+                await near.wait_for_timeout(600)
+
+            if want("hero") or want("detail"):
+                await close.close()
 
             if want("tape"):
                 print("tape")
@@ -243,16 +246,17 @@ async def main_async(out: Path, only: set[str]) -> None:
                 await page.mouse.move(W - 4, H - 4)
                 await grab(page, out / "module-zoom.webp", clip=await box(page, "#cm", pad=18), label="control module")
                 print("replay (about a minute, in real time) ...")
+                await page.set_viewport_size({"width": CW, "height": CH})
+                await page.wait_for_timeout(1500)
                 # Two short recordings, not one long one: a screencast of a busy page is hundreds of MB a minute.
                 rec = Recorder(page, ctx, scale=1)
                 await rec.start()
+                if not await page.locator('#cm [data-win="30m"]').is_visible():     # the module folds itself away
+                    await page.click("#cmPlate .model")
                 await page.click('#cm [data-win="30m"]')
                 await page.wait_for_selector("#tlClock:not(.hidden)", timeout=10000)
                 await page.wait_for_timeout(9000)
                 head = await rec.stop()
-                await grab(page, out / "replay-frame.webp", width=1600, label="replay")
-                clock = await box(page, "#tlClock", pad=5)
-                await grab(page, out / "clock-zoom.webp", clip=clock, label="replay clock")
                 await page.mouse.move(W - 4, H - 4)
                 await page.wait_for_function("document.getElementById('lampEnd').classList.contains('on')", timeout=150000, polling=100)
                 # the clock lingers until the last replayed drop has drifted off, then glitches away: start
@@ -272,13 +276,7 @@ async def main_async(out: Path, only: set[str]) -> None:
                 # keep only the last stretch before the glitch (the file would otherwise run to tens of MB)
                 lo = glitch_at - 6
                 tail = [(t - lo + head[-1][0] + 0.25, im) for t, im in frames if t >= lo]
-                save_anim(head + tail, out / "replay.webp", width=900, max_fps=10)
-                # the glitch alone, zoomed on the clock
-                sc = frames[0][1].width / W
-                crop = (int(clock["x"] * sc), int(clock["y"] * sc), int((clock["x"] + clock["width"]) * sc),
-                        int((clock["y"] + clock["height"]) * sc))
-                g = [(t - (glitch_at - 1.4), im.crop(crop)) for t, im in frames if glitch_at - 1.4 <= t <= glitch_at + 1.3]
-                save_anim(g, out / "glitch.webp", width=560, max_fps=30, quality=80, loop_pause=1.5)
+                save_anim(head + tail, out / "replay.webp", width=CW, max_fps=10)
             await browser.close()
     finally:
         server.terminate()
