@@ -128,3 +128,71 @@ def test_window_away_and_trace_kinds(eng, clock):
     eng.set_trace("ip", "198.51.100.7")
     eng.start_playback(86400, trace=True)
     assert eng.playback.kind == "trace"
+
+
+# ---- step 3: seek and speed ----------------------------------------------------------------------------------
+def spawned(e):
+    return [x["message"] for x in drain(e) if x["type"] == "spawn"]
+
+
+def play_through(e, clock, secs, step=0.25):
+    for _ in range(int(secs / step)):
+        clock.t += step
+        e._playback_tick()
+
+
+def test_a_forward_seek_continues_from_the_target_and_shows_nothing_twice(eng, clock):
+    seed(eng, clock, n=40, span=300, level="error")                     # errors: every one is planned
+    w = clock.wall()
+    eng.start_playback(300)                                              # 30 s at 10x
+    play_through(eng, clock, 5)                                          # head at -250
+    seen = spawned(eng)
+    assert eng.seek_playback(w - 100)
+    ev = [x for x in drain(eng) if x["type"] == "playback"][-1]
+    assert ev["state"] == "seek" and ev["virtual_now"] == pytest.approx(w - 100)
+    play_through(eng, clock, 20)
+    later = spawned(eng)
+    assert later and not set(seen) & set(later)
+    jumped = {f"m{i}" for i in range(40) if w - 250 < w - 300 + i * 7.5 <= w - 100}
+    assert not jumped & set(later)                                       # the jumped span is not played
+    assert all(int(m[1:]) * 7.5 - 300 > -100 for m in later)            # only what comes after the target
+
+
+def test_a_backward_seek_replays_from_the_target(eng, clock):
+    seed(eng, clock, n=40, span=300, level="error")
+    w = clock.wall()
+    eng.start_playback(300)
+    play_through(eng, clock, 20)                                         # head at -100
+    first = spawned(eng)
+    shown = eng.playback.shown
+    assert eng.seek_playback(w - 250)
+    play_through(eng, clock, 2)
+    again = spawned(eng)
+    assert again and set(again) <= set(first)                            # replayed, on purpose
+    assert eng.playback.shown > shown                                    # and counted
+
+
+def test_a_held_playback_seeks_and_stays_held(eng, clock):
+    seed(eng, clock, n=40, span=300, level="error")
+    w = clock.wall()
+    eng.start_playback(300)
+    play_through(eng, clock, 3)
+    eng.pause_playback()
+    assert eng.seek_playback(w - 50)
+    pb = eng.playback
+    assert pb.paused and pb.virtual_now(clock.t + 100) == pytest.approx(w - 50)
+    assert not eng.seek_playback(w + 10) and not eng.seek_playback("x") and not eng.seek_playback(True)
+
+
+def test_a_speed_change_keeps_the_head(eng, clock):
+    seed(eng, clock, n=40, span=300, level="error")
+    eng.start_playback(300)
+    play_through(eng, clock, 6)
+    head = eng.playback.virtual_now(clock.t)
+    assert eng.set_playback_speed("half")
+    pb = eng.playback
+    assert pb.virtual_now(clock.t) == pytest.approx(head) and pb.rate == pytest.approx(5) and pb.speed == "half"
+    assert [x["state"] for x in drain(eng) if x["type"] == "playback"][-1] == "speed"
+    assert eng.set_playback_speed("real") and pb.rate == pytest.approx(1)
+    eng.start_playback(3600)
+    assert not eng.set_playback_speed("real") and not eng.set_playback_speed("9")

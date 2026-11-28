@@ -889,6 +889,33 @@ class RainEngine:
     def _lens_args(self) -> dict:
         return {"lens": self.lens, "solo": self.solo, "trace": self.trace}
 
+    def _rows_for(self, pb: Playback, t0: float) -> list:
+        return self.history.rows(t0, pb.v_end, levels=("warn", "error") if pb.flagged_only else None,
+                                 trace=getattr(pb, "trace_query", None))
+
+    def seek_playback(self, v) -> bool:
+        """Move the playing head to v inside the range (docs/spec/P8-tape.md 2.2); event playback{state: seek}."""
+        pb = self.playback
+        if pb is None or self.history is None or not isinstance(v, (int, float)) or isinstance(v, bool):
+            return False
+        if not pb.v_start <= v <= pb.v_end:
+            return False
+        pb.seek(self._rows_for(pb, min(v, pb.virtual_now(time.monotonic()))), float(v), time.monotonic(),
+                **self._lens_args())
+        self._broadcast(self._playback_event("seek"))
+        return True
+
+    def set_playback_speed(self, speed) -> bool:
+        """half, 1, 2 or real (ranges of 30 minutes or less); event playback{state: speed}."""
+        pb = self.playback
+        if pb is None or self.history is None or not isinstance(speed, str):
+            return False
+        now = time.monotonic()
+        if not pb.set_speed(speed, self._rows_for(pb, pb.virtual_now(now)), now, **self._lens_args()):
+            return False
+        self._broadcast(self._playback_event("speed"))
+        return True
+
     def _replan(self) -> None:
         """The lens, solo or trace changed during a playback: rebuild the rest of its plan from the playback
         head, from rows re-read from history (the clock does not jump, nothing shown repeats, pause holds)."""

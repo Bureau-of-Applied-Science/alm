@@ -226,6 +226,42 @@ class Playback:
         remaining = max((self.v_end - head) / self.rate, 1e-9)
         self._build(rows, candidates(rows, lens, solo, trace), head, remaining)
 
+    def _place_head(self, v: float, now: float) -> None:
+        """Put the head at virtual time v, keeping the rate: the clock continues from there."""
+        self.real_start = now - (v - self.v_start) / self.rate
+        if self.paused:
+            self._paused_v = v
+
+    def seek(self, rows: list[Row], v: float, now: float, lens: Optional[L.Lens] = None, solo=frozenset(),
+             trace=None) -> None:
+        """Jump the head to v (docs/spec/P8-tape.md 2.2). Everything passed before the jump stays counted; the span
+        jumped over is not counted as skipped. Forward, the plan starts strictly after v, so nothing shown repeats;
+        backward, it replays from v, which is what a backward seek is for. A held playback stays held."""
+        self.step(now)
+        v = min(max(v, self.v_start), self.v_end)
+        forward = v >= self.virtual_now(now)
+        self._place_head(v, now)
+        rows = [r for r in (as_row(r) for r in rows) if (v < r[0] if forward else v <= r[0]) and r[0] <= self.v_end]
+        remaining = max((self.v_end - v) / self.rate, 1e-9)
+        self._build(rows, candidates(rows, lens, solo, trace), v, remaining)
+        self._last_now = now
+
+    def set_speed(self, speed: str, rows: list[Row], now: float, lens: Optional[L.Lens] = None, solo=frozenset(),
+                  trace=None) -> bool:
+        """Change speed from the head on: the remaining span gets the duration the new speed gives the whole range,
+        pro rata; the clock keeps its place."""
+        if not speed_ok(speed, self.window_s):
+            return False
+        self.step(now)
+        head = self.virtual_now(now)
+        self.speed = speed
+        self.duration_s = duration_for(self.window_s, speed)
+        self.rate = self.window_s / self.duration_s
+        self.budget = REAL_BUDGET if speed == "real" else BUDGET_PER_S
+        self._place_head(head, now)
+        self.replan(rows, now, lens, solo, trace)
+        return True
+
     def virtual_now(self, now: float) -> float:
         if self.paused:
             return self._paused_v

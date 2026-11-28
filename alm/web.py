@@ -130,6 +130,10 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                         engine.start_playback(seconds, trace=msg.get("trace") is True, speed=speed)
                     elif isinstance(msg.get("from"), (int, float)) and isinstance(msg.get("to"), (int, float)):
                         engine.play_range(msg["from"], msg["to"], speed=speed, trace=msg.get("trace") is True)
+                elif action == "playback_seek":
+                    engine.seek_playback(msg.get("v"))
+                elif action == "playback_speed":
+                    engine.set_playback_speed(msg.get("speed"))
                 elif action == "playback_pause":
                     engine.pause_playback()
                 elif action == "playback_resume":
