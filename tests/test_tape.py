@@ -438,3 +438,24 @@ def test_fast_forward_is_a_preference(eng, clock):
     play_through(eng, clock, 5)
     assert not [x for x in drain(eng) if x.get("state") == "skip"]
     assert eng.playback.virtual_now(clock.t) == pytest.approx(w - 3600 + 5 * eng.playback.rate)
+
+
+def test_old_alm_and_desk_entries_get_their_kinds_once(tmp_path):
+    import sqlite3
+    db = tmp_path / "h.db"
+    History(db).close()
+    c = sqlite3.connect(db)
+    for i, (src, msg) in enumerate([("alm", "198.51.100.7 hit us 8x in 60s (caddy)"), ("alm", "lost myserver collector, retrying"),
+                                    ("alm", "collector on myserver is not collecting"), ("desk", "screensaver opened"),
+                                    ("desk", "input after 2m quiet (touch)"), ("desk", "dismissed by Escape"),
+                                    ("alm", "something else"), ("sshd", "198.51.100.7 hit us 8x")]):
+        c.execute("INSERT INTO entries(t, level, source, message) VALUES (?, 'warn', ?, ?)", (BASE + i, src, msg))
+    c.commit(); c.close()
+    h = History(db)
+    got = [(r.source, r.kind, dict(r.fields)) for r in h.rows(0, 1e12)]
+    assert got[:6] == [("alm", "alm:burst", {"ip": "198.51.100.7", "n": 8}), ("alm", "alm:lost", {"link": "myserver"}),
+                       ("alm", "alm:stale", {"link": "myserver"}), ("desk", "desk:opened", {"how": "screensaver opened"}),
+                       ("desk", "desk:input", {"how": "input after 2m quiet (touch)"}),
+                       ("desk", "desk:dismissed", {"how": "dismissed by Escape"})]
+    assert got[6][1] == "" and got[7][1] == ""
+    assert h._kind_backfill() == 0

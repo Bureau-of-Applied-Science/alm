@@ -6,6 +6,7 @@ overlapping what was already stored or followed live) are ignored by a unique in
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 from pathlib import Path
@@ -83,6 +84,25 @@ def _rollup_add(table: str, col: str, grain: int, where: str) -> str:
             f"GROUP BY 1, 2, 3, 4 ON CONFLICT({col}, source, family, level) DO UPDATE SET n = n + excluded.n")
 
 
+_OWN = [(re.compile(r"^(\S+) hit us (\d+)x"), "alm:burst", lambda m: {"ip": m.group(1), "n": int(m.group(2))}),
+        (re.compile(r"^lost (.+?)(?: collector| journal)?, retrying$"), "alm:lost", lambda m: {"link": m.group(1).split(":")[0]}),
+        (re.compile(r"^collector on (\S+) is not collecting$"), "alm:stale", lambda m: {"link": m.group(1)}),
+        (re.compile(r"^collector on (\S+) is collecting again$"), "alm:fresh", lambda m: {"link": m.group(1)}),
+        (re.compile(r"^screensaver opened$"), "desk:opened", lambda m: {"how": m.group(0)}),
+        (re.compile(r"^input after "), "desk:input", lambda m: {"how": m.string}),
+        (re.compile(r"^dismissed by "), "desk:dismissed", lambda m: {"how": m.string})]
+
+
+def kind_of(source: str, message: str) -> tuple[str, dict]:
+    """The landmark kind an ALM or desk message of before P8 would carry now (and its fields), or ("", {})."""
+    for rx, kind, fields in _OWN:
+        if kind.startswith(source + ":"):
+            m = rx.match(message)
+            if m:
+                return kind, fields(m)
+    return "", {}
+
+
 class History:
     def __init__(self, path: str | Path = ":memory:", keep_s: float = 7 * 86400, max_rows: int = 5_000_000):
         self.keep_s = keep_s
@@ -116,6 +136,7 @@ class History:
         from alm.tape import INDEXES                  # landmarks and rare errors read by the tape (P8)
         for ddl in INDEXES:
             self._db.execute(ddl)
+        self._kind_backfill()
         self._db.commit()
         self._buf: list[tuple] = []
         self._cur: dict[str, str | None] = {}       # pending cursor writes, committed with the entries
@@ -241,6 +262,18 @@ class History:
             b = int(lo // grain)
             self._db.execute(f"DELETE FROM {table} WHERE {col} <= ?", (b,))
             self._db.execute(_rollup_add(table, col, grain, "t >= ? AND t < ?"), (b * grain, (b + 1) * grain))
+
+    def _kind_backfill(self) -> int:
+        """Give ALM's own entries and desk events stored before P8 their landmark kinds, read from their messages, so
+        the tape shows a week of bursts and lost links from the start. Idempotent: only rows without a kind."""
+        rows = self._db.execute("SELECT rowid, source, message FROM entries WHERE source IN ('alm', 'desk') AND kind = ''").fetchall()
+        n = 0
+        for rowid, source, message in rows:
+            kind, fields = kind_of(source, message)
+            if kind:
+                self._db.execute("UPDATE entries SET kind = ?, fields = ? WHERE rowid = ?", (kind, fields_json(fields), rowid))
+                n += 1
+        return n
 
     def tape(self, t0: float, t1: float, slices: int, mute=(), now: Optional[float] = None,
              trace: Optional[tuple[str, str]] = None) -> dict:
