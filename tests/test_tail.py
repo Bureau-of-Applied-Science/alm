@@ -6,7 +6,7 @@ import pytest
 from alm.engine import RainEngine
 from alm.feeds.plain import parse_line
 from alm.follow import parse_journal, tail_file
-from conftest import cancel_and_reap  # noqa: E402
+from conftest import _REAL_SLEEP, cancel_and_reap  # noqa: E402
 
 
 def parts(e):
@@ -178,7 +178,10 @@ async def test_follow_command_survives_missing_binary(monkeypatch):
     e = RainEngine(mock=False)
     monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
     t = asyncio.create_task(follow_command(e, ["definitely-not-a-command-xyz"], lambda l: None, "ghost"))
-    await asyncio.sleep(0.2)
+    for _ in range(250):
+        if e.streams:
+            break
+        await _REAL_SLEEP(0.02)
     await cancel_and_reap(t)
     assert [s.message for s in e.streams][:1] == ["lost ghost, retrying"]
 
@@ -275,7 +278,10 @@ async def test_journal_sync_records_old_entries_shows_fresh_ones_and_stores_the_
     monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
     t = asyncio.create_task(follow.follow_command(e, ["sh", "-c", script], parse_journal, "h",
                                                 key="k", cursor_of=follow.journal_cursor))
-    await asyncio.sleep(0.3)
+    for _ in range(250):
+        if e.history.get_cursor("k") == "c2" and "m2" in [s.message for s in e.streams]:
+            break
+        await _REAL_SLEEP(0.02)
     await cancel_and_reap(t)
     assert e.history.get_cursor("k") == "c2"
     assert e.history.count() >= 2
@@ -311,7 +317,10 @@ async def test_a_cursor_the_journal_rejects_is_dropped(monkeypatch):
     monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
     t = asyncio.create_task(follow.follow_command(e, ["sh", "-c", "exit 1"], parse_journal, "h",
                                                 key="k", cursor_of=follow.journal_cursor))
-    await asyncio.sleep(0.3)
+    for _ in range(250):                    # asyncio.sleep is patched short here, so wait on the condition itself
+        if e.history.get_cursor("k") is None:
+            break
+        await _REAL_SLEEP(0.02)
     await cancel_and_reap(t)
     assert e.history.get_cursor("k") is None
 
@@ -327,7 +336,10 @@ async def test_time_resume_skips_what_history_already_has(monkeypatch):
     monkeypatch.setattr(follow.asyncio, "sleep", _fast_sleep(follow.asyncio.sleep))
     t = asyncio.create_task(follow.follow_command(e, ["sh", "-c", "echo a; echo b; exec sleep 5"], lambda l: recs[l.strip()],
                                                 "h", key="k", cursor_of=follow.time_cursor, resume="time"))
-    await asyncio.sleep(0.3)
+    for _ in range(250):
+        if e.history.get_cursor("k") == repr(now - 4000):
+            break
+        await _REAL_SLEEP(0.02)
     await cancel_and_reap(t)
     assert [r[3] for r in e.history.between(0, now + 1)] == ["b"]
     assert float(e.history.get_cursor("k")) == now - 4000
