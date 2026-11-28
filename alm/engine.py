@@ -20,7 +20,7 @@ from typing import Mapping, Optional, Union
 from alm import lenses as L
 from alm import prefs as P
 from alm.burst import BurstDetector
-from alm.entry import EMPTY, Entry
+from alm.entry import EMPTY, RECORD_ONLY, Entry, facts
 from alm.feed import infer
 from alm.history import History
 from alm.playback import WINDOWS, Playback
@@ -361,7 +361,9 @@ class RainEngine:
         level = self.DESK_KINDS.get(kind)
         if level is None or not isinstance(detail, str) or not detail.strip():
             return
-        self.record(level, "desk", " ".join(detail.split())[:200])
+        text = " ".join(detail.split())[:200]
+        self.record_entry(Entry(level, "desk", text, None, feed="desk", family="app", kind="desk:" + kind,
+                                fields=facts(how=text)))
 
     def ingest(self, level: str, source: str, message: str, ts: Union[str, float, None] = None) -> Optional[Stream]:
         """An entry from parts: ALM's own messages (source `alm`), the demo and tests. Feeds go through
@@ -370,6 +372,9 @@ class RainEngine:
 
     def ingest_entry(self, e: Entry) -> Optional[Stream]:
         """Real-data entry point; same gating as the mock spawner (ARCHITECTURE 4)."""
+        if e.kind in RECORD_ONLY:                              # alm:back, alm:gap: landmarks for the tape only
+            self.record_entry(e)
+            return None
         level, source, message = e.level, e.source, e.message
         epoch, ts = self._epoch_and_label(e.t)
         self._count(e, epoch)
@@ -378,7 +383,7 @@ class RainEngine:
         alert = (self.burst.observe(time.monotonic(), e)   # before sampling can drop evidence
                  if self.local_bursts else None)
         if alert:
-            self.ingest(*alert)
+            self.ingest_entry(alert)
         v = L.verdict(e, self.lens, self.solo, self.trace)      # the lens: the record above is already complete
         if v == "hide":
             if level in ("warn", "error"):

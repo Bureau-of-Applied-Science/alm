@@ -30,7 +30,7 @@ import uuid
 from alm import follow
 from alm.burst import BurstDetector
 from alm import feed
-from alm.entry import EMPTY, Context, Entry, fields_json
+from alm.entry import EMPTY, Context, Entry, fields_json, own_entry
 from alm.history import ENTRY_COLUMNS, add_columns
 
 DEFAULT_DB = os.environ.get("ALM_COLLECTOR_DB", "~/.local/share/alm-collector/collector.db")
@@ -149,12 +149,13 @@ class Sink:
         self.record_entry(e)
         alert = self.burst.observe(time.monotonic(), e)
         if alert:
-            self.record(*alert)
+            self.record_entry(alert)
 
 
 async def run(args) -> None:
     store = Store(args.db, args.keep_days * 86400, args.max_rows)
     sink = Sink(store)
+    note_gap(store, sink)
     tasks = []
     if not args.no_journal:
         build = follow.journal_argv(args.backfill, False)
@@ -190,6 +191,26 @@ async def run(args) -> None:
     finally:
         await asyncio.sleep(0.5)                       # let the shielded child reaps finish
         store.flush()
+
+
+GAP_S = 180.0       # down longer than this: the record has a hole, and the tape says so (docs/spec/P8-tape.md 5)
+
+
+def note_gap(store: "Store", sink: "Sink", now: float | None = None) -> bool:
+    """On start: if the last liveness stamp is over GAP_S old, record one `alm:gap` landmark covering the hole.
+    Recorded and streamed like any entry; screens never show it live (entry.RECORD_ONLY)."""
+    now = time.time() if now is None else now
+    age = store.alive_age()
+    if age is None or age <= GAP_S:
+        return False
+    start = now - age
+    mins = int(age // 60)
+    dur = f"{mins // 60}h{mins % 60:02d}" if mins >= 60 else f"{mins}m"
+    sink.record_entry(own_entry("warn", f"no data for {dur}: the collector was not running", "alm:gap", t=now,
+                                **{"from": int(start), "to": int(now)}))
+    store.flush()
+    store.touch()
+    return True
 
 
 def _follow_file(sink: Sink, path: str, parser: str, sudo: bool):

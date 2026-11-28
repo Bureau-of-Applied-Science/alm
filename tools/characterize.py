@@ -94,7 +94,7 @@ def _burst():
     def run(line):
         t, level, source, message = json.loads(line)
         got = b.observe(t, infer(level, source, message))
-        return None if got is None else {"level": got[0], "source": got[1], "message": got[2]}
+        return None if got is None else {"level": got.level, "source": got.source, "message": got.message}
     return run
 
 

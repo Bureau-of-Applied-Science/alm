@@ -6,7 +6,7 @@ import ipaddress
 from collections import defaultdict, deque
 from typing import Optional
 
-from alm.entry import Entry
+from alm.entry import Entry, own_entry
 
 
 def _public(ip: str) -> bool:
@@ -23,8 +23,9 @@ class BurstDetector:
         self._hits: dict[str, deque] = defaultdict(deque)      # ip -> (t, port|None, source)
         self._last_alert: dict[str, tuple[float, int]] = {}    # ip -> (t, hit count at alert)
 
-    def observe(self, now: float, e: Entry) -> Optional[tuple[str, str, str]]:
-        """Returns (level, source, message) for a synthetic alert when an address crosses the threshold.
+    def observe(self, now: float, e: Entry) -> Optional[Entry]:
+        """Returns a synthetic alert entry (source `alm`, kind `alm:burst`, fields `ip` and `n`) when an address
+        crosses the threshold.
 
         Counts entries a feed marked as probes, by their `ip` field; `port` (the local port reached) makes the
         "N ports" note. Since P2b this reads no message text: IPv6 addresses count, and an entry without an
@@ -51,4 +52,5 @@ class BurstDetector:
         ports = {p for _, p, _ in q if p}
         srcs = sorted({s for _, _, s in q})
         what = f"{len(ports)} ports, " if len(ports) > 1 else ""
-        return "error", "alm", f"{ip} hit us {n}x in {int(self.window_s)}s ({what}{'+'.join(srcs)})"
+        return own_entry("error", f"{ip} hit us {n}x in {int(self.window_s)}s ({what}{'+'.join(srcs)})", "alm:burst",
+                         ip=ip, n=n)

@@ -15,7 +15,7 @@ import tempfile
 import time
 
 from alm import feed
-from alm.entry import Context, Entry, as_entry
+from alm.entry import Context, Entry, as_entry, own_entry
 from alm.feed import route
 from alm.feeds import journal, plain
 
@@ -106,6 +106,7 @@ async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: st
     LIVE_WINDOW_S, so it goes to history only; only fresh entries are shown. resume="time" additionally drops
     records at or before the stored epoch (for `tail`, which cannot resume by itself)."""
     delay, announced = 2.0, False
+    lost_at = None
     hist = engine.history if key else None
     if link:
         engine.link_open(link, heartbeat)
@@ -125,6 +126,9 @@ async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: st
                 lines += 1
                 if link:
                     engine.link_seen(link)
+                if lost_at is not None:                        # the first line after a loss: a landmark, never live
+                    engine.record_entry(own_entry("info", f"{label} is back", "alm:back", link=link or label))
+                    lost_at = None
                 text = raw.decode("utf-8", "replace")
                 rec = as_entry(parse(text))
                 ts = rec.t if rec else None
@@ -152,8 +156,9 @@ async def follow_command(engine: RainEngine, argv, parse, label: str, *, key: st
         if link:
             engine.link_lost(link)
         if not announced:
-            engine.ingest("warn", "alm", f"lost {label}, retrying")
+            engine.ingest_entry(own_entry("warn", f"lost {label}, retrying", "alm:lost", link=link or label))
             announced = True
+            lost_at = time.time()
         await asyncio.sleep(delay)
         delay = min(delay * 2, 60.0)
 

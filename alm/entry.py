@@ -93,6 +93,16 @@ class Context:
     tz_offset: Union[float, None] = None   # seconds east of UTC on the host, for logs stamped in local time
 
 
+# Kinds of ALM's own entries (source `alm`) and desk events: the tape's landmarks (docs/spec/P8-tape.md 4).
+OWN_KINDS = ("alm:burst", "alm:lost", "alm:back", "alm:gap", "alm:stale", "alm:fresh", "alm:protocol", "alm:silent")
+RECORD_ONLY = frozenset({"alm:back", "alm:gap"})      # recorded and streamed, never shown live
+
+
+def own_entry(level: str, message: str, kind: str, t=None, **fields) -> Entry:
+    """One of ALM's own entries (source `alm`), with its landmark kind and fields."""
+    return Entry(level, "alm", message, t, feed="alm", fields=facts(**fields), family="app", kind=kind)
+
+
 def as_entry(rec) -> Union[Entry, None]:
     """Accept what parsers used to return (a 4-tuple, or the HistoryOnly tuple subclass) as well as an Entry.
     Kept for the transition in P2a; new code returns Entry."""

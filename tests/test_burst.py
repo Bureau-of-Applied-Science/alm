@@ -21,11 +21,14 @@ def feed(d, t0, n, ip="45.33.32.156", gap=1.0, port=lambda i: 22):
 def test_alert_at_threshold_once():
     alerts = feed(BurstDetector(threshold=8), 0, 20)
     assert [i for i, _ in alerts] == [7]
-    assert alerts[0][1][0] == "error" and "45.33.32.156 hit us 8x" in alerts[0][1][2]
+    a = alerts[0][1]
+    assert a.level == "error" and a.source == "alm" and "45.33.32.156 hit us 8x" in a.message
+    assert a.kind == "alm:burst" and dict(a.fields) == {"ip": "45.33.32.156", "n": 8}       # a landmark (P8)
 
 
 def test_port_scan_message_counts_ports():
-    (_, (_, _, msg)), = feed(BurstDetector(threshold=8), 0, 8, port=lambda i: 1000 + i)
+    (_, alert), = feed(BurstDetector(threshold=8), 0, 8, port=lambda i: 1000 + i)
+    msg = alert.message
     assert "8 ports" in msg and "ufw" in msg
 
 
@@ -57,7 +60,7 @@ def test_sshd_and_f2b_warn_count_together():
            ("warn", "f2b:sshd", "found 45.33.32.157")]
     res = [d.observe(i, infer(*r)) for i, r in enumerate(seq)]
     assert res[:3] == [None] * 3
-    assert "f2b:sshd+sshd" in res[3][2]
+    assert "f2b:sshd+sshd" in res[3].message
 
 
 def test_engine_emits_alert_even_when_info_is_sampled_away():
@@ -81,4 +84,4 @@ def test_entries_from_real_feeds_drive_the_detector():
                   "kernel", 9) for p in (22, 3306)]
     out = [d.observe(i, parse_journal(ln)) for i, ln in enumerate(lines)]
     assert out[:3] == [None] * 3
-    assert out[3][2] == "2600:3c01::f03c:91ff:fe18:bb2f hit us 4x in 60s (2 ports, sshd+ufw)"
+    assert out[3].message == "2600:3c01::f03c:91ff:fe18:bb2f hit us 4x in 60s (2 ports, sshd+ufw)"

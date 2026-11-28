@@ -133,14 +133,14 @@ def test_collector_watch_warns_once_when_the_daemon_stops_and_again_when_it_retu
     seen = []
 
     class E:
-        def ingest(self, level, source, msg, ts=None):
-            seen.append((level, msg))
+        def ingest_entry(self, e):
+            seen.append((e.level, e.message, e.kind, dict(e.fields)))
     w = sync.CollectorWatch(E(), "myserver")
     hb = lambda age: json.dumps({"hb": 1.0, "c": "a:1", "age": age})
     for age in (2.0, 90.0, 120.0, 3.0):
         assert w(hb(age)) is None
-    assert seen == [("warn", "collector on myserver is not collecting"),
-                    ("info", "collector on myserver is collecting again")]
+    assert seen == [("warn", "collector on myserver is not collecting", "alm:stale", {"link": "myserver"}),
+                    ("info", "collector on myserver is collecting again", "alm:fresh", {"link": "myserver"})]
     assert w('{"c":"a:2","t":1.0,"l":"info","o":"x","m":"hi","q":0}').message == "hi"
 
 
@@ -235,3 +235,20 @@ def test_a_screen_keeps_the_catalogue_and_warns_once_about_a_newer_collector():
     assert [s.message for s in e.streams if s.source == "alm"] == [
         "collector on myserver speaks protocol 3, this screen 2: update this screen"]
     assert w('{"hello": "garbage"}') is None
+
+
+def test_a_collector_started_after_downtime_records_one_gap(tmp_path):
+    from alm.collector import Sink, Store, note_gap
+    st = Store(str(tmp_path / "c.db"))
+    sink = Sink(st)
+    assert not note_gap(st, sink)                                  # a new store: no stamp, no gap
+    st._db.execute("INSERT OR REPLACE INTO meta VALUES('alive', ?)", (repr(time.time() - 3900),))
+    st._db.commit()
+    assert note_gap(st, sink)
+    (row,) = [r for r in st.after(0) if r[3] == "alm"]
+    seq, t, level, source, message, quiet, feed_name, fields, family, kind = row
+    f = json.loads(fields)
+    assert kind == "alm:gap" and message.startswith("no data for 1h05") and 3895 <= f["to"] - f["from"] <= 3905
+    assert not note_gap(st, sink)                                  # stamped again: once per start
+    st.touch()
+    assert not note_gap(st, sink)

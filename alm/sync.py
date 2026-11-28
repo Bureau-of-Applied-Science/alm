@@ -8,7 +8,7 @@ import re
 import shlex
 import time
 
-from alm.entry import FAMILIES, Entry, fields_from
+from alm.entry import FAMILIES, Entry, fields_from, own_entry
 from alm.feeds import journal
 from alm.follow import follow_command, ssh_argv
 
@@ -62,9 +62,11 @@ class CollectorWatch:
             age = d["age"]
             stale = age is None or age > STALE_S
             if stale and not self.stale:
-                self.engine.ingest("warn", "alm", f"collector on {self.label} is not collecting")
+                self.engine.ingest_entry(own_entry("warn", f"collector on {self.label} is not collecting", "alm:stale",
+                                                   link=self.label))
             elif self.stale and not stale:
-                self.engine.ingest("info", "alm", f"collector on {self.label} is collecting again")
+                self.engine.ingest_entry(own_entry("info", f"collector on {self.label} is collecting again", "alm:fresh",
+                                                   link=self.label))
             self.stale = stale
         return rec
 
@@ -82,7 +84,9 @@ class CollectorWatch:
             self.engine.link_version(self.label, v)
         if isinstance(v, int) and v > PROTOCOL and not self.warned_version:
             self.warned_version = True
-            self.engine.ingest("warn", "alm", f"collector on {self.label} speaks protocol {v}, this screen {PROTOCOL}: update this screen")
+            self.engine.ingest_entry(own_entry(
+                "warn", f"collector on {self.label} speaks protocol {v}, this screen {PROTOCOL}: update this screen",
+                "alm:protocol", link=self.label))
 
 
 PROTOCOL = 2        # what this screen understands of a collector stream (alm/collector.py PROTOCOL)
