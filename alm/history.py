@@ -65,13 +65,22 @@ def has_json1() -> bool:
         return False
 
 
-ROLLUP_DDL = ("CREATE TABLE IF NOT EXISTS rollup(minute INTEGER NOT NULL, source TEXT NOT NULL, family TEXT NOT NULL, "
-              "level TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (minute, source, family, level)) WITHOUT ROWID")
-# the family a row counts under: its own, or (rows stored before families existed) guessed from its source
-ROLLUP_ADD = ("INSERT INTO rollup(minute, source, family, level, n) SELECT CAST(t / 60 AS INTEGER), source, "
-              "CASE WHEN family = '' THEN fam(source) ELSE family END, level, COUNT(*) FROM entries")
-ROLLUP_GROUP = " GROUP BY 1, 2, 3, 4"
-ROLLUP_UPSERT = " ON CONFLICT(minute, source, family, level) DO UPDATE SET n = n + excluded.n"
+# Two grains: per minute (the spec's rollup, for slices of a minute up to ten) and per ten minutes (rollup10, for
+# the long zooms: a week on a 5M-row store groups ten times fewer rows). Same shape, same maintenance.
+ROLLUPS = (("rollup", "minute", 60), ("rollup10", "m10", 600))
+
+
+def _rollup_ddl(table: str, col: str) -> str:
+    return (f"CREATE TABLE IF NOT EXISTS {table}({col} INTEGER NOT NULL, source TEXT NOT NULL, family TEXT NOT NULL, "
+            f"level TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY ({col}, source, family, level)) WITHOUT ROWID")
+
+
+def _rollup_add(table: str, col: str, grain: int, where: str) -> str:
+    # the family a row counts under: its own, or (rows stored before families existed) guessed from its source;
+    # only rows matching `where` are counted, then added to what is there
+    return (f"INSERT INTO {table}({col}, source, family, level, n) SELECT CAST(t / {grain} AS INTEGER), source, "
+            f"CASE WHEN family = '' THEN fam(source) ELSE family END, level, COUNT(*) FROM entries WHERE {where} "
+            f"GROUP BY 1, 2, 3, 4 ON CONFLICT({col}, source, family, level) DO UPDATE SET n = n + excluded.n")
 
 
 class History:
@@ -99,10 +108,14 @@ class History:
         self._db.execute("CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         from alm.feeds.journal import family_for_source
         self._db.create_function("fam", 1, family_for_source, deterministic=True)
-        new_rollup = not self._db.execute("SELECT 1 FROM sqlite_master WHERE name = 'rollup'").fetchone()
-        self._db.execute(ROLLUP_DDL)
-        if new_rollup:
-            self._rollup_build()
+        for table, col, grain in ROLLUPS:
+            new = not self._db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone()
+            self._db.execute(_rollup_ddl(table, col))
+            if new:
+                self._rollup_build(table, col, grain)
+        from alm.tape import INDEXES                  # landmarks and rare errors read by the tape (P8)
+        for ddl in INDEXES:
+            self._db.execute(ddl)
         self._db.commit()
         self._buf: list[tuple] = []
         self._cur: dict[str, str | None] = {}       # pending cursor writes, committed with the entries
@@ -141,7 +154,8 @@ class History:
                 self._db.executemany("INSERT OR IGNORE INTO entries(t, level, source, message, feed, fields, family, kind) "
                                      "VALUES (?,?,?,?,?,?,?,?)", buf)
                 # count only the rows really inserted (a re-synced duplicate is ignored above, so it never counts twice)
-                self._db.execute(ROLLUP_ADD + " WHERE rowid > ? " + ROLLUP_GROUP + ROLLUP_UPSERT, (before,))
+                for table, col, grain in ROLLUPS:
+                    self._db.execute(_rollup_add(table, col, grain, "rowid > ?"), (before,))
             for k, v in cur.items():
                 if v is None:
                     self._db.execute("DELETE FROM cursors WHERE key = ?", (k,))
@@ -205,33 +219,40 @@ class History:
             return n
 
     # -- the rollup (docs/spec/P8-tape.md 3.1): entries per minute, source, family and level, for the tape ------
-    def _rollup_build(self) -> None:
+    def _rollup_build(self, table: str, col: str, grain: int) -> None:
         """Once, for a store that existed before the rollup: one GROUP BY over everything (logged with its time)."""
         import logging
         import time as _t
         t0 = _t.monotonic()
-        self._db.execute("DELETE FROM rollup")
-        self._db.execute(ROLLUP_ADD + " WHERE 1 " + ROLLUP_GROUP + ROLLUP_UPSERT)
-        n = self._db.execute("SELECT COUNT(*) FROM rollup").fetchone()[0]
+        self._db.execute(f"DELETE FROM {table}")
+        self._db.execute(_rollup_add(table, col, grain, "1"))
+        n = self._db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
         if n:
-            logging.getLogger(__name__).warning("rollup built: %d rows in %.1f s", n, _t.monotonic() - t0)
+            logging.getLogger(__name__).warning("%s built: %d rows in %.1f s", table, n, _t.monotonic() - t0)
 
     def _rollup_trim(self) -> None:
-        """After pruning: drop minutes before the oldest entry and recount the oldest minute, which a cut-off
-        inside it left partial."""
+        """After pruning: drop buckets before the oldest entry and recount the oldest bucket, which a cut-off inside
+        it left partial."""
         lo = self._db.execute("SELECT MIN(t) FROM entries").fetchone()[0]
-        if lo is None:
-            self._db.execute("DELETE FROM rollup")
-            return
-        m = int(lo // 60)
-        self._db.execute("DELETE FROM rollup WHERE minute <= ?", (m,))
-        self._db.execute(ROLLUP_ADD + " WHERE t >= ? AND t < ? " + ROLLUP_GROUP + ROLLUP_UPSERT, (m * 60, (m + 1) * 60))
+        for table, col, grain in ROLLUPS:
+            if lo is None:
+                self._db.execute(f"DELETE FROM {table}")
+                continue
+            b = int(lo // grain)
+            self._db.execute(f"DELETE FROM {table} WHERE {col} <= ?", (b,))
+            self._db.execute(_rollup_add(table, col, grain, "t >= ? AND t < ?"), (b * grain, (b + 1) * grain))
 
-    def rollup_rows(self) -> list[tuple]:
-        """(minute, source, family, level, n), ordered: for tests and tools."""
+    def tape(self, t0: float, t1: float, slices: int, mute=(), now: Optional[float] = None) -> dict:
+        """The tape between t0 and t1 in `slices` columns (alm/tape.py, docs/spec/P8-tape.md 3.2)."""
+        from alm import tape
+        return tape.query(self, t0, t1, slices, mute, now)
+
+    def rollup_rows(self, table: str = "rollup") -> list[tuple]:
+        """(bucket, source, family, level, n), ordered: for tests and tools."""
+        col = {t: c for t, c, g in ROLLUPS}[table]
         self.flush()
         with self._lock:
-            return self._db.execute("SELECT minute, source, family, level, n FROM rollup ORDER BY 1, 2, 3, 4").fetchall()
+            return self._db.execute(f"SELECT {col}, source, family, level, n FROM {table} ORDER BY 1, 2, 3, 4").fetchall()
 
     def count(self) -> int:
         self.flush()

@@ -264,3 +264,127 @@ def test_the_rollup_is_built_once_for_an_existing_store(tmp_path):
     h.close()
     h = History(db)                                                    # not rebuilt, still exact
     assert h.rollup_rows() == rollup_truth(h)
+
+
+# ---- step 6: the query ---------------------------------------------------------------------------------------
+BASE = 1_800_000_000.0
+
+
+def store(entries):
+    h = History(":memory:")
+    for t, level, source, family, *rest in entries:
+        h.add(t, level, source, rest[0] if rest else f"{source} {t}", "", rest[1] if len(rest) > 1 else {}, family,
+              rest[2] if len(rest) > 2 else "")
+    h.flush()
+    return h
+
+
+def test_tracks_are_the_four_busiest_families_in_fixed_order_plus_other():
+    fams = [("sshd", "security", 50), ("caddy", "web", 40), ("CRON", "jobs", 30), ("pg", "data", 20),
+            ("postfix", "mail", 5), ("kernel", "system", 3)]
+    h = store([(BASE + i * 30, "info", s, f) for s, f, k in fams for i in range(k)])
+    r = h.tape(BASE, BASE + 3600, 60, now=BASE + 3600)
+    assert [t["family"] for t in r["tracks"]] == ["security", "web", "jobs", "data", "other"]
+    totals = {t["family"]: sum(c[0] for c in t["data"]) for t in r["tracks"]}
+    assert totals == {"security": 50, "web": 40, "jobs": 30, "data": 20, "other": 8}
+    assert r["slice"] == 60 and r["slices"] == 60 and r["oldest"] == BASE
+
+
+def test_warn_and_error_are_counted_per_slice():
+    h = store([(BASE + 5, "info", "sshd", "security"), (BASE + 6, "warn", "sshd", "security"),
+               (BASE + 70, "error", "sshd", "security")])
+    (track,) = h.tape(BASE, BASE + 300, 5, now=BASE + 300)["tracks"]
+    assert track["data"][:2] == [[2, 1, 0], [1, 0, 1]]
+
+
+def test_slices_under_a_minute_come_from_the_entries():
+    h = store([(BASE + i * 2, "info", "sshd", "security") for i in range(450)])        # 15 minutes
+    r = h.tape(BASE, BASE + 900, 900, now=BASE + 900)
+    assert r["slice"] == 1 and [c[0] for c in r["tracks"][0]["data"][:4]] == [1, 0, 1, 0]
+
+
+def test_long_spans_use_the_ten_minute_rollup():
+    h = store([(BASE + i * 600, "info", "sshd", "security") for i in range(7 * 144)])
+    r = h.tape(BASE, BASE + 7 * 86400, 1000, now=BASE + 7 * 86400)
+    assert r["slice"] == 600 and sum(c[0] for c in r["tracks"][0]["data"]) == 7 * 144
+    assert h.rollup_rows("rollup10")[0][0] == int(BASE // 600)
+
+
+def test_muted_entries_are_left_out_and_counted():
+    h = store([(BASE + i, "info", "CRON", "jobs") for i in range(10)] + [(BASE + i, "info", "sshd", "security") for i in range(4)])
+    r = h.tape(BASE, BASE + 600, 10, mute=frozenset({"family:jobs"}), now=BASE + 600)
+    assert [t["family"] for t in r["tracks"]] == ["security"] and r["muted"] == 10
+    r = h.tape(BASE, BASE + 600, 10, mute=frozenset({"source:sshd"}), now=BASE + 600)
+    assert [t["family"] for t in r["tracks"]] == ["jobs"] and r["muted"] == 4
+
+
+def test_landmarks_gaps_and_rare_errors():
+    burst = lambda t, ip: (t, "error", "alm", "app", f"{ip} hit us 9x", {"ip": ip, "n": 9}, "alm:burst")
+    e = [burst(BASE + 100, "198.51.100.7"), burst(BASE + 110, "198.51.100.8"), burst(BASE + 1900, "198.51.100.9"),
+         (BASE + 500, "warn", "alm", "app", "no data for 5m", {"from": int(BASE + 200), "to": int(BASE + 500)}, "alm:gap"),
+         (BASE + 700, "warn", "desk", "app", "input after 2h quiet", {"how": "x"}, "desk:input"),
+         (BASE + 800, "warn", "alm", "app", "lost myserver, retrying", {"link": "myserver"}, "alm:lost")]
+    e += [(BASE + 1000 + i, "error", "sshd", "security", f"kex failed {i}") for i in range(10)]    # common: not rare
+    e += [(BASE + 1200, "error", "kernel", "system", "nvme0: I/O timeout")]                       # rare
+    h = store(e)
+    r = h.tape(BASE, BASE + 3600, 60, now=BASE + 3600)
+    marks = [(m["type"], m["n"], m["detail"]) for m in r["landmarks"]]
+    assert ("burst", 2, "198.51.100.7") in marks and ("burst", 1, "198.51.100.9") in marks    # merged per slice
+    assert ("gap", 1, "5M") in marks and ("desk", 1, "input") in marks and ("lost", 1, "myserver") in marks
+    assert [m for m in marks if m[0] == "error"] == [("error", 1, "kernel nvme0: I/O timeout")]
+    assert r["gaps"] == [{"from": int(BASE + 200), "to": int(BASE + 500)}]
+    assert sum(c[0] for t in r["tracks"] for c in t["data"]) == 11          # ALM's own and desk are not density
+
+
+def test_landmarks_are_capped_keeping_the_rarest_types():
+    from alm import tape
+    e = [(BASE + i * 10, "warn", "alm", "app", f"lost l{i}", {"link": f"l{i}"}, "alm:lost") for i in range(300)]
+    e += [(BASE + 5, "warn", "alm", "app", "gap", {"from": int(BASE), "to": int(BASE + 5)}, "alm:gap")]
+    h = store(e)
+    r = h.tape(BASE, BASE + 3000, 2000, now=BASE + 3000)
+    assert len(r["landmarks"]) == tape.MAX_LANDMARKS and any(m["type"] == "gap" for m in r["landmarks"])
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
+def test_the_tape_query_answers_only_the_asking_socket(clock):
+    from fastapi.testclient import TestClient
+    from alm.web import create_app
+    e = RainEngine(mock=False, history=store([(BASE + i, "info", "sshd", "security") for i in range(5)]))
+    with TestClient(create_app(e)) as client, client.websocket_connect("/ws") as a, client.websocket_connect("/ws") as b:
+        a.receive_json(); b.receive_json()
+        a.send_json({"action": "tape_query", "id": 7, "from": BASE, "to": BASE + 600, "slices": 10})
+        while (m := a.receive_json())["type"] != "tape":
+            pass
+        assert m["id"] == 7 and m["tracks"][0]["family"] == "security"
+        b.send_json({"action": "set_pref", "key": "dim", "value": 2})          # b hears its own events, never a tape
+        while (x := b.receive_json())["type"] != "prefs":
+            assert x["type"] != "tape"
+
+
+@pytest.mark.slow
+def test_a_week_on_a_five_million_row_store_answers_in_about_a_tenth_of_a_second(tmp_path):
+    """The budget of docs/spec/P8-tape.md 3.2 on a synthetic worst case: 5M entries over 7 days, 23 sources active
+    every minute (measured 2026-11-27: about 100 to 130 ms; the test allows 300 ms for a slower machine)."""
+    import sqlite3
+    import time as _t
+    db = tmp_path / "big.db"
+    History(db).close()
+    c = sqlite3.connect(db)
+    c.execute("""WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 4999999)
+        INSERT INTO entries(t, level, source, message, feed, fields, family, kind)
+        SELECT ? + i * 0.12096, CASE i % 20 WHEN 0 THEN 'error' WHEN 1 THEN 'warn' ELSE 'info' END, 'src' || (i % 23),
+               'm' || i, '', '', CASE i % 23 WHEN 0 THEN 'security' WHEN 1 THEN 'web' WHEN 2 THEN 'jobs' ELSE 'app' END, ''
+        FROM n""", (BASE - 7 * 86400,))
+    c.execute("DROP TABLE rollup")
+    c.execute("DROP TABLE rollup10")
+    c.commit(); c.close()
+    h = History(db)                                        # builds both rollups once
+    best = min(_timed(lambda: h.tape(BASE - 7 * 86400, BASE, 1000, now=BASE)) for _ in range(3))
+    assert best < 0.3, best
+
+
+def _timed(fn):
+    import time as _t
+    t = _t.perf_counter()
+    fn()
+    return _t.perf_counter() - t

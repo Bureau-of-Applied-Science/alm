@@ -100,6 +100,17 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                 await websocket.send_json(event)
 
         forward_task = asyncio.create_task(forward())
+        tape_latest = {"id": None}                         # a newer tape query from this client supersedes an older one
+
+        async def tape_query(msg: dict) -> None:
+            qid = msg.get("id")
+            tape_latest["id"] = qid
+            try:
+                reply = await asyncio.to_thread(engine.tape, msg.get("from"), msg.get("to"), msg.get("slices"))
+            except Exception:                              # a bad range must not take the socket down
+                reply = None
+            if reply is not None and tape_latest["id"] == qid:
+                await websocket.send_json({"type": "tape", "id": qid, **reply})
         try:
             while True:
                 msg = await websocket.receive_json()
@@ -130,6 +141,8 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                         engine.start_playback(seconds, trace=msg.get("trace") is True, speed=speed)
                     elif isinstance(msg.get("from"), (int, float)) and isinstance(msg.get("to"), (int, float)):
                         engine.play_range(msg["from"], msg["to"], speed=speed, trace=msg.get("trace") is True)
+                elif action == "tape_query":          # to this client only, from a worker thread
+                    asyncio.create_task(tape_query(msg))
                 elif action == "cue":
                     engine.set_cue(msg.get("in"), msg.get("out"))
                 elif action == "cue_clear":
