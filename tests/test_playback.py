@@ -508,3 +508,116 @@ def test_resume_after_a_short_pause_just_replays_the_warnings(eng, clock):
     eng.replay_flagged = lambda: replayed.append(1)
     eng.resume_live()
     assert eng.playback is None and replayed == [1]
+
+
+# ---- P3: the digest by family, the lens in playback, replan -----------------------------------------------------
+from alm.history import Row  # noqa: E402
+from alm.lenses import SHIPPED  # noqa: E402
+
+
+def fam_rows(n, source, family, level="info", t0=0.0, span=100.0):
+    return [Row(t0 + i * span / n, level, source, f"{source} {i}", "", family) for i in range(n)]
+
+
+def test_families_share_first_then_sources_within_a_family():
+    rows = sorted(sum((fam_rows(200, f"s{k}", "security") for k in range(5)), []) + fam_rows(200, "caddy", "web"),
+                  key=lambda r: r.t)
+    pb = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=50.0)   # cap 2 per bucket
+    by_source = counts(pb._plan, 2)
+    assert by_source["caddy"] == pb.planned // 2                             # half, not a sixth
+    assert all(by_source[f"s{k}"] == pb.planned // 10 for k in range(5))    # the rest shared across security
+
+
+def test_a_family_that_cannot_use_its_share_leaves_it_to_the_others():
+    rows = sorted(fam_rows(1, "caddy", "web", t0=55) + fam_rows(100, "sshd", "security"), key=lambda r: r.t)
+    pb = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=10.0)
+    assert pb.planned == 20 and counts(pb._plan, 2)["caddy"] == 1
+
+
+def test_the_lens_filters_before_bucketing_so_ghosts_and_mutes_spend_no_budget():
+    rows = sorted(fam_rows(500, "CRON", "jobs", "warn") + fam_rows(500, "caddy", "web") + fam_rows(20, "sshd", "security",
+                  "warn") + fam_rows(3, "alm", "app", "info"), key=lambda r: r.t)
+    pb = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=50.0, lens=SHIPPED["L3"])
+    c = counts(pb._plan, 2)
+    assert set(c) == {"sshd", "alm"} and c["sshd"] == 20 and c["alm"] == 3   # jobs muted, web below ERR
+    pb.step(50.0)
+    assert pb.skipped == 1000 and pb.top_skipped() == [["CRON", 500], ["caddy", 500]]
+
+
+def test_solo_in_playback():
+    rows = sorted(fam_rows(50, "caddy", "web", "error") + fam_rows(50, "sshd", "security", "error"), key=lambda r: r.t)
+    pb = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=10.0, solo={"source:sshd"})
+    assert set(counts(pb._plan, 2)) == {"sshd"}
+
+
+def test_skipped_by_counts_unplanned_and_dropped_per_source():
+    rows = sorted(fam_rows(100, "ufw", "security") + fam_rows(10, "caddy", "web"), key=lambda r: r.t)
+    pb = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=10.0)
+    got = pb.step(10.0)
+    pb.note_dropped(got[0])
+    assert pb.skipped == 110 - 20 + 1 and sum(pb.skipped_by.values()) == pb.skipped
+    assert pb.top_skipped(1)[0][0] == "ufw"
+
+
+def test_replan_keeps_the_clock_and_never_repeats_an_entry():
+    rows = sorted(fam_rows(300, "caddy", "web") + fam_rows(300, "sshd", "security", "warn"), key=lambda r: r.t)
+    pb = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=10.0)
+    seen = pb.step(4.0)
+    v = pb.virtual_now(4.0)
+    pb.replan(rows, 4.0, lens=SHIPPED["L4"])                                 # * at ERR: nothing left but... nothing
+    assert pb.virtual_now(4.0) == v and pb.rate == 10
+    assert pb.step(10.0) == [] and pb.done
+    pb2 = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=10.0)
+    first = pb2.step(4.0)
+    pb2.replan(rows, 4.0, lens=SHIPPED["L2"])                                # web ALL, security warn: both pass
+    rest = pb2.step(10.0)
+    assert rest and all(r.t > pb2.virtual_now(4.0) - 1e-9 for r in rest)
+    ids = [(r.t, r.source) for r in first + rest]
+    assert len(ids) == len(set(ids)) and seen
+    assert pb2.shown == len(first) + len(rest)
+    assert pb2.skipped == 600 - pb2.shown
+
+
+def test_a_paused_playback_replans_and_stays_paused():
+    rows = fam_rows(100, "sshd", "security", "error")
+    pb = Playback(rows, v_start=0, v_end=100, real_start=0.0, duration_s=10.0)
+    pb.step(3.0)
+    pb.pause(3.0)
+    v = pb.virtual_now(3.0)
+    pb.replan(rows, 50.0, lens=SHIPPED["L3"])
+    assert pb.paused and pb.virtual_now(80.0) == v and pb.step(80.0) == []
+    pb.resume(80.0)
+    assert pb.virtual_now(80.0) == pytest.approx(v)
+    assert len(pb.step(100.0)) == sum(1 for r in rows if r.t > v)
+
+
+def test_the_engine_replans_on_a_lens_change_and_reports_skipped_by(eng, clock):
+    for i in range(40):
+        eng.history.add(clock.wall() - 290 + i * 7, "warn", "CRON", f"job {i}", "", {}, "jobs")
+        eng.history.add(clock.wall() - 288 + i * 7, "error", "sshd", f"kex {i}", "", {}, "security")
+    eng.start_playback(300)                                                  # 10x over 30 s
+    clock.t += 10
+    eng._playback_tick()
+    shown_before = {s.message for s in eng.streams}
+    assert any(m.startswith("job") for m in shown_before)
+    eng.set_lens("L4")                                                       # jobs muted from here on
+    evs = events(eng)
+    assert [x["state"] for x in evs if x["type"] == "playback"][-1] == "replan"
+    for _ in range(100):
+        clock.t += 0.25
+        eng._playback_tick()
+        if eng.playback is None:
+            break
+    later = [x["message"] for x in events(eng) if x["type"] == "spawn"]
+    assert later and all(m.startswith("kex") for m in later)
+    assert not (set(later) & shown_before)
+
+
+def test_a_lens_applies_to_the_away_replay_too(eng, clock):
+    eng.set_lens("L4")
+    eng.toggle_presence()
+    clock.t += 600
+    eng.history.add(clock.wall() - 60, "warn", "CRON", "job failed", "", {}, "jobs")
+    eng.history.add(clock.wall() - 50, "error", "kernel", "oops", "", {}, "system")
+    eng.toggle_presence()
+    assert [r.message for r in eng.playback._plan] == ["oops"]

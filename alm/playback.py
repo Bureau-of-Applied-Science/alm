@@ -2,7 +2,9 @@
 
 A virtual clock sweeps from v_start to v_end over `duration_s` of real time. Each stored entry becomes due
 when the virtual clock reaches its timestamp. Playback is a digest: a per-second budget is spent errors
-first (never dropped), then warns, then everything else, each sampled evenly.
+first (never dropped), then warns, then everything else, each sampled evenly and shared fairly across families,
+then across the sources within each family (P3). The active lens decides what is a candidate at all: ghosts and
+muted entries spend no budget, and a lens change mid-playback replans from the playback head.
 """
 from __future__ import annotations
 
@@ -10,6 +12,7 @@ import re
 from collections import Counter
 from typing import Optional
 
+from alm import lenses as L
 from alm.history import Row, as_row
 
 WINDOWS = {"5m": 300, "30m": 1800, "1h": 3600, "6h": 21600, "12h": 43200, "24h": 86400}
@@ -63,6 +66,39 @@ def _fair(groups: dict[str, list[Row]], n: int, rot: int) -> list[Row]:
     return out
 
 
+def _family(r) -> str:
+    return (r.family if isinstance(r, Row) else "") or "app"
+
+
+def _fair_by_family(rows: list[Row], n: int, rot: int) -> list[Row]:
+    """n rows shared fairly across families first (round-robin, start rotated per bucket), then within each
+    family across its sources (`_fair`). Five sources in one family and one in another: the lone source gets
+    half, not a sixth. A family that cannot use its share leaves it to the others."""
+    if n <= 0 or not rows:
+        return []
+    fams: dict[str, list[Row]] = {}
+    for r in rows:
+        fams.setdefault(_family(r), []).append(r)
+    names = sorted(fams)
+    k = rot % len(names)
+    names = names[k:] + names[:k]
+    quota = dict.fromkeys(names, 0)
+    left = n
+    while left > 0:
+        gave = False
+        for f in names:
+            if left > 0 and quota[f] < len(fams[f]):
+                quota[f] += 1
+                left -= 1
+                gave = True
+        if not gave:
+            break
+    out: list[Row] = []
+    for f in names:
+        out += _fair(_by_source(fams[f]), quota[f], rot)
+    return out
+
+
 def signature(row: Row) -> str:
     """A message template: source plus the first two words with digits masked, so every
     `Invalid user <name> from <ip> port N` probe shares one signature and `Accepted publickey` has another."""
@@ -87,15 +123,14 @@ def select_bucket(rows: list[Row], cap: int, rot: int, noisy: frozenset = frozen
       Noisy warns are demoted from the priority slot into the general pool, and within the general pool
       non-noisy entries go first, except in one bucket of NOISY_SLOT_EVERY where noisy ones lead, so a
       representative sample of the noise still appears.
-    * Every pool is shared fairly across sources.
+    * Every pool is shared fairly across families, then across sources within a family (P3).
     """
     is_noisy = lambda r: signature(r) in noisy
     errors = [r for r in rows if r[1] == "error"]
     prio = [r for r in rows if r[1] == "warn" and not is_noisy(r)]
     general = [r for r in rows if r[1] != "error" and not (r[1] == "warn" and not is_noisy(r))]
-    calm = _by_source([r for r in general if not is_noisy(r)])
-    loud = _by_source([r for r in general if is_noisy(r)])
-    prio_g = _by_source(prio)
+    calm = [r for r in general if not is_noisy(r)]
+    loud = [r for r in general if is_noisy(r)]
     room = cap - len(errors)
     picked = list(errors)
     if room > 0:
@@ -103,47 +138,75 @@ def select_bucket(rows: list[Row], cap: int, rot: int, noisy: frozenset = frozen
         w = min(wn, (room + 1) // 2 if rn else room)
         r = min(rn, room - w)
         w = min(wn, room - r)
-        picked += _fair(prio_g, w, rot)
+        picked += _fair_by_family(prio, w, rot)
         tiers = [loud, calm] if rot % NOISY_SLOT_EVERY == 0 else [calm, loud]
-        first = _fair(tiers[0], r, rot)
-        picked += first + _fair(tiers[1], r - len(first), rot)
+        first = _fair_by_family(tiers[0], r, rot)
+        picked += first + _fair_by_family(tiers[1], r - len(first), rot)
     return picked
+
+
+def candidates(rows: list[Row], lens: Optional[L.Lens], solo=frozenset(), trace=None) -> list[Row]:
+    """The rows a playback may spend budget on: those the lens shows (ALM's own and desk rows always pass)."""
+    if lens is None and not solo:
+        return rows
+    lens = lens or L.SHIPPED["L1"]
+    return [r for r in rows if L.verdict(r, lens, solo, trace) == "show"]
 
 
 class Playback:
     def __init__(self, rows: list[Row], v_start: float, v_end: float, real_start: float,
-                 duration_s: Optional[float] = None, flagged_only: bool = False, budget: float = BUDGET_PER_S):
+                 duration_s: Optional[float] = None, flagged_only: bool = False, budget: float = BUDGET_PER_S,
+                 lens: Optional[L.Lens] = None, solo=frozenset(), trace=None):
         self.v_start, self.v_end = v_start, v_end
         self.window_s = v_end - v_start
         self.duration_s = duration_s if duration_s is not None else playback_duration(self.window_s)
         self.rate = self.window_s / self.duration_s            # virtual seconds per real second
         self.real_start = real_start
         self.flagged_only = flagged_only
-        self.kind = "timeline"                                 # or "catchup": the replay that follows a live pause
+        self.kind = "timeline"                                 # "catchup" after a live pause, "trace" for one value
         self.budget = budget
-        rows = [as_row(r) for r in rows]
         self.paused = False
         self._paused_v = v_start
         self.shown = 0
-        self._dropped = 0                                      # planned entries the engine had no room to show
+        self.skipped = 0                                       # entries the clock passed that were not shown
+        self.skipped_by: Counter = Counter()                   # ...per source
         self._last_now = real_start
-        # The whole digest is planned up front, one bucket per second of real playback, so fairness holds
-        # across the entire window and not just within a single tick.
-        self._times = [r[0] for r in rows]                     # every entry, in time order (for skip accounting)
-        n = max(1, int(self.duration_s + 0.999))
-        cap = max(1, round(budget * self.duration_s / n))
+        rows = [as_row(r) for r in rows]
+        # noise is judged over the whole window as the lens shows it, once; a replan keeps it
+        shown = candidates(rows, lens, solo, trace)
+        freq = Counter(signature(r) for r in shown)
+        limit = max(NOISY_MIN, NOISY_SHARE * len(shown))
+        self.noisy_signatures = frozenset(sig for sig, n in freq.items() if n > limit)
+        self._build(rows, shown, v_start, self.duration_s)
+
+    def _build(self, rows: list[Row], shown: list[Row], v0: float, duration_s: float) -> None:
+        """Plan the digest from v0 to v_end over `duration_s` of real time, one bucket per real second, so
+        fairness holds across the entire window and not just within a single tick."""
+        self._rows = rows                                      # every entry, in time order (skip accounting)
+        n = max(1, int(duration_s + 0.999))
+        cap = max(1, round(self.budget * duration_s / n))
+        span = max(self.v_end - v0, 1e-9)
         buckets: list[list[Row]] = [[] for _ in range(n)]
-        for r in rows:
-            buckets[min(n - 1, max(0, int((r[0] - v_start) / self.window_s * n)))].append(r)
-        freq = Counter(signature(r) for r in rows)
-        limit = max(NOISY_MIN, NOISY_SHARE * len(rows))
-        noisy = frozenset(sig for sig, n in freq.items() if n > limit)
-        self.noisy_signatures = noisy
+        for r in shown:
+            buckets[min(n - 1, max(0, int((r[0] - v0) / span * n)))].append(r)
         self._plan: list[Row] = []
         for i, b in enumerate(buckets):
-            self._plan += sorted(select_bucket(b, cap, i, noisy), key=lambda r: r[0])
+            self._plan += sorted(select_bucket(b, cap, i, self.noisy_signatures), key=lambda r: r[0])
+        planned = {id(r) for r in self._plan}                  # the plan holds the very row objects of `rows`
+        self._unplanned = [id(r) not in planned for r in rows]   # per row: True when the digest leaves it out
         self._i_all = 0
         self._i_plan = 0
+
+    def replan(self, rows: list[Row], now: float, lens: Optional[L.Lens] = None, solo=frozenset(),
+               trace=None) -> None:
+        """The lens changed: rebuild the plan from the playback head to v_end from `rows` (re-read from
+        history), keeping real_start, rate, shown and the counters, so the clock does not jump and nothing
+        already shown repeats. A paused playback stays paused."""
+        self.step(now)                                         # account for everything up to the head first
+        head = self.virtual_now(now)
+        rows = [r for r in (as_row(r) for r in rows) if head < r[0] <= self.v_end]
+        remaining = max((self.v_end - head) / self.rate, 1e-9)
+        self._build(rows, candidates(rows, lens, solo, trace), head, remaining)
 
     def virtual_now(self, now: float) -> float:
         if self.paused:
@@ -165,19 +228,19 @@ class Playback:
         return len(self._plan)
 
     @property
-    def skipped(self) -> int:
-        """Entries the clock has passed that were not shown: not in the digest, or no room on screen."""
-        return (self._i_all - self._i_plan) + self._dropped
-
-    @property
     def done(self) -> bool:
-        return (self._i_all >= len(self._times) and self._i_plan >= len(self._plan)
+        return (self._i_all >= len(self._rows) and self._i_plan >= len(self._plan)
                 and self.virtual_now(self._last_now) >= self.v_end)
 
-    def note_dropped(self) -> None:
+    def note_dropped(self, row: Optional[Row] = None) -> None:
         """The engine could not display a planned entry (screen full)."""
-        self._dropped += 1
+        self.skipped += 1
         self.shown -= 1
+        if row is not None:
+            self.skipped_by[row[2]] += 1
+
+    def top_skipped(self, n: int = 3) -> list[list]:
+        return [[s, c] for s, c in self.skipped_by.most_common(n)]
 
     def step(self, now: float) -> list[Row]:
         """Planned entries that have come due. Call every few hundred ms."""
@@ -185,7 +248,10 @@ class Playback:
         if self.paused:
             return []
         vnow = self.virtual_now(now)
-        while self._i_all < len(self._times) and self._times[self._i_all] <= vnow:
+        while self._i_all < len(self._rows) and self._rows[self._i_all][0] <= vnow:
+            if self._unplanned[self._i_all]:
+                self.skipped += 1
+                self.skipped_by[self._rows[self._i_all][2]] += 1
             self._i_all += 1
         out: list[Row] = []
         while self._i_plan < len(self._plan) and self._plan[self._i_plan][0] <= vnow:

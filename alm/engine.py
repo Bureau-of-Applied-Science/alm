@@ -441,7 +441,7 @@ class RainEngine:
         rows = self.history.rows(self._paused_wall, wall)
         self.flagged.clear()                                   # they are in the replay; do not show them twice
         self._broadcast({"type": "flagged_count", "count": 0})
-        pb = Playback(rows, self._paused_wall, wall, time.monotonic())
+        pb = Playback(rows, self._paused_wall, wall, time.monotonic(), **self._lens_args())
         pb.kind = "catchup"
         self._begin_playback(pb)
         return True
@@ -550,9 +550,10 @@ class RainEngine:
         wall = time.time()
         rows = self.history.rows(wall - window_s, wall, levels=("warn", "error") if flagged_only else None,
                                  trace=self.trace if trace else None)
-        pb = Playback(rows, wall - window_s, wall, time.monotonic(), flagged_only=flagged_only)
+        pb = Playback(rows, wall - window_s, wall, time.monotonic(), flagged_only=flagged_only, **self._lens_args())
         if trace:
             pb.kind = "trace"
+            pb.trace_query = self.trace                        # the playback stays on this value if the trace ends
         self._begin_playback(pb)
         return True
 
@@ -608,7 +609,7 @@ class RainEngine:
             if self.level_filter != "all" and self.level_filter != r.level:
                 continue
             if self.readable() >= MAX_ACTIVE:
-                pb.note_dropped()
+                pb.note_dropped(r)
                 continue
             self._add_stream(r.level, r.source, r.message, self.fmt_ts(r.t, today_only=False), replay=True,
                              kind=r.kind, family=r.family, fields=r.fields)
@@ -624,7 +625,8 @@ class RainEngine:
             now = time.monotonic()
             if pb is not None and now - last_stats >= 1.0:
                 last_stats = now
-                self._broadcast({"type": "playback_stats", "skipped": pb.skipped, "shown": pb.shown})
+                self._broadcast({"type": "playback_stats", "skipped": pb.skipped, "shown": pb.shown,
+                                 "skipped_by": pb.top_skipped()})
 
     def set_filter(self, level: str) -> None:
         if level not in ("all", "info", "debug", "warn", "error"):
@@ -836,8 +838,21 @@ class RainEngine:
         self._apply_to_glass()
         self._replan()
 
+    def _lens_args(self) -> dict:
+        return {"lens": self.lens, "solo": self.solo, "trace": self.trace}
+
     def _replan(self) -> None:
-        """Rebuild a running playback's plan from its head under the new lens (step 7)."""
+        """The lens, solo or trace changed during a playback: rebuild the rest of its plan from the playback
+        head, from rows re-read from history (the clock does not jump, nothing shown repeats, pause holds)."""
+        pb = self.playback
+        if pb is None or self.history is None:
+            return
+        now = time.monotonic()
+        rows = self.history.rows(pb.virtual_now(now), pb.v_end,
+                                 levels=("warn", "error") if pb.flagged_only else None,
+                                 trace=getattr(pb, "trace_query", None))
+        pb.replan(rows, now, **self._lens_args())
+        self._broadcast(self._playback_event("replan"))
 
     def lens_state(self) -> dict:
         """The whole active lens state, as in the `lens` event and the snapshot."""
