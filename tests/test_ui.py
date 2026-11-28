@@ -24,8 +24,11 @@ def test_atmosphere_is_beneath_text(server, browser):
     pg = page_for(browser, server.url)
     app = lambda pseudo, prop: pg.evaluate(f"getComputedStyle(document.getElementById('app'), '{pseudo}').{prop}")
     assert app("::after", "content") in ("none", "normal")                 # no overlay on top any more
-    assert app("::before", "mixBlendMode") == "normal"
-    assert int(app("::before", "zIndex")) < int(pg.evaluate("getComputedStyle(document.getElementById('lanes')).zIndex"))
+    lanes = int(pg.evaluate("getComputedStyle(document.getElementById('lanes')).zIndex"))
+    for layer in ("glassImage", "glassGrid", "glassScan"):                # the glass (P4) is beneath the lanes
+        z = pg.evaluate(f"getComputedStyle(document.getElementById('{layer}')).zIndex")
+        assert int(z) < lanes, layer
+        assert pg.evaluate(f"getComputedStyle(document.getElementById('{layer}')).mixBlendMode") == "normal"
 
 
 def test_short_message_is_not_faded_and_text_is_bright(server, browser):

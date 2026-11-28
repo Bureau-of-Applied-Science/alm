@@ -1,5 +1,5 @@
 // The rain: lanes, streams and their animations, catch/release/dismiss, ghosts and traced marks, hold easing.
-import { S, streamEls, esc, hooks, send, reduceMotion, $ } from './state.js';
+import { S, streamEls, esc, hooks, send, reduceMotion, $, GLYPH } from './state.js';
 import { openDetail, closeDetail } from './inspect.js';
 
 const LANE_HEIGHT = 44;
@@ -59,8 +59,11 @@ export function spawnStream(entry, elapsedSeconds){
     + (entry.traced ? ' traced' : '');
   if (entry.ghost) el.setAttribute('aria-hidden', 'true');
   el.style.zIndex = ++zCounter;
+  // the family's glyph in the level colour (DESIGN 4.9): shape says where from, colour says how bad. ALM's own
+  // entries keep the bar: they come from the instrument, not from a family.
+  const glyph = entry.source === 'alm' || entry.source === 'desk' ? '▍' : (GLYPH[entry.family] || GLYPH.app);
   el.innerHTML = `
-    <span class="head">▍${esc(entry.level.toUpperCase())}</span>
+    <span class="glyph" aria-hidden="true">${glyph}</span><span class="head">${esc(entry.level.toUpperCase())}</span>
     <span class="src">${esc(entry.source)}</span>
     <span class="msg-wrap"><span class="msg">${msgHtml(entry)}</span></span>
   `;

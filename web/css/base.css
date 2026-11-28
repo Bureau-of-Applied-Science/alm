@@ -38,7 +38,11 @@ body.cut #glassScan{ animation:glassRoll 150ms steps(3,end) 1; }
 .stream{ position:absolute; top:50%; left:0; transform:translate(0,-50%); white-space:nowrap; font-size:13px;
   letter-spacing:0.01em; display:flex; align-items:center; gap:8px; cursor:pointer; padding:0 4px; height:100%; }
 .stream:hover{ background:rgba(255,255,255,0.045); filter:brightness(1.25); }
-.stream .head{ font-weight:600; }
+.stream .glyph{ font-size:13px; width:13px; text-align:center; font-family:'JetBrains Mono',monospace; }
+.stream .head{ font-weight:600; margin-left:-2px; }
+.stream.lvl-info .glyph{ color:var(--accent-info); } .stream.lvl-warn .glyph{ color:var(--accent-warn); }
+.stream.lvl-error .glyph{ color:var(--accent-error); } .stream.lvl-debug .glyph{ color:var(--accent-debug); }
+.stream.replay .glyph{ color:var(--accent-replay); }
 .stream .src{ color:var(--ink-label); font-size:var(--fs-legend); }
 .stream .msg-wrap{ max-width:520px; overflow:hidden; position:relative; }
 .stream .msg-wrap.overflow{
@@ -57,6 +61,8 @@ body.cut #glassScan{ animation:glassRoll 150ms steps(3,end) 1; }
 .stream.lvl-warn{ background:linear-gradient(90deg, transparent, rgba(242,167,59,0.12) 5%, rgba(242,167,59,0.03) 85%, transparent); }
 .stream.lvl-error{ background:linear-gradient(90deg, transparent, rgba(234,91,52,0.20) 5%, rgba(234,91,52,0.05) 85%, transparent); }
 .stream.replay .head{ color:var(--accent-replay); }
+/* the REPLAY badge (replay_badge preference): dropped during a full timeline, where nothing on the glass is live */
+body.full-replay .stream.replay::before{ display:none; }
 .stream.replay::before{ content:"REPLAY"; font-family:'Space Grotesk',sans-serif; font-size:var(--fs-legend); letter-spacing:0.12em;
   color:var(--accent-replay); border:1px solid rgba(232,184,74,0.4); border-radius:4px; padding:1px 5px; margin-right:2px; }
 .stream.fresh{ animation: freshGlow 700ms ease-out; }

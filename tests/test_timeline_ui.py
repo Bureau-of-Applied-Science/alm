@@ -65,8 +65,11 @@ def test_playback_clock_streams_and_return_to_live(server, browser):
 
     pg.wait_for_function("[...document.querySelectorAll('.stream')].some(s => s.textContent.includes('seeded error A'))", timeout=20000)
     s = pg.locator(".stream.replay").first
-    assert s.count() == 1 and "REPLAY" in s.evaluate("e => getComputedStyle(e, '::before').content").upper()
-    assert pg.evaluate("document.querySelector('.stream.replay .head').textContent").strip() == "▍ERROR"
+    # a full timeline: nothing on the glass is live, so no REPLAY badge (replay_badge "mixed", P4); warm scanlines
+    assert s.count() == 1 and s.evaluate("e => getComputedStyle(e, '::before').display") == "none"
+    assert pg.evaluate("document.body.classList.contains('playing')")
+    assert pg.evaluate("document.querySelector('.stream.replay .head').textContent").strip() == "ERROR"
+    assert pg.evaluate("document.querySelector('.stream.replay .glyph').textContent") == "○"   # family app
 
     # the lit strip steps forward with the virtual clock
     r1 = pg.evaluate("document.getElementById('tlRing').getAttribute('stroke-dashoffset')")
@@ -110,6 +113,8 @@ def test_live_entries_banked_during_playback_then_replayed_on_return(server, bro
     pg.wait_for_function("[...document.querySelectorAll('.stream.replay')].some(s => s.textContent.includes('banked live error'))",
                          timeout=10000)
     assert pg.locator("#tlClock").is_visible()                   # still up: replays are on screen
+    r = pg.locator(".stream.replay", has_text="banked live error").first
+    assert "REPLAY" in r.evaluate("e => getComputedStyle(e, '::before').content").upper()   # live and replayed mix again
 
 
 def test_client_connecting_mid_playback_shows_the_clock(server, browser):

@@ -57,6 +57,7 @@ def test_a_ghost_is_unclickable_and_exempt_from_the_legibility_audit(server, bro
     assert g.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
     assert float(g.evaluate("e => getComputedStyle(e).opacity")) < 0.3
     assert g.locator(".head").evaluate("e => getComputedStyle(e).visibility") == "hidden"
+    assert g.locator(".glyph").evaluate("e => getComputedStyle(e).visibility") == "visible"   # shape: the glyph stays
     pg.evaluate("""document.querySelectorAll('.stream').forEach(el => el.getAnimations().forEach(a => {
         a.pause(); a.currentTime = a.effect.getTiming().duration * 0.5; }))""")            # both mid-glass
     box = g.bounding_box()
