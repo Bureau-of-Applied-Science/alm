@@ -193,6 +193,7 @@ class RainEngine:
         self.solo: frozenset = frozenset()                    # keys; while not empty, everything else is a ghost
         self.trace: Optional[tuple[str, str]] = None          # (field, value): streams carrying it always show
         self.hidden_count = 0                                 # warn/error the active lens muted, since it was chosen
+        self.cue: Optional[dict] = None                       # {"in": t0, "out": t1 | "now"}: a range ready to play
         self.links: dict[str, dict] = {}                      # label -> {state, last, version, heartbeat}
         self._meter: dict[str, deque] = {}                    # source -> entry epochs in the last minute
         self._meter_family: dict[str, str] = {}
@@ -889,6 +890,28 @@ class RainEngine:
     def _lens_args(self) -> dict:
         return {"lens": self.lens, "solo": self.solo, "trace": self.trace}
 
+    # -- the cue (docs/spec/P8-tape.md 2.4): a range marked IN and OUT, shared by every client --------------
+    def set_cue(self, t_in, t_out) -> bool:
+        """Inside the record, IN before OUT, OUT no later than now; OUT "now" (or at now) tracks now."""
+        num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+        wall = time.time()
+        if not num(t_in) or not (num(t_out) or t_out == "now"):
+            return False
+        out = wall if t_out == "now" else float(t_out)
+        oldest = self.history.oldest() if self.history else None
+        if out > wall + 1 or t_in >= out or (oldest is not None and t_in < oldest - 60):
+            return False
+        self.cue = {"in": float(t_in), "out": "now" if t_out == "now" or out >= wall - 1 else out}
+        self._broadcast({"type": "cue", **self.cue})
+        return True
+
+    def cue_clear(self) -> bool:
+        if self.cue is None:
+            return False
+        self.cue = None
+        self._broadcast({"type": "cue", "in": None})
+        return True
+
     def _rows_for(self, pb: Playback, t0: float) -> list:
         return self.history.rows(t0, pb.v_end, levels=("warn", "error") if pb.flagged_only else None,
                                  trace=getattr(pb, "trace_query", None))
@@ -1022,6 +1045,7 @@ class RainEngine:
             "links": self.links_state(),
             "meters": self.meters(),
             "screen": self.screen,
+            "cue": self.cue,
         }
 
     def set_catalogue(self, link: str, feeds: list) -> None:

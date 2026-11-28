@@ -196,3 +196,18 @@ def test_a_speed_change_keeps_the_head(eng, clock):
     assert eng.set_playback_speed("real") and pb.rate == pytest.approx(1)
     eng.start_playback(3600)
     assert not eng.set_playback_speed("real") and not eng.set_playback_speed("9")
+
+
+# ---- step 4: the cue -----------------------------------------------------------------------------------------
+def test_the_cue_is_validated_shared_and_can_track_now(eng, clock):
+    seed(eng, clock, span=3600)
+    w = clock.wall()
+    assert eng.set_cue(w - 1800, w - 600)
+    assert eng.snapshot()["cue"] == {"in": w - 1800, "out": w - 600}
+    assert [x for x in drain(eng) if x["type"] == "cue"] == [{"type": "cue", "in": w - 1800, "out": w - 600}]
+    assert eng.set_cue(w - 300, "now") and eng.cue["out"] == "now"
+    assert eng.set_cue(w - 300, w) and eng.cue["out"] == "now"           # a cue reaching now tracks it
+    for bad in [(w - 100, w - 200), (w - 100, w + 60), (w - 7200, w - 100), ("x", w), (w - 100, "later"), (True, w)]:
+        assert not eng.set_cue(*bad), bad
+    assert eng.cue_clear() and eng.cue is None and not eng.cue_clear()
+    assert [x for x in drain(eng) if x["type"] == "cue"][-1] == {"type": "cue", "in": None}
