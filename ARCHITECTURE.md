@@ -388,7 +388,7 @@ Three tiers (2026-11-28). `.venv/bin/pytest` runs the **fast tier** (about 360 t
 
 Patterns and traps:
 - `tests/conftest.py` `clock` fixture is a `Clock` whose `.t` is monotonic time and `.wall()` the fake epoch. It is installed as a **shim for `alm.engine.time` only**. Patching the global `time.monotonic` freezes asyncio.
-- Real `chrome.idle` transitions and ChromeOS keep-awake cannot be tested here; they go through `test-idle`. Only the Chromebook can answer the README checklist.
+- Real `chrome.idle` transitions and ChromeOS keep-awake cannot be tested here; they go through `test-idle`. Only the Chromebook can answer the OPERATIONS checklist.
 - Headless Playwright keeps stale `Page` objects for closed windows; extension tests ask Chrome (`chrome.windows.getAll`) via `window_count()`.
 - Clicking a moving stream times out; pause animations mid-lane first (`pause_mid_lane`).
 - The MV3 service worker sometimes starts slowly; `ext_id()` waits up to 30 s and nudges.

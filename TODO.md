@@ -81,7 +81,7 @@ held cue).
 
 ## Carry-over (not part of this batch)
 - [x] **Flaky tests fixed 2026-11-27.** (1) `test_browser.py::test_caught_on_connect`: a caught stream in the bottom lane sat under the `TIMELINE` toggle, which took the click; tests now click the part of a stream that is really on top (`click_uncovered`). (2) `test_tui.py::test_tui_click_catch_and_escape_release`: aimed at a moving stream, missed on a slow machine; it now holds the live view first. (3) "Event loop is closed": follower tests cancelled `follow_command` without waiting for the shielded reap, and `sh -c "...; sleep 5"` left `sleep` holding the pipe; tests now use `conftest.cancel_and_reap` and `exec sleep`, and `pytest.ini` turns the warning into an error. Fast tier 141 in about 26 s, everything 211 in about 6 min.
-- [ ] **Chromebook verification** (README checklist): real idle trigger, whether keep-awake prevents auto-lock, fullscreen over the shelf, container up while idle, extension loads from "Linux files".
+- [ ] **Chromebook verification** (OPERATIONS checklist): real idle trigger, whether keep-awake prevents auto-lock, fullscreen over the shelf, container up while idle, extension loads from "Linux files".
 - [ ] Caddy over ssh uses `sudo -n tail`. Prefer `usermod -aG caddy ubuntu` on myserver and dropping `:sudo`.
 - [ ] Burst detector counts an sshd probe and its fail2ban "found" as two hits; consider deduping.
 - [ ] Pin severity to lanes vs random lane; lanes vs depth at full-monitor scale.

@@ -76,7 +76,18 @@ Keeps the record on the server so the Chromebook is only a viewer. Install: `dep
 3. Options: ALM address (`http://localhost:8000`), token if set, idle timeout in seconds (minimum 15), Enabled. **Test now** opens the saver, **Stop** closes it.
 4. Pin the toolbar icon (puzzle-piece menu). Click it to switch the screensaver off while you watch something; a grey `off` badge shows while it is off. Click again to turn it on.
 
-Checks that only the Chromebook can answer are in `README.md` ("Checklist only the Chromebook can answer").
+Checks that only the Chromebook can answer are in the checklist below.
+
+## Checklist only the Chromebook can answer
+| Check | Expected | If not |
+|---|---|---|
+| Options page shows an auto-lock delay | greater than your saver timeout | lower the timeout or raise auto-lock, else the lock screen wins and the saver never shows |
+| Wait out the idle timeout | saver window goes fullscreen | check chrome://extensions service worker log |
+| Screen stays on while the saver runs | no dim, no lock | `requestKeepAwake` may be blocked by admin policy |
+| Swipe inward from a screen edge (or Escape) | saver closes | ChromeOS may claim edge swipes for its own gestures; note which edges |
+| Move the mouse, click a drop | saver stays, drop is caught | |
+| Lid closed with external monitor | still running | Settings > Device > Power: disable sleep on lid close |
+| Stop the tunnel | "alm offline, retrying", recovers on its own | |
 
 ## Data notes
 Caddy access lines are stored as sentences (`Safari on iPhone viewed / from 1.2.3.4`), not raw JSON; rows from before that cleanup were rewritten in place.

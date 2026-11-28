@@ -58,7 +58,7 @@ via `SetThreadExecutionState` (reported, from old `power_save_blocker_win.cc`;
 Microsoft documents `ES_DISPLAY_REQUIRED` as resetting the display idle timer
 ([docs](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-setthreadexecutionstate)).
 **Unknown**: whether it also holds off Windows' own screensaver and the inactivity lock policy. Microsoft
-says it cannot stop a user-initiated sleep. This is the Windows twin of the ChromeOS item in `README.md`
+says it cannot stop a user-initiated sleep. This is the Windows twin of the ChromeOS item in `OPERATIONS.md`
 that only hardware can verify. Spike S2.
 
 ## 4. Native messaging (the "manage from the extension" part)
