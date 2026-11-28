@@ -96,3 +96,28 @@ async def test_tui_skips_ghosts_marks_traced_and_lets_lens_dismissals_fade():
         await pilot.pause(1.0)
         assert cron.id not in view.display_lane
     engine.stop()
+
+
+def test_the_terminal_palette_meets_the_legibility_floor():
+    """DESIGN 4.10 for the TUI: every text colour 4.5:1 on its background (no DOM, so the colours themselves)."""
+    import re
+    from alm import tui
+
+    def lum(c):
+        f = lambda v: v / 255 / 12.92 if v / 255 <= 0.03928 else ((v / 255 + 0.055) / 1.055) ** 2.4
+        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2])
+
+    def ratio(a, b):
+        x, y = sorted((lum(a), lum(b)), reverse=True)
+        return (x + 0.05) / (y + 0.05)
+
+    text = [tui.INK_DIM, tui.ACCENT_CATCH, tui.ACCENT_REPLAY, *tui.LEVEL_COLOR.values(), *tui.MSG_COLOR.values()]
+    for c in text:
+        assert ratio(c, tui.BG) >= 4.5, c
+    css = tui.DetailScreen.DEFAULT_CSS + tui.LogRainApp.DEFAULT_CSS
+    panel = (14, 21, 16)
+    for m in re.finditer(r"(?<!background: )(?<!border: round )rgb\((\d+),(\d+),(\d+)\)", css):
+        c = tuple(int(x) for x in m.groups())
+        if c in ((11, 16, 13), panel):
+            continue
+        assert ratio(c, panel) >= 4.5, c

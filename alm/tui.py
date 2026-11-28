@@ -31,8 +31,10 @@ from alm.engine import RainEngine, Stream, WINDOW_W
 
 BG = (11, 16, 13)
 INK_PRIMARY = (88, 178, 100)
-INK_DIM = (107, 125, 108)
-INK_FAINT = (75, 90, 74)
+INK_DIM = (122, 142, 127)          # 4.10 correction (was 107,125,108: 4.0:1)
+INK_FAINT = (75, 90, 74)           # lines only, never text
+T_DEBUG = (127, 146, 131)          # debug message text (DESIGN 4.10)
+T_OFF = (149, 138, 120)
 ACCENT_INFO = (67, 162, 81)
 ACCENT_WARN = (242, 167, 59)
 ACCENT_ERROR = (234, 91, 52)
@@ -41,7 +43,7 @@ ACCENT_REPLAY = (232, 184, 74)
 ACCENT_CATCH = (244, 230, 196)     # cream: attention (caught, traced), DESIGN 4.5
 
 LEVEL_COLOR = {"info": ACCENT_INFO, "warn": ACCENT_WARN, "error": ACCENT_ERROR, "debug": ACCENT_DEBUG}
-MSG_COLOR = {"info": INK_PRIMARY, "warn": (246, 207, 138), "error": (245, 169, 138), "debug": INK_FAINT}
+MSG_COLOR = {"info": INK_PRIMARY, "warn": (246, 207, 138), "error": (245, 169, 138), "debug": T_DEBUG}
 
 HEADER_W = 6           # "\u258c" + 5-char level field
 SRC_W = 12
@@ -240,9 +242,9 @@ class DetailScreen(ModalScreen[str]):
         background: rgb(14,21,16);
         border: round rgb(244,230,196);
     }
-    #detail-meta { color: rgb(107,125,108); margin-bottom: 1; }
+    #detail-meta { color: rgb(122,142,127); margin-bottom: 1; }
     #detail-msg { margin-bottom: 1; }
-    #detail-hint { color: rgb(75,90,74); margin-top: 1; }
+    #detail-hint { color: rgb(149,138,120); margin-top: 1; }
     #detail-title { margin-top: 1; color: rgb(224,149,31); }
     .detail-expl { margin-top: 1; }
     """
@@ -283,8 +285,8 @@ class DetailScreen(ModalScreen[str]):
 class LogRainApp(App):
     CSS = """
     Screen { background: rgb(11,16,13); }
-    #topbar { dock: top; height: 1; padding: 0 1; color: rgb(107,125,108); }
-    #status { dock: bottom; height: 1; padding: 0 1; color: rgb(107,125,108); }
+    #topbar { dock: top; height: 1; padding: 0 1; color: rgb(122,142,127); }
+    #status { dock: bottom; height: 1; padding: 0 1; color: rgb(122,142,127); }
     RainView { height: 1fr; }
     """
     BINDINGS = [
