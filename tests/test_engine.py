@@ -420,3 +420,63 @@ def test_the_web_socket_dispatches_lens_actions():
         while not (seen and seen[-1]["type"] == "prefs" and seen[-1]["prefs"]["lens"] == "L5"):
             seen.append(ws.receive_json())
     assert e.prefs["dim"] == 2 and e.lens.code == "L5" and e.solo == {"family:web"}
+
+
+# ---- P3: trace (section 5) -------------------------------------------------------------------------------------
+def test_trace_overrides_mute_skips_the_rate_limit_and_is_marked(engine):
+    engine.set_pref("lenses", engine.prefs["lenses"] + [
+        {"code": "L5", "name": "NOSEC", "floors": {"*": "err"}, "mute": ["family:security"]}])
+    engine.set_lens("L5")
+    drain(engine)
+    assert engine.set_trace("ip", "198.51.100.7")
+    assert of(drain(engine), "trace") == [{"type": "trace", "field": "ip", "value": "198.51.100.7"}]
+    got = [engine.ingest_entry(entry("info", "sshd", "security", ip="198.51.100.7")) for _ in range(10)]
+    assert all(s and s.traced and not s.ghost for s in got)        # no rate limit, no mute, no floor
+    assert engine.ingest_entry(entry("info", "sshd", "security", ip="198.51.100.8")) is None
+    spawn = of(drain(engine), "spawn")[0]
+    assert spawn["traced"] is True
+    assert engine.snapshot()["trace"] == {"field": "ip", "value": "198.51.100.7"}
+
+
+def test_trace_still_respects_banking(engine):
+    engine.set_trace("user", "root")
+    engine.pause_live()
+    assert engine.ingest_entry(entry("info", "sshd", "security", user="root")) is None
+    assert engine.ingest_entry(entry("warn", "sshd", "security", user="root")) is None and len(engine.flagged) == 1
+
+
+def test_trace_start_and_end_re_mark_the_glass(engine):
+    a = engine.ingest_entry(entry("error", "sshd", "security", ip="198.51.100.7"))
+    b = engine.ingest_entry(entry("error", "caddy", "web", ip="198.51.100.8"))
+    engine.set_lens("L4")
+    g = engine.ingest_entry(entry("info", "caddy", "web", ip="198.51.100.7"))
+    assert g.ghost
+    drain(engine)
+    engine.set_trace("ip", "198.51.100.7")
+    (applied,) = of(drain(engine), "lens_applied")
+    assert applied["traced"] == [a.id, g.id] and applied["unghost"] == [g.id] and not b.traced
+    engine.trace_clear()
+    evs = drain(engine)
+    assert of(evs, "trace") == [{"type": "trace", "field": None}]
+    (applied,) = of(evs, "lens_applied")
+    assert applied["untraced"] == [a.id, g.id] and applied["ghost"] == [g.id]
+    assert not engine.trace_clear()
+
+
+@pytest.mark.parametrize("field,value", [("port", "22"), ("ip", ""), ("ip", "x" * 201), ("ip", 7), (None, "a")])
+def test_trace_refuses_what_it_cannot_follow(engine, field, value):
+    assert not engine.set_trace(field, value) and engine.trace is None
+
+
+def test_replay_its_24h(engine, clock):
+    from alm.history import History
+    engine.history = History(":memory:")
+    for i, ip in enumerate(["198.51.100.7", "198.51.100.8", "198.51.100.7"]):
+        engine.history.add(clock.wall() - 3600 * (i + 1), "info", "sshd", f"m{i}", "sshd", {"ip": ip}, "security")
+    assert not engine.start_playback(86400, trace=True)              # nothing traced yet
+    engine.set_trace("ip", "198.51.100.7")
+    drain(engine)
+    assert engine.start_playback(86400, trace=True)
+    pb = engine.playback
+    assert pb.kind == "trace" and sorted(r.message for r in pb._plan) == ["m0", "m2"]
+    assert of(drain(engine), "playback")[0]["kind"] == "trace"

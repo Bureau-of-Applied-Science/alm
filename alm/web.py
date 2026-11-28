@@ -85,7 +85,7 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                     w = msg.get("window")
                     seconds = WINDOWS.get(w) if isinstance(w, str) else None
                     if seconds:
-                        engine.start_playback(seconds)
+                        engine.start_playback(seconds, trace=msg.get("trace") is True)
                 elif action == "playback_pause":
                     engine.pause_playback()
                 elif action == "playback_resume":
@@ -111,6 +111,10 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                     engine.lens_delete(msg.get("code"))
                 elif action == "lens_restore":
                     engine.lens_restore(msg.get("code"))
+                elif action == "trace":
+                    engine.set_trace(msg.get("field"), msg.get("value"))
+                elif action == "trace_clear":
+                    engine.trace_clear()
                 elif action == "set_filter":
                     engine.set_filter(msg.get("level", "all"))
         except WebSocketDisconnect:

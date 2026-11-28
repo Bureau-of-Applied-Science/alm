@@ -538,15 +538,22 @@ class RainEngine:
                 "v_end": pb.v_end, "rate": pb.rate, "virtual_now": pb.virtual_now(time.monotonic()),
                 "paused": pb.paused, "skipped": pb.skipped, "flagged_only": pb.flagged_only, "kind": pb.kind}
 
-    def start_playback(self, window_s: float, flagged_only: bool = False) -> bool:
-        if self.history is None or window_s <= 0:
+    def start_playback(self, window_s: float, flagged_only: bool = False, trace: bool = False) -> bool:
+        """A timeline over the last `window_s`. `trace` replays only rows carrying the traced value (kind "trace");
+        that query reads JSON in every row of the window: instant over a day of a small store, seconds over a
+        full 5M-row one, acceptable for an explicit action."""
+        if self.history is None or window_s <= 0 or (trace and self.trace is None):
             return False
         self.resume_live(replay=False)         # a timeline takes over; what banked stays banked until it ends
         if self.playback is not None:
             self.stop_playback(replay_live=False)
         wall = time.time()
-        rows = self.history.rows(wall - window_s, wall, levels=("warn", "error") if flagged_only else None)
-        self._begin_playback(Playback(rows, wall - window_s, wall, time.monotonic(), flagged_only=flagged_only))
+        rows = self.history.rows(wall - window_s, wall, levels=("warn", "error") if flagged_only else None,
+                                 trace=self.trace if trace else None)
+        pb = Playback(rows, wall - window_s, wall, time.monotonic(), flagged_only=flagged_only)
+        if trace:
+            pb.kind = "trace"
+        self._begin_playback(pb)
         return True
 
     def _begin_playback(self, pb: Playback) -> None:
@@ -801,6 +808,34 @@ class RainEngine:
         if any(out.values()):
             self._broadcast({"type": "lens_applied", **out})
 
+    # -- trace (follow one value across every source) --------------------------
+    def set_trace(self, field, value) -> bool:
+        """Follow `value` of `field` (ip, user, path): matching entries always show, marked; the rest is as the
+        lens says. In practice the value comes from a caught entry's fields; the engine does not require it."""
+        from alm.history import TRACE_FIELDS
+        if field not in TRACE_FIELDS or not isinstance(value, str) or not 1 <= len(value) <= 200:
+            return False
+        if self.trace == (field, value):
+            return False
+        self.trace = (field, value)
+        self._trace_changed()
+        return True
+
+    def trace_clear(self) -> bool:
+        if self.trace is None:
+            return False
+        self.trace = None
+        self._trace_changed()
+        return True
+
+    def _trace_state(self) -> dict:
+        return {"field": self.trace[0], "value": self.trace[1]} if self.trace else {"field": None}
+
+    def _trace_changed(self) -> None:
+        self._broadcast({"type": "trace", **self._trace_state()})
+        self._apply_to_glass()
+        self._replan()
+
     def _replan(self) -> None:
         """Rebuild a running playback's plan from its head under the new lens (step 7)."""
 
@@ -824,7 +859,7 @@ class RainEngine:
             "feeds": self.catalogue,
             "prefs": dict(self.prefs),
             "lens": self.lens_state(),
-            "trace": {"field": self.trace[0], "value": self.trace[1]} if self.trace else {"field": None},
+            "trace": self._trace_state(),
         }
 
     def set_catalogue(self, link: str, feeds: list) -> None:
