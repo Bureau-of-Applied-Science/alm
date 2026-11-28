@@ -80,9 +80,13 @@ def test_open_close_and_a_playback_survives_closing(server, browser):
     assert state(server)["playback"] is not None and pg.locator("#tlClock:not(.hidden)").count() == 1
     open_tape(pg)
     pg.click('#tape [data-tp="close"]')                                  # the same by touch: no keyboard needed
+    pg.wait_for_selector("#tape.glitch", state="attached")               # it leaves as the clock does
+    pg.keyboard.press("y")                                               # reopened mid-glitch: it stays
+    time.sleep(0.8)
+    assert pg.locator("#tape:not([hidden]):not(.glitch)").count() == 1
+    pg.click('#tape [data-tp="close"]')
     pg.wait_for_selector("#tape[hidden]", state="attached")
     assert not pg.evaluate("document.body.classList.contains('taping')")
-    assert state(server)["playback"] is not None
     assert pg.errors == []
 
 

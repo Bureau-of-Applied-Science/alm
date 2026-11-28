@@ -47,20 +47,36 @@ function length(s){
 const cueOut = () => S.cue ? (S.cue.out === 'now' ? now() : S.cue.out) : null;
 
 // ---------- open and close ----------
-export function isOpen(){ return !tape.hidden; }
+let closing = 0;                              // the timer of a goodbye in progress: closed, but still on the glass
+export function isOpen(){ return !tape.hidden && !closing; }
+function gone(){                              // the strip goes back to the lanes
+  clearTimeout(closing);
+  closing = 0;
+  tape.classList.remove('glitch');
+  tape.hidden = true;
+  document.body.classList.remove('taping');
+}
 export function setTape(on){
   on = !!on;
   if (on === isOpen()) return;
   S.tapeOpen = on;
-  tape.hidden = !on;
-  document.body.classList.toggle('taping', on);
   if (on){
+    clearTimeout(closing);                    // reopened mid-glitch
+    closing = 0;
+    tape.classList.remove('glitch');
+    tape.hidden = false;
+    document.body.classList.add('taping');
     if (!reduceMotion){ tape.classList.remove('growing'); void tape.offsetWidth; tape.classList.add('growing'); }
     if (!T.view) setZoom(T.zoom, null, true);
     if (S.pb) followHead(true);
     query();
     queryOverview();
     tick();
+  } else if (reduceMotion) gone();
+  else {                                      // the clock's goodbye (clock.css): break up, collapse, gone
+    tape.classList.remove('growing');
+    tape.classList.add('glitch');
+    closing = setTimeout(gone, 540);
   }
   hooks.stateChanged();
 }

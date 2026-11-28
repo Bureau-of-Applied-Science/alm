@@ -11,6 +11,10 @@
 #tape.growing{ animation:tapeGrow 180ms steps(3,end); }
 @keyframes tapeGrow{ 0%{ clip-path:inset(85% 0 0 0); } 100%{ clip-path:none; } }
 @media (prefers-reduced-motion: reduce){ #tape.growing{ animation:none; } }
+/* closing: the same glitch the clock leaves with (clockGlitch, clock.css; tape.js setTape) */
+#tape.glitch{ animation:clockGlitch .52s steps(1,end) forwards; pointer-events:none; }
+#tape.glitch *{ pointer-events:none; }
+#tape.glitch .tp-head .title, #tape.glitch .tp-box .when{ text-shadow:3px 0 #ea5b34, -3px 0 #f4e6c4; }
 /* while the tape is open the lanes give up its height, the module sits above it, the clock lives in its box */
 body.taping #lanes{ flex:none; height:calc(100vh - var(--tape-h) - 58px); }
 body.taping #cm{ bottom:calc(var(--tape-h) + 48px); }
