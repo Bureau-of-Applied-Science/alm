@@ -6,13 +6,11 @@
 #cm .banks{ display:flex; flex-direction:column; background:var(--plate-open); border:1px solid var(--plate-edge); border-bottom:none;
   border-radius:4px 4px 0 0; padding:10px 12px 4px; width:min(820px, calc(100vw - 88px)); max-height:calc(100vh - 120px); overflow-y:auto; }
 #cm:not(.open) .banks{ display:none; }
-#cm .bank{ display:grid; grid-template-columns:96px 1fr; align-items:start; gap:10px; padding:7px 0; border-bottom:1px solid rgba(224,149,31,0.10); visibility:hidden; }
+#cm .bank{ display:grid; grid-template-columns:96px 1fr; align-items:start; gap:10px; padding:7px 0; border-bottom:1px solid rgba(224,149,31,0.10); }
 #cm .bank:last-child{ border-bottom:none; }
-/* banks open upward in discrete steps, one about every 60 ms; no easing */
-#cm.open .bank{ animation:bankIn 120ms steps(2,end) forwards; }
-#cm.open .bank:nth-last-child(1){ animation-delay:0ms; }   #cm.open .bank:nth-last-child(2){ animation-delay:60ms; }
-#cm.open .bank:nth-last-child(3){ animation-delay:120ms; } #cm.open .bank:nth-last-child(4){ animation-delay:180ms; }
-@keyframes bankIn{ 0%{ visibility:visible; clip-path:inset(50% 0 0 0); } 100%{ visibility:visible; clip-path:none; } }
+/* opening: the plate extends to the module's width, then the banks slide up above it; closing is the reverse
+   (module.js setOpen). While the banks slide they clip, so nothing spills past the plate's edge. */
+#cm .banks.sliding{ overflow:hidden; justify-content:flex-end; }   /* the bottom bank shows first: the stack rises out of the plate */
 #cm .bank > .legend{ font-size:var(--fs-legend); letter-spacing:var(--track-legend); color:var(--t-legend); padding-top:9px; }
 #cm .keys{ display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
 #cm .sep{ width:10px; }
@@ -73,7 +71,6 @@
 .strip .ovr{ position:absolute; top:4px; right:4px; width:5px; height:5px; border-radius:50%; background:var(--chassis); box-shadow:0 0 5px var(--chassis); }
 
 @media (prefers-reduced-motion: reduce){
-  #cm.open .bank{ animation:none; visibility:visible; }
   .lamp.blink i{ animation:none; background:var(--chassis); box-shadow:0 0 0 2px var(--lamp-off), 0 0 0 3px var(--chassis); }
 }
 #cm #linkRows{ min-height:32px; }

@@ -1,6 +1,6 @@
 // CM-1, the control module (DESIGN 5.10, docs/spec/P4-module-glass.md section 4). It renders engine state only
 // and sends actions; it decides nothing. Folded: the plate (model, lamps, counter). Unfolded: the banks.
-import { S, hooks, send, esc, $ } from './state.js';
+import { S, hooks, send, esc, reduceMotion, $ } from './state.js';
 import { WIN_LABEL, togglePause } from './clock.js';
 import { renderLens, nextLens } from './lens.js';
 
@@ -11,12 +11,52 @@ const WINDOWS = ['5m', '30m', '1h', '6h', '12h', '24h'];
 let foldTimer = 0;
 const foldAfter = () => 1000 * ((S.prefsState && S.prefsState.module_fold_s) || 6);
 function poke(){ clearTimeout(foldTimer); if (S.moduleOpen) foldTimer = setTimeout(() => setOpen(false), foldAfter()); }
+// Opening: the plate extends to the module's full width, then the banks slide up above it. Closing is the
+// reverse: the banks slide down into the plate, then the plate draws back to its folded width. A new toggle
+// mid-way cancels the running sequence and starts from where things stand.
+const banks = $('cmBanks');
+const WIDEN_MS = 170, SLIDE_MS = 210, EASE = 'cubic-bezier(0.25, 0.8, 0.3, 1)';
+let seq = 0, running = [];
+const openWidth = () => Math.min(820, window.innerWidth - 88);
+function stopRunning(){ running.forEach(a => a.cancel()); running = []; banks.classList.remove('sliding'); }
+function play(el, frames, ms){
+  const a = el.animate(frames, { duration: ms, easing: EASE });
+  running.push(a);
+  return a.finished.catch(() => null);
+}
 export function setOpen(on){
-  S.moduleOpen = !!on;
-  cm.classList.toggle('open', S.moduleOpen);
-  plate.setAttribute('aria-expanded', String(S.moduleOpen));
+  on = !!on;
+  if (on === S.moduleOpen){ poke(); return; }
+  S.moduleOpen = on;
+  plate.setAttribute('aria-expanded', String(on));
   poke();
-  render();
+  const my = ++seq;
+  const w0 = cm.getBoundingClientRect().width;
+  stopRunning();
+  if (reduceMotion){ cm.classList.toggle('open', on); render(); return; }
+  if (on){
+    cm.classList.remove('open');                       // from where it stands (folded, or mid-close) to full width
+    play(cm, [{ width: w0 + 'px' }, { width: openWidth() + 'px' }], WIDEN_MS).then(() => {
+      if (my !== seq) return;
+      cm.classList.add('open');
+      render();
+      const h = banks.getBoundingClientRect().height;
+      banks.classList.add('sliding');
+      play(banks, [{ height: '0px' }, { height: h + 'px' }], SLIDE_MS).then(() => { if (my === seq) banks.classList.remove('sliding'); });
+    });
+  } else {
+    const h = cm.classList.contains('open') ? banks.getBoundingClientRect().height : 0;
+    banks.classList.add('sliding');
+    const slid = h ? play(banks, [{ height: h + 'px' }, { height: '0px' }], SLIDE_MS) : Promise.resolve();
+    slid.then(() => {
+      if (my !== seq) return;
+      banks.classList.remove('sliding');
+      const wide = cm.getBoundingClientRect().width;
+      cm.classList.remove('open');
+      const folded = cm.getBoundingClientRect().width;
+      play(cm, [{ width: Math.max(wide, w0) + 'px' }, { width: folded + 'px' }], WIDEN_MS);
+    });
+  }
 }
 plate.addEventListener('click', (e) => { if (!counter.contains(e.target)) { e.stopPropagation(); setOpen(!S.moduleOpen); } });
 cm.addEventListener('click', (e) => { e.stopPropagation(); poke(); });

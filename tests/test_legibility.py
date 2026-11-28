@@ -88,9 +88,10 @@ def ready(pg, server, query=""):
 
 
 def open_module(pg, family=None):
-    if not pg.locator("#cm.open").count():
+    if pg.get_attribute("#cmPlate", "aria-expanded") != "true":
         pg.click("#cmPlate .model")
-    pg.wait_for_selector('#cm [data-win="5m"]', state="visible")
+    pg.wait_for_selector("#cm.open", timeout=2000)
+    pg.wait_for_function("!document.getElementById('cmBanks').getAnimations().length", timeout=2000)
     if family:
         pg.click(f'#lensStrips [data-fold="{family}"]')
     time.sleep(0.3)

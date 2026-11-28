@@ -12,8 +12,10 @@ HOLD, LIVE = '#cm [data-act="hold"]', '#cm [data-act="live"]'
 
 
 def open_module(pg):
-    if not pg.locator("#cm.open").count():
+    if pg.get_attribute("#cmPlate", "aria-expanded") != "true":   # its state; the class lags while it animates
         pg.click("#cmPlate .model")
+    pg.wait_for_selector("#cm.open", timeout=2000)               # it widens, then the banks slide up
+    pg.wait_for_function("!document.getElementById('cmBanks').getAnimations().length", timeout=2000)
 
 
 def key(pg, sel):
@@ -264,7 +266,9 @@ def test_pause_eases_the_streams_to_a_halt_and_resume_eases_them_back(server, br
     time.sleep(0.6)
     pick(pg, "5m")
     pg.wait_for_function("document.querySelectorAll('.stream.replay').length > 0", timeout=20000)
-    left = lambda: pg.evaluate("(() => { const e = document.querySelector('.stream.replay'); return e ? e.getBoundingClientRect().left : null })()")
+    # follow one stream: the first in DOM order changes whenever a new one spawns in a higher lane (a flake, 2026-11-27)
+    pg.evaluate("document.querySelector('.stream.replay').dataset.watch = '1'")
+    left = lambda: pg.evaluate("(() => { const e = document.querySelector('.stream[data-watch]'); return e ? e.getBoundingClientRect().left : null })()")
     x0 = left(); time.sleep(0.4); x1 = left()
     assert x1 < x0 - 3                                            # moving
     key(pg, HOLD)

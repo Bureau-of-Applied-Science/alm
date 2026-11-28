@@ -625,8 +625,11 @@ the cursor hiding and the exit swipe (5.5) differ.
   floor (4.10): an unlit lamp is a ring, not a dark dot. The plate is never
   dimmed with opacity.
 
-**Unfolded** (on tap, click or `M`): the plate opens upward in discrete
-steps, one bank about every 60 ms, no easing. Each bank has a legend on the
+**Unfolded** (on tap, click or `M`): the plate first extends to the module's
+full width (about 170 ms), then the banks slide up out of it, the bottom bank
+first (about 210 ms). Closing is the reverse: the banks slide down into the
+plate, then it draws back to its folded width (decided 2026-11-27, replacing
+the discrete steps of the first draft). Each bank has a legend on the
 left and keys on the right. A key is a small rectangle with its legend and a
 lamp. Active means the lamp is lit in chassis amber, never a key filled with a
 data colour.
@@ -649,7 +652,7 @@ data colour.
 - **LINK** lists each collector with a lamp and its lag, and this screen's
   name. A version mismatch shows here as a lamp and one line.
 
-It folds after a choice or 6 s without input, in the same steps, and on
+It folds after a choice or 6 s without input, by the same motion reversed, and on
 Escape. Keys: Space hold, `L` next lens, `G` next glass, `T` next window,
 `A` away, `M` open or fold, `K` acknowledge (5.13). The playback clock (5.6, TL-1) stays a separate
 instrument at the lower left and appears only during playback.
