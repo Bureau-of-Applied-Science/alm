@@ -34,7 +34,9 @@ PREFS: dict[str, Pref] = {p.key: p for p in (
     Pref("lenses", "lenses", list(L.BUILT_IN_LENSES), doc="Lens definitions: the built-ins L1-L4 plus your own, L5-L9."),
     Pref("replay_badge", "choice", "mixed", ("mixed", "always"),
          doc="REPLAY tag on replayed streams: only where live and replayed share the glass, or always."),
-    Pref("module_fold_s", "int", 6, bounds=(3, 30), doc="Seconds before the control module folds itself."),
+    Pref("module_autofold", "bool", False, doc="The control module folds itself after `module_fold_s` without input."),
+    Pref("module_fold_s", "int", 30, bounds=(3, 600),
+         doc="Seconds without input before the control module folds itself, when `module_autofold` is on."),
     Pref("skip_quiet", "bool", True,
          doc="Playback fast-forwards through stretches with nothing to show, the clock showing the jump (P8)."),
 )}

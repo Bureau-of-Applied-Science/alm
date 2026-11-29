@@ -1,4 +1,5 @@
 """Timeline UI against a real server with a seeded history database (DESIGN 5.6)."""
+import json
 import time
 from datetime import datetime, timedelta
 
@@ -166,12 +167,24 @@ def test_screensaver_module_is_lower_right_opens_on_tap_and_starts_playback(serv
         assert k.bounding_box()["height"] >= 32                         # a finger's worth (P4 risks: touch targets)
 
 
-def test_the_module_folds_on_its_own_on_escape_and_on_a_click_outside(server, browser):
+def act(server, **msg):
+    with server.ws() as ws:
+        json.loads(ws.recv())
+        ws.send(json.dumps(msg))
+        time.sleep(0.3)
+
+
+def test_the_module_folds_on_escape_on_a_click_outside_and_on_a_timer_only_if_asked(server, browser):
     pg = page_for(browser, server.url)
     time.sleep(0.6)
     pg.click("#cmPlate .model")
     pg.wait_for_selector('#cm [data-win="5m"]', state="visible", timeout=2000)   # the banks step open
-    pg.wait_for_function("!document.getElementById('cm').classList.contains('open')", timeout=9000)
+    time.sleep(7)                                                                # by default it waits to be closed
+    assert pg.locator("#cm.open").count() == 1
+    act(server, action="set_pref", key="module_fold_s", value=3)
+    act(server, action="set_pref", key="module_autofold", value=True)            # applies to the module that is open
+    pg.wait_for_function("!document.getElementById('cm').classList.contains('open')", timeout=6000)
+    act(server, action="set_pref", key="module_autofold", value=False)
     pg.keyboard.press("m")
     pg.wait_for_function("document.getElementById('cm').classList.contains('open')")
     pg.keyboard.press("Escape")

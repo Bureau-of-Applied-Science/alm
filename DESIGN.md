@@ -653,8 +653,10 @@ data colour.
 - **LINK** lists each collector with a lamp and its lag, and this screen's
   name. A version mismatch shows here as a lamp and one line.
 
-It folds after a choice or 6 s without input, by the same motion reversed, and on
-Escape. Keys: Space hold, `L` next lens, `G` next glass, `T` next window,
+It folds after a choice, by the same motion reversed, on Escape and on a click
+outside. By default it does not fold on a timer (6 s was far too quick, changed
+2026-11-28): a setting on the extension's options page turns that on, with its
+own delay (30 s, 3 to 600). Keys: Space hold, `L` next lens, `G` next glass, `T` next window,
 `A` away, `M` open or fold, `K` acknowledge (5.13). The playback clock (5.6, TL-1) stays a separate
 instrument at the lower left and appears only during playback.
 

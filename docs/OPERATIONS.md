@@ -72,7 +72,7 @@ Keeps the record on the server so the Chromebook is only a viewer. Install: `dep
 ## Extension install and update
 
 1. `chrome://extensions`, Developer mode on, Load unpacked, pick `extension/` from Linux files (if the picker cannot read it, copy the folder into My files; this was not needed so far).
-2. After pulling or editing extension files, click the circular reload arrow on its card. The options page title shows the loaded version (currently v0.4.0).
+2. After pulling or editing extension files, click the circular reload arrow on its card. The options page title shows the loaded version (currently v0.6.0).
 3. Options: ALM address (`http://localhost:8000`), token if set, idle timeout in seconds (minimum 15), Enabled. **Test now** opens the saver, **Stop** closes it.
 4. Pin the toolbar icon (puzzle-piece menu). Click it to switch the screensaver off while you watch something; a grey `off` badge shows while it is off. Click again to turn it on.
 

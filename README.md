@@ -171,7 +171,7 @@ The included extension opens ALM fullscreen when the Chromebook goes idle and ke
 
 1. In Chrome, open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick the `alm/extension` folder under **Linux files**. If the picker cannot read it, copy that folder into **My files** and pick the copy.
-3. Open the extension's options. Set the ALM address (and token, if any) and the idle timeout, click **Save**, then **Test now**.
+3. Open the extension's options. Set the ALM address (and token, if any) and the idle timeout, click **Save**, then **Test now**. The same page can make the control menu close by itself (off unless you tick it).
 4. Make the idle timeout shorter than the Chromebook's auto-lock delay, which the options page shows. Otherwise the lock screen wins.
 
 To switch it off for a while, click the ALM toolbar button (pin it from the puzzle-piece menu); a grey `off` badge shows it is disabled. After updating ALM, click the reload arrow on the extension's card. If the screensaver closes when it should not, **Recent activity** on the options page gives the reason.

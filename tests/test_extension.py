@@ -291,6 +291,27 @@ def test_logging_and_state_writes_do_not_reopen_a_closed_saver(tmp_path, ctx):
         srv.stop()
 
 
+def test_options_page_sets_the_menu_to_close_by_itself(tmp_path, ctx):
+    srv = Server(tmp_path).start()
+    try:
+        pg = configure(ctx, srv)
+        pg.wait_for_function("() => !document.getElementById('autofold').disabled")
+        assert not pg.is_checked("#autofold") and pg.is_disabled("#foldSec") and pg.input_value("#foldSec") == "30"
+        pg.check("#autofold")
+        pg.wait_for_function("() => !document.getElementById('foldSec').disabled")
+        pg.fill("#foldSec", "9999")                               # clamped
+        pg.press("#foldSec", "Tab")
+        pg.wait_for_function("() => document.getElementById('foldSec').value === '600'")
+        pg.reload()                                               # ALM holds it
+        pg.wait_for_function("() => !document.getElementById('foldSec').disabled")
+        assert pg.is_checked("#autofold") and pg.input_value("#foldSec") == "600"
+    finally:
+        srv.stop()
+    pg.reload()
+    pg.wait_for_function("() => document.getElementById('menuStatus').textContent.includes('not answering')")
+    assert pg.is_disabled("#autofold") and pg.is_disabled("#foldSec")
+
+
 def test_options_page_meets_the_legibility_floor(ctx):
     """DESIGN 4.10 on the extension's own page, against its own plate (P4 step 9)."""
     import importlib.util

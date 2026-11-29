@@ -66,8 +66,9 @@ held cue).
 ## Settings with no control on screen (found 2026-11-28)
 The engine accepts these; neither the page, the TUI nor the extension offers them. No phase owns them yet.
 - [ ] **Own lenses.** `lens_save`, `lens_delete` and `lens_restore` (P3) have no keys.
-- [ ] **`replay_badge` and `module_fold_s`** (`docs/prefs.md`) can only be set over the WebSocket.
-- [ ] **Preferences on the extension's options page** (PLAN 5 names it as a place to change them).
+- [ ] **`replay_badge`** (`docs/prefs.md`) can only be set over the WebSocket.
+- [ ] **Preferences on the extension's options page** (PLAN 5 names it as a place to change them). The menu's
+      auto-close is there (`module_autofold`, `module_fold_s`); glass, lens and the rest are not.
 
 ## Deferred, no phase yet (gathered 2026-11-28)
 - [ ] Banded lanes (DESIGN 4.9).

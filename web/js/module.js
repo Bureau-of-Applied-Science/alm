@@ -10,8 +10,14 @@ const WINDOWS = ['5m', '30m', '1h', '6h', '12h', '24h'];
 
 // ---------- folding: a timer, not :hover (hover sticks after a touch) ----------
 let foldTimer = 0;
-const foldAfter = () => 1000 * ((S.prefsState && S.prefsState.module_fold_s) || 6);
-function poke(){ clearTimeout(foldTimer); if (S.moduleOpen) foldTimer = setTimeout(() => setOpen(false), foldAfter()); }
+// milliseconds, or 0: by default it stays open until it is closed (preference module_autofold)
+const foldAfter = () => { const p = S.prefsState || {}; return p.module_autofold ? 1000 * (p.module_fold_s || 30) : 0; };
+let foldSet = 0;                                       // the setting the running timer was started with
+function poke(){
+  clearTimeout(foldTimer);
+  foldSet = foldAfter();
+  if (S.moduleOpen && foldSet) foldTimer = setTimeout(() => setOpen(false), foldSet);
+}
 // Opening: the plate extends to the module's full width, then the banks slide up above it. Closing is the
 // reverse: the banks slide down into the plate, then the plate draws back to its folded width. A new toggle
 // mid-way cancels the running sequence and starts from where things stand.
@@ -163,6 +169,7 @@ export function render(){
   lit($('lHold'), false, S.livePaused || (pb && pb.paused));
   lit($('lAway'), !S.present);
   traceLamp();
+  if (foldAfter() !== foldSet) poke();                 // changed on the options page: applies to an open module too
   applyGlass();
   const full = !!pb && !pb.flagged_only && ['window', 'range', 'landmark', 'trace'].includes(pb.kind);
   document.body.classList.toggle('playing', !!pb);       // scanlines warm toward replay amber (glass files)

@@ -328,3 +328,6 @@ committing. README's tour, ARCHITECTURE 12 (web client) and DESIGN 5.5, 5.6 and 
     edges with the module open, no dropped frames with 30 readable streams plus 20 ghosts.
 14. **The `TRACE` lamp is a key while lit** (added after the build): it shows the traced value and clears the trace on
     tap. Before, the only off switch was `TRACE` on a caught stream carrying that value, which might never come by.
+15. **The module no longer folds on a timer by default** (changed after the build): 6 s was far too quick. The
+    preference `module_autofold` (off) turns the timer on; `module_fold_s` is now 30 s, 3 to 600. Both are set on
+    the extension's options page (0.6.0). Choosing a window or glass, Escape and a click outside still fold it.

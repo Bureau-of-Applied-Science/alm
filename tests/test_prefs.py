@@ -31,7 +31,7 @@ def test_defaults_are_todays_screen():
 
 @pytest.mark.parametrize("key,value", [
     ("glass", "g5"), ("glass", 1), ("dim", 0), ("dim", 4), ("dim", "2"), ("dim", True), ("dim", 1.5),
-    ("lens", "L5"), ("lens", "l1"), ("replay_badge", "never"), ("module_fold_s", 2), ("module_fold_s", 31),
+    ("lens", "L5"), ("lens", "l1"), ("replay_badge", "never"), ("module_fold_s", 2), ("module_fold_s", 601), ("module_autofold", 1),
     ("nope", 1), ("lenses", "L1"), ("lenses", [dict(BUILT_IN_LENSES[0], floors={"*": "err"})]),
 ])
 def test_invalid_values_are_refused_silently(key, value):

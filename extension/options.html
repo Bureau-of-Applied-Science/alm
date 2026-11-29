@@ -20,7 +20,8 @@
   button{ background:var(--field); color:var(--t-key); border:1px solid rgba(249,237,217,0.2); border-radius:2px; min-height:32px;
     padding:6px 14px; cursor:pointer; font:500 12px 'Space Grotesk',sans-serif; letter-spacing:.14em; text-transform:uppercase; }
   button:hover{ border-color:rgba(224,149,31,0.55); color:var(--t-key-on); }
-  #status,#lock{ color:var(--t-key); font-size:12px; margin-top:14px; }
+  #status,#lock,#menuStatus{ color:var(--t-key); font-size:12px; margin-top:14px; }
+  input:disabled{ color:var(--t-off) !important; }
   .warn{ color:var(--t-value) !important; }
   #log{ font:12px 'JetBrains Mono',ui-monospace,monospace; color:var(--t-key); white-space:pre-wrap; line-height:1.5; }
 </style>
@@ -41,6 +42,11 @@
   <button id="stop">Stop</button>
 </div>
 <div id="status"></div>
+<h1 style="margin-top:34px">Control menu</h1>
+<label style="margin-top:8px"><input type="checkbox" id="autofold" disabled> Close the menu by itself <span class="note">(applies at once, to every screen showing this ALM)</span></label>
+<label for="foldSec">Close after this long without input (seconds, 3 to 600)</label>
+<input type="number" id="foldSec" min="3" max="600" step="1" disabled>
+<div id="menuStatus" role="status"></div>
 <h1 style="margin-top:34px">Recent activity</h1>
 <div id="log"></div>
 <div class="row"><button id="refresh">Refresh</button><button id="clear">Clear</button></div>
