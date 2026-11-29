@@ -1,7 +1,7 @@
 /* The inspect view (DESIGN 5.1, 5.11): what a caught entry is and why it is there. A solid plate, upper right,
    clear of the module and the exit-swipe zones; the meta row in legends, the message in its level's colour, the
    explanation in key text, then keys. */
-#detailPanel{ position:fixed; right:44px; top:96px; width:440px; max-width:calc(100vw - 88px); max-height:calc(100vh - 200px); overflow-y:auto;
+#detailPanel{ position:fixed; right:44px; top:96px; width:480px; max-width:calc(100vw - 88px); max-height:calc(100vh - 200px); overflow-y:auto;
   background:var(--plate-open); border:1px solid rgba(244,230,196,0.32); border-radius:4px; padding:14px 16px 12px;
   box-shadow:0 20px 50px rgba(0,0,0,0.55); z-index:20; animation:inspectIn 120ms steps(2,end); }
 @keyframes inspectIn{ 0%{ clip-path:inset(0 0 60% 0); } 100%{ clip-path:none; } }

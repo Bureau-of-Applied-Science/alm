@@ -45,7 +45,7 @@ screens over ssh.
 | WebSocket actions, auth | `alm/web.py` |
 | Look, motion, screensaver gestures, timeline UI | `web/index.html` |
 | Terminal UI | `alm/tui.py` |
-| Explanations of entry kinds | `alm/explain.py`, `tools/explain.py`, `knowledge/explanations.json` |
+| Explanations of entry kinds | `alm/explain.py`, `tools/explain.py`, `knowledge/explanations.json`, `docs/explaining.md` |
 | Idle, fullscreen, keep-awake | `extension/` |
 | Collector on the watched host | `alm/collector.py` (entry point `alm_collector.py`); client side `tail_collector` in `alm/sync.py`; redeploy after changing anything it imports (`collector`, `follow`, `feed`, `feeds/`, `entry`, `history`, `burst`) |
 | Install, service, diagnostics | `install.sh`, `deploy/`, `tools/doctor.py` |

@@ -58,8 +58,10 @@ async def run(host: str, port: int, use_web: bool, use_tui: bool, tails: list[st
         from alm import demo as demo_data
         demo_data.seed(history, time.time())
     if history is not None and real:
-        from alm.explain import load_catalogue
+        from alm.explain import load_catalogue, local_catalogue
         load_catalogue(history)         # the shipped explanations, added if missing (never overwrites)
+        if not demo:                    # the owner's private ones never reach the demo screen or its pictures
+            load_catalogue(history, local_catalogue())
     await engine.start()
     if demo:
         asyncio.create_task(demo_data.feed(engine, pace=demo_pace))

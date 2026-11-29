@@ -11,16 +11,27 @@ generator would be called there and its answer stored with `History.put_explanat
 """
 from __future__ import annotations
 
+import ipaddress
 import json
+import os
 import re
 from pathlib import Path
 from typing import Optional
+
+from alm import sanitize
 
 CATALOGUE = Path(__file__).resolve().parent.parent / "knowledge" / "explanations.json"
 
 SIG_MAX = 160
 
-_IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+# What the inspect view has room for without scrolling (docs/explaining.md). Lengths are of the stored text.
+LIMITS = {"title": 44, "what": 120, "why": 180}
+CATEGORIES = ("Admin", "ALM", "Apps", "Desk", "Fail2ban", "Firewall", "Scheduler", "Sessions", "SSH", "System",
+              "Tailscale", "Web")
+PARAM_MAX = 48          # a longer value (a command, a probed path) is cut when filled in: the line above has it whole
+FIELDS = ("sig", "source", "category", "title", "what", "why")
+
+_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)")   # also inside `NAME_1.2.3.4_22`
 _IPV6 = re.compile(r"(?<![\w:])(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}(?![\w:])")
 _MAC = re.compile(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b")
 _ISO = re.compile(r"\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)?")
@@ -72,6 +83,12 @@ def signature(source: str, message: str) -> tuple[str, dict[str, str]]:
         p.add("user", m["user"]); p.add("pwd", m["pwd"]); p.add("as", m["as"]); p.add("cmd", m["cmd"][:200])
         return "sudo|<user> ran a command as <as>", p.values
     s = message
+    if source == "alm":              # ALM's own link notices name the host being watched
+        s = re.sub(r"^lost [^\s:]+(?=[: ])", lambda x: "lost <host>", s)
+        s = re.sub(r"(?<=lost <host>:)/\S+?(?=, )", lambda x: p.add("path", x.group()), s)
+        s = re.sub(r"^\S+(?= collector is back$)", "<host>", s)
+    s = re.sub(r"(?<=, db )/\S+?(?=, )", lambda x: p.add("path", x.group()), s)           # alm-collector's start line
+    s = re.sub(r"\bby (?!<)([^\s(]+)(?=\(uid=)", lambda x: f"by {p.add('by', x.group(1))}", s)
     s = re.sub(r"(?<=run-u)\d+", "<n>", s)
     s = re.sub(r"(?<=SHA256:)\S+", lambda x: p.add("key", x.group()), s)
     s = _ISO.sub(lambda x: p.add("ts", x.group()), s)
@@ -80,6 +97,9 @@ def signature(source: str, message: str) -> tuple[str, dict[str, str]]:
     s = _IPV6.sub(lambda x: p.add("ip", x.group()) if "::" in x.group() or x.group().count(":") >= 5 else x.group(), s)
     s = _USER_AFTER_USER.sub(lambda x: f"{x.group(1)} {p.add('user', x.group(2))}", s)
     s = _USER_FOR_FROM.sub(lambda x: f"for {p.add('user', x.group(1))} from", s)
+    s = re.sub(r"(?<=<ip>_)\d+", lambda x: p.add("n", x.group()), s)              # a scanner's `MGLNDD_<ip>_22`
+    s = re.sub(r"\bveth[0-9a-f]{7}\b", lambda x: p.add("veth", x.group()), s)      # Docker's per-container interface
+    s = re.sub(r"\b((?:onode|node)=)\[(\w{5})\]", lambda x: f"{x.group(1)}[{p.add('key', x.group(2))}]", s)
     s = _HEX.sub(lambda x: p.add("hex", x.group()), s)
     s = _NUM.sub(lambda x: p.add("n", x.group()), s)
     s = re.sub(r"\s+", " ", s).strip().rstrip(",")
@@ -88,7 +108,61 @@ def signature(source: str, message: str) -> tuple[str, dict[str, str]]:
 
 def fill(text: str, params: dict[str, str]) -> str:
     """Replace {ip}, {path}, {n2}... with this entry's values; unknown names become `?`."""
-    return re.sub(r"\{(\w+)\}", lambda x: params.get(x.group(1), "?"), text)
+    def value(x: re.Match) -> str:
+        v = params.get(x.group(1), "?")
+        return v if len(v) <= PARAM_MAX else v[:PARAM_MAX - 1] + "\u2026"
+    return re.sub(r"\{(\w+)\}", value, text)
+
+
+def problems(record: dict, params: set[str] | None = None) -> list[str]:
+    """Why a record may not be stored, in words (empty when it is fine). `params` are the placeholder names this
+    kind of entry really has, when the caller has an example to take them from."""
+    out = [f"missing {f}" for f in FIELDS if not record.get(f)]
+    if out:
+        return out
+    if not record["sig"].startswith(record["source"] + "|"):
+        out.append("sig does not start with source|")
+    if record["category"] not in CATEGORIES:
+        out.append(f"category {record['category']!r} is not one of {', '.join(CATEGORIES)}")
+    for f, n in LIMITS.items():
+        if len(record[f]) > n:
+            out.append(f"{f} is {len(record[f])} characters, limit {n}")
+        if "\u2014" in record[f]:
+            out.append(f"{f} has an em dash")
+    if params is not None:
+        used = {m for f in LIMITS for m in re.findall(r"\{(\w+)\}", record[f])}
+        if used - params:
+            out.append(f"unknown placeholder {sorted(used - params)}, this kind has {sorted(params) or 'none'}")
+    return out
+
+
+_ANY_IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)")
+
+
+def private(record: dict, words: list[str]) -> str | None:
+    """Why a record must stay out of the public catalogue, or None. Marked `by: local`, or its text (signature
+    included) carries a real public address or a denylisted word."""
+    if record.get("by") == "local":
+        return "marked local"
+    text = "\n".join(str(record.get(f, "")) for f in FIELDS)
+    found = sanitize.leaks(text, allow_non_global=True)
+    for raw in _ANY_IPV4.findall(text):          # stricter than sanitize: an address glued to a name counts too
+        try:
+            a = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        if a.is_global and not sanitize.is_documentation(a):
+            found.append(raw)
+    if found:
+        return f"address {found[0]}"
+    word = sanitize.denied(text, words)
+    return f"word {word!r}" if word else None
+
+
+def local_catalogue(environ=os.environ) -> Path:
+    """Where the private explanations are kept: ~/.config/alm/explanations.json. Never in the repo."""
+    base = environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return Path(base) / "alm" / "explanations.json"
 
 
 def lookup(history, source: str, message: str) -> dict:

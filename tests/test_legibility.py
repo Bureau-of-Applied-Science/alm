@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from PIL import Image, ImageDraw
 
+from alm.explain import fill
 from alm.history import History
 from test_browser import Server, browser, page_for  # noqa: F401  (browser is a fixture)
 
@@ -150,6 +151,28 @@ def test_the_inspect_view_with_an_explanation_and_a_trace(server, browser):
     pg.wait_for_selector("#detailPanel [data-replay24]")
     time.sleep(0.4)
     assert failures(pg) == []
+
+
+def test_every_shipped_explanation_fits_the_inspect_view_without_scrolling(server, browser):
+    """On a short laptop screen, under a long log line, with long values filled in (docs/explaining.md)."""
+    recs = json.loads((ROOT / "knowledge" / "explanations.json").read_text())
+    long = {"ip": "203.0.113.254", "ip2": "198.51.100.254", "who": "Chrome on Windows", "user": "administrator",
+            "path": "/wp-content/plugins/x/a-rather-long-name.php", "cmd": "/usr/bin/apt-get -y upgrade " * 4}
+    shown = [{k: fill(r[k], long) for k in ("category", "title", "what", "why")} for r in recs]
+    pg = browser.new_page(viewport={"width": 1366, "height": 650})
+    pg.goto(server.url)
+    time.sleep(0.6)
+    over = pg.evaluate("""async ([shown, line]) => {
+        const m = await import('./js/inspect.js'), out = [];
+        for (const x of shown){
+          m.openDetail({id: 9999, level: 'warn', source: 'tailscaled', family: 'network', ts: '12:00:00', message: line,
+                        fields: {ip: '203.0.113.254', user: 'administrator', path: '/wp-login.php'}});
+          m.showExplanation({id: 9999, found: true, ...x});
+          const p = document.getElementById('detailPanel');
+          if (p.scrollHeight > p.clientHeight + 1) out.push(x.title);
+        }
+        return out; }""", [shown, ("word and 203.0.113.9 " * 20)[:240]])
+    assert over == []
 
 
 def test_the_offline_notice(server, browser):

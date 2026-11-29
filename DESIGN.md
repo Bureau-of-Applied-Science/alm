@@ -399,7 +399,10 @@ kind of thing. Each kind gets one stored explanation (category, title, what,
 why) in the history database, reused for every later entry of that kind, with
 the entry's own values filled in (`{ip}`, `{n}`). Writing them is a **pass**
 done by Claude over the signatures that `tools/explain.py todo` lists; the
-file `knowledge/explanations.json` is the committed copy. Entries nobody has
+file `knowledge/explanations.json` is the committed copy of those that name
+nothing of the owner's (the rest stay in `~/.config/alm/explanations.json`).
+Each fits the view without scrolling on a 1366x650 screen (limits and
+writing rules: `docs/explaining.md`). Entries nobody has
 explained yet show "Not catalogued yet". Later, an API key can fill misses
 automatically at the lookup seam (`explain.lookup`) and mark them `by=api`.
 Explanations describe the kind of event in general terms; they must not claim

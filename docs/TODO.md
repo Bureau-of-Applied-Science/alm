@@ -44,7 +44,7 @@ Last updated 2026-11-28 (deferred work gathered from the plan and specs). How th
 - [ ] **E8. Judge the new look on the Chromebook display.** Only headless screenshots so far: clock dimness and position, the lower-right toggle's thumb reach, the pause easing (0.8 s), the catch-up countdown, the glitch, green and amber legibility at saver distance.
 - [ ] **E9. Shorten the long `sudo` (up to ~250 chars) and `tailscaled` (up to ~240) lines** the way Caddy's were. Not asked for yet; about 2% of entries.
 - [ ] **E10. A brighter "live is held" cue** while a timeline plays or live is paused: the dimmed clock and faint toggle are easy to miss (a 24h playback once looked like "no new streams"). The status line and toggle already change when live is paused.
-- [ ] **E4. Keep the catalogue fresh.** Run `tools/explain.py todo` now and then (new kinds appear as new things happen). Later: API-key fallback at `explain.lookup` for misses, and explanations that look at the specific path or user for Caddy probes.
+- [ ] **E4. Keep the catalogue fresh.** Do a pass by `docs/explaining.md` now and then (new kinds appear as new things happen; last 2026-11-29). Later: API-key fallback at `explain.lookup` for misses, and explanations that look at the specific path or user for Caddy probes.
 
 ## Next: one glass, many feeds, many screens (opened 2026-11-25)
 Direction and phase table in `docs/PLAN.md` 12; specs in DESIGN 4.8, 5.10 to 5.13 (proposed). E2 and E10 are

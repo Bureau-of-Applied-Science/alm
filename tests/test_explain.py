@@ -1,10 +1,13 @@
 """Signatures and explanation lookup (explain.py)."""
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-from alm.explain import fill, lookup, signature
+from alm.explain import fill, lookup, private, problems, signature
 from alm.history import History
 from alm.engine import RainEngine
 
@@ -63,16 +66,92 @@ def test_engine_explains_a_caught_stream():
     assert e.explain(s)["title"] == "Hi 42"
 
 
+ROOT = Path(__file__).parent.parent
 KNOWN = json.loads((Path(__file__).parent.parent / "knowledge" / "explanations.json").read_text())
 
 
-def test_the_shipped_explanations_are_complete_and_their_placeholders_resolvable():
+def test_the_shipped_explanations_are_complete_fit_the_view_and_are_public():
     seen = set()
     for r in KNOWN:
-        assert all(r.get(k) for k in ("sig", "source", "category", "title", "what", "why")), r["sig"]
-        assert r["sig"] not in seen and r["sig"].startswith(r["source"] + "|")
+        assert problems(r) == [], r["sig"]
+        assert private(r, []) is None, r["sig"]
+        assert r["sig"] not in seen
         seen.add(r["sig"])
-        assert "—" not in r["what"] + r["why"] + r["title"]
+
+
+def test_problems_says_what_is_wrong():
+    r = dict(sig="x|a", source="x", category="System", title="t", what="w {ip}", why="y")
+    assert problems(r, {"ip"}) == []
+    assert "limit 120" in problems({**r, "what": "w" * 121})[0]
+    assert "category" in problems({**r, "category": "Nope"})[0]
+    assert "placeholder" in problems(r, set())[0]
+    assert "missing why" in problems({**r, "why": ""})[0]
+
+
+def test_private_records_stay_out_of_the_public_catalogue():
+    r = dict(sig="x|a", source="x", category="System", title="t", what="w", why="y", by="claude")
+    assert private(r, ["myhost"]) is None
+    assert private({**r, "why": "on 192.168.1.4 and 203.0.113.5"}, []) is None
+    assert private({**r, "by": "local"}, [])
+    assert "MyHost" in private({**r, "what": "MyHost said so"}, ["myhost"])
+    assert "address" in private({**r, "sig": 'x|"TAG_8.8.8.8_22"'}, [])
+    assert "address" in private({**r, "why": "from 2606:4700::1111 again"}, [])
+    assert private({**r, "what": "in /home/someone/x"}, [])
+
+
+def test_signatures_hide_what_varies_between_hosts_and_containers():
+    assert signature("alm", "lost box1 collector, retrying")[0] == "alm|lost <host> collector, retrying"
+    assert signature("alm", "box1 collector is back")[0] == "alm|<host> collector is back"
+    assert signature("alm", "lost box1 journal, retrying")[0] == "alm|lost <host> journal, retrying"
+    sig, p = signature("alm", "lost box1:/var/log/a.log, retrying")
+    assert sig == "alm|lost <host>:<path>, retrying" and p["path"] == "/var/log/a.log"
+    sig, p = signature("sshd", 'invalid protocol identifier "MGLNDD_8.8.8.8_22"')
+    assert sig == 'sshd|invalid protocol identifier "MGLNDD_<ip>_<n>"' and p["ip"] == "8.8.8.8"
+    assert signature("systemd-networkd", "veth0a1b2c3: Link UP")[0] == "systemd-networkd|<veth>: Link UP"
+    assert signature("tailscaled", "control: RegisterReq: onode=[AbCdE] node=[fGhIj] fup=true nks=false")[0] == \
+        "tailscaled|control: RegisterReq: onode=[<key>] node=[<key>] fup=true nks=false"
+    sig, p = signature("sudo", "pam_unix(sudo:session): session opened for user root(uid=0) by alice(uid=1000)")
+    assert "alice" not in sig and p["by"] == "alice"
+
+
+def test_long_values_are_cut_when_filled_in():
+    out = fill("ran {cmd}", {"cmd": "x" * 200})
+    assert len(out) == 4 + 48 and out.endswith("\u2026")
+
+
+def test_export_splits_public_from_private(tmp_path, monkeypatch):
+    db, public = tmp_path / "h.db", tmp_path / "public.json"
+    h = History(db)
+    h.put_explanation("x|a", "x", "System", "t", "w", "y")
+    h.put_explanation("x|b", "x", "System", "t", "on secretbox", "y")
+    h.close()
+    env = {**os.environ, "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "ALM_MEDIA_DENY": ""}
+    cmd = [sys.executable, str(ROOT / "tools" / "explain.py"), "--db", str(db), "export", str(public)]
+    refused = subprocess.run(cmd, env=env, capture_output=True, text=True)
+    assert refused.returncode and not public.exists()
+    subprocess.run(cmd, env={**env, "ALM_MEDIA_DENY": "secretbox"}, check=True, capture_output=True)
+    assert [r["sig"] for r in json.loads(public.read_text())] == ["x|a"]
+    assert [r["sig"] for r in json.loads((tmp_path / "cfg" / "alm" / "explanations.json").read_text())] == ["x|b"]
+
+
+def test_todo_and_import(tmp_path):
+    db, f = tmp_path / "h.db", tmp_path / "new.json"
+    h = History(db)
+    for i in range(3):
+        h.add(1000.0 + i, "info", "x", f"hello {i} from 203.0.113.5", "", {}, "app")
+    h.close()
+    run = lambda *a: subprocess.run([sys.executable, str(ROOT / "tools" / "explain.py"), "--db", str(db), *a],
+                                    capture_output=True, text=True)
+    out = run("todo").stdout.splitlines()
+    row = json.loads(out[1])
+    assert row["source"] == "x" and set(row["params"]) == {"n", "ip"}
+    rec = dict(sig=row["sig"], source="x", category="System", title="t", what="{ip} {nope}", why="y")
+    f.write_text(json.dumps([rec]))
+    bad = run("import", str(f))
+    assert bad.returncode and "nope" in bad.stderr
+    f.write_text(json.dumps([{**rec, "what": "{ip}"}]))
+    assert run("import", str(f)).returncode == 0
+    assert run("todo").stdout.startswith("3 of 3 entries explained")
 
 
 def test_caddy_service_lines_share_a_signature_across_subjects():

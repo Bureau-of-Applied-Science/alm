@@ -94,11 +94,12 @@ Caddy access lines are stored as sentences (`Safari on iPhone viewed / from 1.2.
 
 ## Explanations (what an entry is and why it is there)
 ```
-.venv/bin/python tools/explain.py todo            # kinds of entry in history with no explanation, most frequent first
-.venv/bin/python tools/explain.py import knowledge/explanations.json
-.venv/bin/python tools/explain.py export knowledge/explanations.json   # then commit it
+.venv/bin/python tools/explain.py todo      # unexplained kinds, most frequent first
+.venv/bin/python tools/explain.py check new.json
+.venv/bin/python tools/explain.py import new.json
+.venv/bin/python tools/explain.py export    # needs ALM_MEDIA_DENY; public to knowledge/, private to ~/.config/alm/
 ```
-They live in the `explanations` table of `history.db` and are never pruned. A pass is: run `todo`, write JSON records (`sig`, `source`, `category`, `title`, `what`, `why`) for what it lists, import, export, commit. `todo` reads the live database (read-only in effect); `import` writes to it, which is safe while the service runs. Stored text may use `{ip} {n} {user} {path} {who} {status} {cmd}` placeholders.
+The whole procedure, the limits and how to write a useful one: `docs/explaining.md`.
 
 ## Troubleshooting
 
