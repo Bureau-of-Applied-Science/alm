@@ -13,7 +13,7 @@ const KIND_LEGEND = { window: 'Playing', range: 'Playing', landmark: 'Playing', 
 
 const tape = $('tape'), canvas = $('tpCanvas'), tracksEl = $('tpTracks');
 const T = { zoom: 2, custom: false, view: null, atNow: true, follow: true, data: null, cursor: null, speed: '1', qid: 0,
-            drag: null, lastTap: null, lensSig: '', traceSig: '', over: null, oqid: 0 };
+            drag: null, dropped: null, sought: null, lastTap: null, lensSig: '', traceSig: '', over: null, oqid: 0 };
 const WEEK = 7 * 86400, OVER_PX = 3;
 
 // ---------- time and place ----------
@@ -45,6 +45,13 @@ function length(s){
   return m < 60 ? m + 'M' : `${Math.floor(m / 60)}H${m % 60 ? pad(m % 60) : ''}`;
 }
 const cueOut = () => S.cue ? (S.cue.out === 'now' ? now() : S.cue.out) : null;
+// what was just let go stays where it was put until the engine echoes it; if no answer comes, the engine's state wins
+const HOLD_MS = 1500;
+const held = (h) => h && performance.now() - h.at < HOLD_MS ? h : null;
+function shownCue(){
+  if (T.drag && T.drag.cue) return T.drag.cue;
+  return held(T.dropped) || (S.cue ? { in: S.cue.in, out: cueOut() } : null);
+}
 
 // ---------- open and close ----------
 let closing = 0;                              // the timer of a goodbye in progress: closed, but still on the glass
@@ -190,11 +197,13 @@ frame.addEventListener('pointermove', (e) => {
   if (!dr || !dr.what.startsWith('frame') && !dr.what.startsWith('edge')) return;
   const dt = ovT(e.clientX - dr.x0) - ovT(0), n = now(), min = 600;
   let { from, to } = dr.view;
-  if (dr.what === 'frame'){ from += dt; to += dt; if (to > n){ from -= to - n; to = n; } }
-  else if (dr.what === 'edge-l') from = Math.min(from + dt, to - min);
+  const lo = Math.min(ovRange().from, from);                       // the strip's left end: the frame never leaves it
+  if (dr.what === 'frame'){ const d = Math.max(lo - from, Math.min(n - to, dt)); from += d; to += d; }
+  else if (dr.what === 'edge-l') from = Math.max(lo, Math.min(from + dt, to - min));
   else to = Math.min(n, Math.max(to + dt, from + min));
-  T.view = { from, to };
   T.atNow = to >= n - (to - from) * 0.01;
+  if (T.atNow){ if (dr.what === 'frame') from += n - to; to = n; }  // snap to now while held, not after the release
+  T.view = { from, to };
   if (dr.what !== 'frame'){                                         // a free span: the nearest zoom step sets the cue length
     T.custom = true;
     const w = to - from;
@@ -203,7 +212,7 @@ frame.addEventListener('pointermove', (e) => {
   T.follow = false;
   placeFrame(); draw(); render();
 });
-frame.addEventListener('pointerup', () => { if (T.drag){ T.drag = null; query(); if (ovX(T.view.from) < 0) queryOverview(); } });
+frame.addEventListener('pointerup', () => { if (T.drag){ T.drag = null; query(); } });
 // tap the strip outside the frame: centre the view there
 overEl.addEventListener('pointerdown', (e) => {
   if (e.target !== overEl && e.target !== overCanvas) return;
@@ -316,7 +325,7 @@ function renderScale(){
 }
 function renderCue(){
   const cue = $('tpCue'), play = $('tpPlay'), pb = S.pb;
-  const c = T.drag && T.drag.cue ? T.drag.cue : S.cue ? { in: S.cue.in, out: cueOut() } : null;
+  const c = shownCue();
   cue.hidden = !c;
   if (c){ const a = xOf(c.in), b = xOf(c.out); cue.style.left = a + 'px'; cue.style.width = Math.max(2, b - a) + 'px'; }
   play.hidden = !pb;
@@ -324,7 +333,7 @@ function renderCue(){
   let line = '';
   if (c){
     const w = c.out - c.in, sp = pb ? pb.speed : T.speed, dur = durationFor(w, sp === 'real' && w > REAL_MAX ? '1' : sp);
-    line = `<b>${plain(c.in)}</b> to <b>${S.cue && S.cue.out === 'now' && !T.drag ? 'now' : plain(c.out)}</b> · ${length(w)} · ${Math.round(w / dur)}X · about ${length(dur)}`;
+    line = `<b>${plain(c.in)}</b> to <b>${S.cue && S.cue.out === 'now' && !(T.drag && T.drag.cue) && !held(T.dropped) ? 'now' : plain(c.out)}</b> · ${length(w)} · ${Math.round(w / dur)}X · about ${length(dur)}`;
   } else line = 'Tap the tape to cue a stretch, drag across it to cue exactly, or tap a mark to play it';
   $('tpCueLine').innerHTML = line;
 }
@@ -475,10 +484,11 @@ tracksEl.addEventListener('pointermove', (e) => {
   const dr = T.drag;
   dr.moved = dr.moved || Math.abs(e.clientX - dr.x0) > 5;
   if (!dr.moved) return;
-  if (dr.what === 'span') dr.cue = { in: Math.min(snap(dr.t0), snap(t)), out: Math.min(now(), Math.max(snap(dr.t0), snap(t))) };
+  const first = T.data && T.data.oldest !== null ? T.data.oldest : -Infinity;     // nothing to cue before the record
+  if (dr.what === 'span') dr.cue = { in: Math.max(first, Math.min(snap(dr.t0), snap(t))), out: Math.min(now(), Math.max(snap(dr.t0), snap(t))) };
   else if (dr.what === 'in' || dr.what === 'out'){
-    const c = dr.cue || { in: S.cue.in, out: cueOut() };
-    dr.cue = dr.what === 'in' ? { in: Math.min(t, c.out - 10), out: c.out } : { in: c.in, out: Math.min(now(), Math.max(t, c.in + 10)) };
+    const c = shownCue();
+    dr.cue = dr.what === 'in' ? { in: Math.max(first, Math.min(t, c.out - 10)), out: c.out } : { in: c.in, out: Math.min(now(), Math.max(t, c.in + 10)) };
   } else if (dr.what === 'head'){ dr.seek = Math.max(S.pb.v_start, Math.min(S.pb.v_end, t)); $('tpHead').style.left = xOf(dr.seek) + 'px'; }
   renderCue();
 });
@@ -494,8 +504,15 @@ tracksEl.addEventListener('pointerup', (e) => {
   T.drag = null;
   if (!dr) return;
   if (dr.moved){
-    if (dr.cue && dr.cue.out - dr.cue.in >= 10) send({ action: 'cue', in: dr.cue.in, out: dr.cue.out >= now() - 1 ? 'now' : dr.cue.out });
-    if (dr.what === 'head' && dr.seek !== undefined) send({ action: 'playback_seek', v: dr.seek });
+    if (dr.cue && dr.cue.out - dr.cue.in >= 10){
+      T.dropped = { ...dr.cue, at: performance.now() };
+      setTimeout(() => { if (isOpen()) renderCue(); }, HOLD_MS + 20);
+      send({ action: 'cue', in: dr.cue.in, out: dr.cue.out >= now() - 1 ? 'now' : dr.cue.out });
+    }
+    if (dr.what === 'head' && dr.seek !== undefined){
+      T.sought = { at: performance.now(), pb: S.pb };      // every playback event makes a new S.pb
+      send({ action: 'playback_seek', v: dr.seek });
+    }
     renderCue();
     return;
   }
@@ -538,7 +555,7 @@ function tick(){
   head.hidden = !pb;
   if (pb && T.view){
     if (T.follow) followHead(false);
-    if (!(T.drag && T.drag.what === 'head')) head.style.left = xOf(vnow()) + 'px';
+    if (!(T.drag && T.drag.what === 'head') && !(held(T.sought) && T.sought.pb === pb)) head.style.left = xOf(vnow()) + 'px';
     const ht = $('tpHeadTime');
     if (ht) ht.innerHTML = stamp(vnow());
     const ff = pb.skip && performance.now() - pb.skip.at < 2500 ? pb.skip : null;
@@ -556,7 +573,7 @@ export function playbackChanged(){
   if (S.pb && T.follow) followHead(false);
   render();
 }
-export function cueChanged(){ if (isOpen()){ draw(); render(); } }
+export function cueChanged(){ T.dropped = null; if (isOpen()){ draw(); render(); } }
 window.addEventListener('resize', () => { if (isOpen()) query(); });
 
 // ---------- keys while the tape is open (Y opens it from anywhere) ----------

@@ -109,6 +109,37 @@ def test_drag_cues_exactly_and_a_double_tap_plays(server, browser):
     assert pg.errors == []
 
 
+def test_what_is_let_go_stays_where_it_was_put(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    x0, y = tracks_point(pg, 0.3)
+    x1, _ = tracks_point(pg, 0.5)
+    pg.mouse.move(x0, y); pg.mouse.down(); pg.mouse.move(x1, y, steps=6); pg.mouse.up()
+    time.sleep(0.4)
+
+    def drag_and_watch(sel, dx):
+        """The element's edges on every frame from just before the release: they must not move."""
+        b = pg.locator(sel).bounding_box()
+        x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + dx, y, steps=6)
+        pg.evaluate("""(id) => { window.seen = []; window.watching = true; const f = () => {
+            const b = document.getElementById(id).getBoundingClientRect(); window.seen.push([b.left, b.right]);
+            if (window.watching) requestAnimationFrame(f); }; f(); }""", sel.split()[0][1:])
+        time.sleep(0.1); pg.mouse.up(); time.sleep(0.8)
+        seen = pg.evaluate("(window.watching = false, window.seen)")
+        for side in (0, 1):
+            values = [s[side] for s in seen]
+            assert max(values) - min(values) < 2, (sel, dx, values)
+
+    drag_and_watch("#tpCue .h.in", -60)
+    drag_and_watch("#tpCue .h.out", 80)
+    pg.click('#tape [data-zoom="3"]')                                    # 6H: room to drag the frame past the start
+    time.sleep(0.6)
+    drag_and_watch("#tpFrame", -2000)
+    assert pg.errors == []
+
+
 def test_tapping_inside_a_playback_seeks_and_marks_play(server, browser):
     pg = page_for(browser, server.url)
     time.sleep(0.6)

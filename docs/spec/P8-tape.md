@@ -418,4 +418,7 @@ into a scratch in-memory store and play from it. Designed so P8 does not foreclo
     cut while following, and the acceptance walk of section 10. **Deploy**: the collector must be redeployed (step 1:
     burst kinds and `alm:gap`); the screen's history gains the rollups and two partial indexes on first start (back up
     first).
+12. **Stays where it is put** (fixed after the build): a released cue or head is drawn where it was dropped until the
+    engine echoes it (1.5 s at most), a cue cannot be dragged to before the record, and the overview frame stops at
+    the strip's ends and snaps to now while held.
 
