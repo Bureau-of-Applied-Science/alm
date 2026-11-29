@@ -62,6 +62,7 @@ export function setOpen(on){
 plate.addEventListener('click', (e) => { if (!counter.contains(e.target)) { e.stopPropagation(); setOpen(!S.moduleOpen); } });
 cm.addEventListener('click', (e) => { e.stopPropagation(); poke(); });
 cm.addEventListener('pointerdown', poke);
+$('lTrace').addEventListener('click', (e) => { e.stopPropagation(); poke(); send({action:'trace_clear'}); });
 document.addEventListener('click', (e) => { if (S.moduleOpen && !cm.contains(e.target)) setOpen(false); });
 
 // ---------- the counter: banked warn/error; clicking it is the old badge's action ----------
@@ -143,6 +144,15 @@ function linkRows(){
 }
 // ---------- rendering ----------
 const lit = (el, on, blink) => { el.classList.toggle('on', !!on && !blink); el.classList.toggle('blink', !!blink); };
+// a lit TRACE lamp says what is traced and is its off switch: the traced value may never cross the glass again
+function traceLamp(){
+  const b = $('lTrace'), v = S.traceState.field ? String(S.traceState.value) : '';
+  lit(b, !!v);
+  b.disabled = !v;                                       // unlit it is only a lamp: a tap goes to the plate
+  $('lTraceVal').textContent = v;
+  if (v){ b.title = `Tracing ${v}: tap to stop`; b.setAttribute('aria-label', `stop tracing ${v}`); }
+  else { b.removeAttribute('title'); b.removeAttribute('aria-label'); }
+}
 export function render(){
   const pb = S.pb;
   const links = Object.values(S.links);
@@ -152,7 +162,7 @@ export function render(){
   lit($('lLive'), S.present && !S.livePaused && !pb);
   lit($('lHold'), false, S.livePaused || (pb && pb.paused));
   lit($('lAway'), !S.present);
-  lit($('lTrace'), !!S.traceState.field);
+  traceLamp();
   applyGlass();
   const full = !!pb && !pb.flagged_only && ['window', 'range', 'landmark', 'trace'].includes(pb.kind);
   document.body.classList.toggle('playing', !!pb);       // scanlines warm toward replay amber (glass files)

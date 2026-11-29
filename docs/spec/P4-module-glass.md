@@ -326,4 +326,5 @@ committing. README's tour, ARCHITECTURE 12 (web client) and DESIGN 5.5, 5.6 and 
     choosing a G4 picture from the module (since moved to P4b, `P4b-glass-picture.md`), banded lanes. On the device (TODO E8): legends, lamps, counter and
     glyphs from saver distance at DIM 1 and DIM 3 in a dark room, the four glasses, the exit swipe from all four
     edges with the module open, no dropped frames with 30 readable streams plus 20 ghosts.
-
+14. **The `TRACE` lamp is a key while lit** (added after the build): it shows the traced value and clears the trace on
+    tap. Before, the only off switch was `TRACE` on a caught stream carrying that value, which might never come by.

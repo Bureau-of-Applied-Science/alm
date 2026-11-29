@@ -616,7 +616,8 @@ the cursor hiding and the exit swipe (5.5) differ.
 - Legend `ALM-1`, then four lamps: `LINK` (steady when every collector
   streams, blinking amber while one retries, dark when down), `LIVE`,
   `HOLD` (blinks while anything is held), `AWAY`, and `TRACE` while a trace
-  is on (5.11).
+  is on (5.11). A lit `TRACE` lamp shows the traced value and a `×`, and
+  tapping it clears the trace; the other lamps only report.
 - A two-digit counter window in amber: warn and error entries banked while
   held, away or playing ("N live since" today). It is the brighter cue E10
   asked for, and it reads from across a room.
@@ -712,7 +713,8 @@ override, shown by a lit lamp on that strip).
 **Trace (follow one thing).** From the inspect view of a caught entry, `TRACE`
 follows its address (later its user or path) across every source: matching
 streams get a cream underline and the value glows, everything else is
-desaturated (never dimmed: 4.10), and the plate's `TRACE` lamp is lit. A traced
+desaturated (never dimmed: 4.10), and the plate's `TRACE` lamp is lit, naming
+the value; tapping it stops the trace. A traced
 entry shows whatever the lens says, even from a muted source. Cream because tracing is
 attention, the same channel as caught (4.5). `REPLAY ITS 24H` next to it starts
 a playback of only that address, so "what has this one been doing?" is one

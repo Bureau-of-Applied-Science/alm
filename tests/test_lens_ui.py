@@ -132,6 +132,26 @@ def test_the_inspect_view_traces_a_value_and_offers_its_24h(server, browser):
     assert pg.errors == []
 
 
+def test_a_lit_trace_lamp_names_the_value_and_clears_it(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.5)
+    pg.click("#lTrace", force=True)                              # unlit: a tap falls through to the plate
+    pg.wait_for_selector("#cm.open", timeout=2000)
+    pg.keyboard.press("Escape")
+    wait(pg, "document.getElementById('cmPlate').getAttribute('aria-expanded') === 'false' && !document.querySelector('#cmBanks').getAnimations().length")
+    time.sleep(0.5)
+    act(server, action="trace", field="ip", value="198.51.100.7")        # no stream carries it: the lamp is the way out
+    wait(pg, "document.getElementById('lTrace').classList.contains('on')")
+    assert pg.inner_text("#lTraceVal") == "198.51.100.7"
+    box = pg.locator("#lTrace").bounding_box()
+    assert box["height"] >= 32
+    assert all(r["ratio"] >= r["need"] and r["smallOk"] for r in audit(pg))
+    pg.click("#lTrace")
+    wait(pg, "!document.body.classList.contains('tracing') && !document.getElementById('lTrace').classList.contains('on')")
+    assert pg.locator("#cm.open").count() == 0 and pg.inner_text("#lTraceVal") == ""
+    assert pg.errors == []
+
+
 def test_the_idle_counter_opens_the_module_and_a_full_one_reads_99_plus(server, browser):
     pg = page_for(browser, server.url)
     time.sleep(0.5)
