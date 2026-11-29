@@ -384,7 +384,7 @@ test from P4.
 | P2b | Pattern feeds, families, `alm feed sample/check/compile`, catalogue in the handshake, probe-flag bursts | an AI writes a passing feed from `docs/adding-a-feed.md` alone |
 | P3 | Preferences table and protocol; lenses replace the level filter; digest honours lens | engine and playback tests, `set_filter` alias test |
 | P4 | Control module and glasses in the page; header and footer removed; link health in the engine | Playwright per glass contrast, module states, screensaver exit unchanged |
-| P4b | The G4 picture added, changed and removed from the module (draft spec) | web tests, Playwright, a pick from "My files" on the device |
+| P4b | The G4 picture added, changed and removed from the module (spec ready) | web tests, Playwright, a pick from "My files" on the device |
 | P5 | `alm` CLI, enrollment with forced command, registry, scope, handshake v2, Linux one-liners | collector and install tests, enroll on myserver by hand |
 | P6 | Windows: platform layer, `install.ps1`, native host, extension panel (research doc spikes first) | Windows CI job plus the spikes on hardware |
 | P7 | Annunciator and baselines: collector rate tables, `SILENT`, latching and ack | collector baseline tests with a fake clock, Playwright on tiles |

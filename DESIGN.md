@@ -227,7 +227,7 @@ stay (they belong to the display) while panel furniture is physical.
 
 ### 4.8 Glass (background chooser)
 
-*Status: built 2026-11-27 (P4, `docs/spec/P4-module-glass.md`). G4 takes `~/.config/alm/glass.webp|jpg|png`; choosing a picture from the module is not built (draft spec `docs/spec/P4b-glass-picture.md`).*
+*Status: built 2026-11-27 (P4, `docs/spec/P4-module-glass.md`). G4 takes `~/.config/alm/glass.webp|jpg|png`; choosing a picture from the module is not built (spec ready, `docs/spec/P4b-glass-picture.md`).*
 
 The background is the **glass** of the display: what the data is drawn on.
 A screen has one glass at a time, chosen in the control module (5.10) and

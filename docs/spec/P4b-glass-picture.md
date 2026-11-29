@@ -1,7 +1,6 @@
 # P4b: your own picture, chosen from the control module
 
-Status: **draft** 2026-11-28. Not to be built until the decisions in section 9 are settled and this line says
-`ready`. Depends on P4. Independent of P5 to P7.
+Status: **ready** 2026-11-28. Decisions in section 9 settled; not yet built. Depends on P4. Independent of P5 to P7.
 
 ## 1. Goal
 
@@ -103,10 +102,10 @@ bank looks different in them.
 - **A huge image stalls the page** while scaling. Decode with `createImageBitmap` and refuse over 50 MB before
   reading.
 
-## 9. Open questions (settle before `ready`)
+## 9. Open questions (all decided 2026-11-28)
 
-| # | Question | Proposal |
+| # | Question | Decision |
 |---|---|---|
-| 1 | Upload from the module, or only a hint saying where to copy the file? | Upload. The hint still leaves a Chromebook user moving files into Linux |
+| 1 | Upload from the module, or only a hint saying where to copy the file? | Upload. A hint would still leave a Chromebook user moving files into Linux |
 | 2 | Scale in the browser, or upload as is and refuse over 8 MB? | Scale |
 | 3 | May `Remove` and `Change` delete a file the person placed by hand? | Yes, after the second tap for `Remove` |
