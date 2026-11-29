@@ -72,12 +72,21 @@
   "by": "claude"
  },
  {
+  "sig": "alm|<host> collector is back",
+  "source": "alm",
+  "category": "ALM",
+  "title": "Collector link restored",
+  "what": "ALM reconnected to the collector and is fetching what it missed.",
+  "why": "Good news, and the end of an outage. Compare with the earlier lost-link line to see how long it lasted.",
+  "by": "claude"
+ },
+ {
   "sig": "alm|<ip> hit us <n> in <n> (<n> ports, sshd+ufw)",
   "source": "alm",
   "category": "ALM",
   "title": "Burst from one address",
-  "what": "{ip} produced {n} suspicious events inside a short window across several ports, which is what ALM's burst detector watches for.",
-  "why": "A single address hitting the firewall, sshd or the web server many times in a minute is a scan or a brute-force run. ALM raises this one error instead of letting the individual lines bury it.",
+  "what": "{ip} caused {n} suspicious events across several ports in a short window.",
+  "why": "One address hammering the server is a scan or a password-guessing run. ALM raises this single error so the pile of lines cannot bury it.",
   "by": "claude"
  },
  {
@@ -86,7 +95,7 @@
   "category": "ALM",
   "title": "Burst from one address",
   "what": "{ip} produced {n} suspicious requests to the web server inside a short window.",
-  "why": "A single address hitting the firewall, sshd or the web server many times in a minute is a scan or a brute-force run. ALM raises this one error instead of letting the individual lines bury it.",
+  "why": "One address hammering the server is a scan or a password-guessing run. ALM raises this single error so the pile of lines cannot bury it.",
   "by": "claude"
  },
  {
@@ -95,7 +104,7 @@
   "category": "ALM",
   "title": "Burst from one address",
   "what": "{ip} produced {n} suspicious events inside a short window, which is what ALM's burst detector watches for.",
-  "why": "A single address hitting the firewall, sshd or fail2ban many times in a minute is a scan or a brute-force run. ALM raises this one error instead of letting the individual lines bury it.",
+  "why": "One address hammering the server is a scan or a password-guessing run. ALM raises this single error so the pile of lines cannot bury it.",
   "by": "claude"
  },
  {
@@ -104,34 +113,34 @@
   "category": "ALM",
   "title": "Burst from one address",
   "what": "{ip} produced {n} suspicious events inside a short window, which is what ALM's burst detector watches for.",
-  "why": "A single address hitting the firewall, sshd or fail2ban many times in a minute is a scan or a brute-force run. ALM raises this one error instead of letting the individual lines bury it.",
+  "why": "One address hammering the server is a scan or a password-guessing run. ALM raises this single error so the pile of lines cannot bury it.",
   "by": "claude"
  },
  {
-  "sig": "alm|lost myserver journal, retrying",
+  "sig": "alm|lost <host> collector, retrying",
   "source": "alm",
   "category": "ALM",
-  "title": "Lost the link to myserver",
-  "what": "ALM's connection to myserver dropped, and it is retrying with growing delays up to a minute.",
-  "why": "ALM reads myserver's logs over ssh. The link drops when myserver or the network goes down, or when this machine wakes from sleep. Entries missed during the gap are backfilled from the journal.",
+  "title": "Lost the link to the collector",
+  "what": "ALM's connection to the collector on the server dropped. It is retrying.",
+  "why": "Expected on reboot, network loss or laptop sleep. Nothing is lost: the collector keeps the record and ALM catches up.",
   "by": "claude"
  },
  {
-  "sig": "alm|lost myserver:/var/log/caddy/access.log, retrying",
+  "sig": "alm|lost <host> journal, retrying",
   "source": "alm",
   "category": "ALM",
-  "title": "Lost the link to myserver",
-  "what": "ALM's connection to myserver dropped, and it is retrying with growing delays up to a minute.",
-  "why": "ALM reads myserver's logs over ssh. The link drops when myserver or the network goes down, or when this machine wakes from sleep. Entries missed during the gap are backfilled from the journal.",
+  "title": "Lost the link to the server",
+  "what": "ALM's connection for reading the server's journal dropped. It is retrying.",
+  "why": "Expected on reboot, network loss or laptop sleep. Missed entries are fetched on reconnect.",
   "by": "claude"
  },
  {
-  "sig": "alm|lost myserver:/var/log/fail2ban.log, retrying",
+  "sig": "alm|lost <host>:<path>, retrying",
   "source": "alm",
   "category": "ALM",
-  "title": "Lost the link to myserver",
-  "what": "ALM's connection to myserver dropped, and it is retrying with growing delays up to a minute.",
-  "why": "ALM reads myserver's logs over ssh. The link drops when myserver or the network goes down, or when this machine wakes from sleep. Entries missed during the gap are backfilled from the journal.",
+  "title": "Lost the link to a log file",
+  "what": "ALM's connection for following {path} dropped. It is retrying.",
+  "why": "Expected on reboot, network loss or laptop sleep. If only this file keeps failing, check that it exists and is readable.",
   "by": "claude"
  },
  {
@@ -148,7 +157,7 @@
   "source": "caddy",
   "category": "Web",
   "title": "Probe redirected",
-  "what": "{who} asked for {path}, a path scanners look for, and Caddy answered with a redirect (HTTP {status}) instead of the page.",
+  "what": "{who} asked for {path}, a path scanners look for, and got a redirect (HTTP {status}).",
   "why": "A 308 here is most likely the plain-http to https redirect, so the probe never reached an application. Many probes from one address is a scan, and ALM flags it.",
   "by": "claude"
  },
@@ -194,7 +203,7 @@
   "category": "Web",
   "title": "The app crashed on a request",
   "what": "{who} asked for {path} and got HTTP 500: the app hit an internal error.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -203,7 +212,7 @@
   "category": "Web",
   "title": "Caddy could not reach the app",
   "what": "{who} asked for {path} and got HTTP 502: Caddy could not get a valid answer from the app behind it.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -212,7 +221,7 @@
   "category": "Web",
   "title": "The app was unavailable",
   "what": "{who} asked for {path} and got HTTP 503: the app said it was unavailable or overloaded.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -221,7 +230,7 @@
   "category": "Web",
   "title": "The app took too long",
   "what": "{who} asked for {path} and got HTTP 504: the app did not answer in time.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -229,8 +238,17 @@
   "source": "caddy",
   "category": "Web",
   "title": "CONNECT request redirected",
-  "what": "{who} sent a CONNECT request for {path}, which is how a client asks a server to act as a proxy. Caddy redirected it (HTTP {status}).",
+  "what": "{who} asked to use the server as a proxy (CONNECT {path}) and got a redirect (HTTP {status}).",
   "why": "Open-proxy scanners send CONNECT to every web server they find. Caddy does not proxy for strangers, so nothing was relayed.",
+  "by": "claude"
+ },
+ {
+  "sig": "caddy|<who> sent OPTIONS to <path> (308) from <ip>",
+  "source": "caddy",
+  "category": "Web",
+  "title": "OPTIONS request redirected",
+  "what": "{who} asked which methods {path} allows (OPTIONS) and got a redirect (HTTP {status}).",
+  "why": "Browsers do this before cross-site calls; scanners do it to size up a server. A 308 reveals nothing.",
   "by": "claude"
  },
  {
@@ -248,7 +266,7 @@
   "category": "Web",
   "title": "The app crashed on a request",
   "what": "{who} sent a POST to {path} and got HTTP 500: the app hit an internal error.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -257,7 +275,7 @@
   "category": "Web",
   "title": "Caddy could not reach the app",
   "what": "{who} sent a POST to {path} and got HTTP 502: Caddy could not get a valid answer from the app behind it.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -266,7 +284,7 @@
   "category": "Web",
   "title": "The app was unavailable",
   "what": "{who} sent a POST to {path} and got HTTP 503: the app said it was unavailable or overloaded.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -275,7 +293,7 @@
   "category": "Web",
   "title": "The app took too long",
   "what": "{who} sent a POST to {path} and got HTTP 504: the app did not answer in time.",
-  "why": "A 5xx means the server or the app behind it failed to answer. One is noise; a run of them for real pages (not scanner paths) means the app is unwell. ALM shows these as errors so they stand out.",
+  "why": "One is noise. A run of them on real pages, not scanner paths, means the app behind Caddy is down or failing: check its log.",
   "by": "claude"
  },
  {
@@ -285,6 +303,15 @@
   "title": "Form or API submission",
   "what": "{who} sent a POST to {path} from {ip}, and it went through.",
   "why": "POST is how forms and APIs send data. A successful one is normal traffic. ALM shows non-GET requests separately from page views.",
+  "by": "claude"
+ },
+ {
+  "sig": "caddy|<who> sent SETROOTCERTIFICATE to <path> (308) from <ip>",
+  "source": "caddy",
+  "category": "Web",
+  "title": "Nonstandard request, redirected",
+  "what": "{ip} sent a made-up HTTP method, SETROOTCERTIFICATE, to {path}. Answered with a redirect.",
+  "why": "Not a real web method, so likely a scanner or exploit attempt aimed at some other product. A 308 means it never reached an app.",
   "by": "claude"
  },
  {
@@ -318,8 +345,8 @@
   "sig": "caddy|[WARNING] listen tcp :<n>: bind: address already in use - be sure to set the ACMEIssuer.ListenHost field; assum",
   "source": "caddy",
   "category": "Web",
-  "title": "Caddy could not bind port 80 for its own challenge",
-  "what": "Caddy warned that port 80 is already in use while it tried to answer a certificate challenge, and carried on assuming the other listener handles it.",
+  "title": "Port 80 busy during certificate check",
+  "what": "Caddy found port 80 already taken while answering a certificate challenge, and carried on.",
   "why": "Expected when Caddy itself already serves port 80. The challenge was answered anyway, so the renewal succeeded.",
   "by": "claude"
  },
@@ -329,7 +356,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -347,7 +374,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -356,7 +383,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -365,7 +392,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -378,12 +405,30 @@
   "by": "claude"
  },
  {
+  "sig": "caddy|http.log: server running",
+  "source": "caddy",
+  "category": "Web",
+  "title": "Web server listening",
+  "what": "Caddy started one of its HTTP servers.",
+  "why": "Expected at startup or after a config reload, once per server.",
+  "by": "claude"
+ },
+ {
+  "sig": "caddy|http: HTTP/<n> skipped because it requires TLS",
+  "source": "caddy",
+  "category": "Web",
+  "title": "Plain HTTP server skips HTTP/{n}",
+  "what": "A Caddy server without TLS did not enable HTTP/{n}, which needs encryption.",
+  "why": "Normal for the port 80 server that only redirects to HTTPS. Nothing to fix.",
+  "by": "claude"
+ },
+ {
   "sig": "caddy|http: done waiting on internal rate limiter",
   "source": "caddy",
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -392,7 +437,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -401,7 +446,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -410,7 +455,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -437,7 +482,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -446,7 +491,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -464,7 +509,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -482,7 +527,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -491,7 +536,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -500,7 +545,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -509,7 +554,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -518,7 +563,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -527,7 +572,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -554,7 +599,7 @@
   "category": "Web",
   "title": "Certificate renewal in progress",
   "what": "Caddy is renewing the HTTPS certificate for {subject}. This line is one step of the renewal.",
-  "why": "Renewal runs as a sequence: lock, ask the authority, prove control of the domain, download, swap in the new certificate, unlock. If it stops partway and an error follows, HTTPS for that name may break in time.",
+  "why": "One step of several. Only a worry if an error follows and the renewal never reports success: HTTPS would expire.",
   "by": "claude"
  },
  {
@@ -564,6 +609,51 @@
   "title": "Certificate store housekeeping",
   "what": "Caddy tidied its certificate storage.",
   "why": "A periodic background job. 'Too recently; skipping' just means it ran not long ago.",
+  "by": "claude"
+ },
+ {
+  "sig": "containerd|time=\"<ts>\" level=info msg=\"cleaning up after shim disconnected\" id=<hex> namespace=moby",
+  "source": "containerd",
+  "category": "System",
+  "title": "Cleaning up after a container",
+  "what": "containerd is removing what a stopped container's helper left behind.",
+  "why": "Routine teardown when a container stops. Worry only if nothing should have been stopping.",
+  "by": "claude"
+ },
+ {
+  "sig": "containerd|time=\"<ts>\" level=info msg=\"cleaning up dead shim\" id=<hex> namespace=moby",
+  "source": "containerd",
+  "category": "System",
+  "title": "Removing a finished helper",
+  "what": "containerd is clearing out a helper process that has ended.",
+  "why": "Routine teardown when a container stops. Worry only if nothing should have been stopping.",
+  "by": "claude"
+ },
+ {
+  "sig": "containerd|time=\"<ts>\" level=info msg=\"connecting to shim <hex>\" address=\"unix:///run/containerd/s/<hex>\" namespace=moby protocol=ttrpc version=<n>",
+  "source": "containerd",
+  "category": "System",
+  "title": "Container starting",
+  "what": "containerd connected to the helper process (shim) that will run a Docker container.",
+  "why": "Normal at boot or on a deploy. Unexpected repeats mean a container keeps restarting: check `docker ps`.",
+  "by": "claude"
+ },
+ {
+  "sig": "containerd|time=\"<ts>\" level=info msg=\"shim disconnected\" id=<hex> namespace=moby",
+  "source": "containerd",
+  "category": "System",
+  "title": "Container helper disconnected",
+  "what": "containerd lost contact with a stopped container's helper process.",
+  "why": "Routine teardown when a container stops. Worry only if nothing should have been stopping.",
+  "by": "claude"
+ },
+ {
+  "sig": "dbus-daemon|[system] Reloaded configuration",
+  "source": "dbus-daemon",
+  "category": "System",
+  "title": "Message bus reloaded",
+  "what": "D-Bus, which lets system services talk to each other, re-read its configuration.",
+  "why": "Routine after package installs and upgrades.",
   "by": "claude"
  },
  {
@@ -648,6 +738,15 @@
   "by": "claude"
  },
  {
+  "sig": "dockerd|time=\"<ts>\" level=info msg=\"stopping restart-manager\" container=<hex>",
+  "source": "dockerd",
+  "category": "System",
+  "title": "Docker stopping a container",
+  "what": "Docker turned off automatic restarting for a container it is shutting down.",
+  "why": "Part of a normal stop, reboot or deploy.",
+  "by": "claude"
+ },
+ {
   "sig": "f2b:sshd|ban <ip>",
   "source": "f2b:sshd",
   "category": "Fail2ban",
@@ -702,12 +801,138 @@
   "by": "claude"
  },
  {
+  "sig": "kernel|BIOS-e820: [mem <hex>-<hex>] reserved",
+  "source": "kernel",
+  "category": "System",
+  "title": "Firmware memory map",
+  "what": "Firmware reports the range {hex} to {hex2} as reserved, off limits to the system.",
+  "why": "Routine boot detail on a virtual machine. Its only real news is that the machine just rebooted.",
+  "by": "claude"
+ },
+ {
   "sig": "kernel|[UFW LIMIT BLOCK] IN=ens3 OUT= MAC=<mac>:<mac>:<n>:<n> SRC=<ip> DST=<ip> LEN=<n> TOS=<hex> PREC=<hex> TTL=<n> ID=<n> DF PROTO=TCP SPT=<n> DPT=<n> WINDOW=<n> RES",
   "source": "kernel",
   "category": "Firewall",
   "title": "Rate-limited connection refused",
   "what": "UFW's limit rule refused a connection because the same address opened too many new connections in a short time.",
   "why": "The limit rule on SSH slows down password-guessing bots before they reach sshd. It is the firewall's own brake, separate from fail2ban's bans.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|acpiphp: Slot [<n>] registered",
+  "source": "kernel",
+  "category": "System",
+  "title": "Hot-plug slot found",
+  "what": "During boot the kernel registered virtual PCI slot {n} as able to take devices while running.",
+  "why": "Routine boot noise on a virtual machine, one line per slot. Seeing these means the machine just rebooted.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|br-<hex>: port <n>(<veth>) entered blocking state",
+  "source": "kernel",
+  "category": "System",
+  "title": "Container port coming up",
+  "what": "Docker bridge port {n} ({veth}) is in the blocking state, its first step.",
+  "why": "Normal when a container starts, stops or restarts. Repeating with no deploy or reboot suggests a crash loop: check `docker ps`.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|br-<hex>: port <n>(<veth>) entered disabled state",
+  "source": "kernel",
+  "category": "System",
+  "title": "Container port disabled",
+  "what": "Docker bridge port {n} ({veth}) is switched off.",
+  "why": "Normal when a container starts, stops or restarts. Repeating with no deploy or reboot suggests a crash loop: check `docker ps`.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|br-<hex>: port <n>(<veth>) entered forwarding state",
+  "source": "kernel",
+  "category": "System",
+  "title": "Container port is passing traffic",
+  "what": "Docker bridge port {n} ({veth}) is now carrying traffic.",
+  "why": "Normal when a container starts, stops or restarts. Repeating with no deploy or reboot suggests a crash loop: check `docker ps`.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|kvm-clock: cpu <n>, msr <hex>, secondary cpu clock",
+  "source": "kernel",
+  "category": "System",
+  "title": "Virtual CPU clock set up",
+  "what": "CPU {n} was given the clock the virtualization host provides.",
+  "why": "Routine boot detail on a virtual machine. Its only real news is that the machine just rebooted.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|kvm-guest: stealtime: cpu <n>, msr <hex>",
+  "source": "kernel",
+  "category": "System",
+  "title": "Virtual CPU accounting set up",
+  "what": "CPU {n} will track time the host takes away from this virtual machine.",
+  "why": "Routine boot detail on a virtual machine. Its only real news is that the machine just rebooted.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|overlayfs: idmapped layers are currently not supported",
+  "source": "kernel",
+  "category": "System",
+  "title": "Container feature probe failed",
+  "what": "Something asked the kernel's overlay filesystem for ID-mapped layers, which this kernel lacks.",
+  "why": "Typically containerd testing what is available at startup, then using another way. Logged as error, normally harmless.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|pci <n>:<n>:<n>: [<n>:<n>] type <n> class <hex>",
+  "source": "kernel",
+  "category": "System",
+  "title": "Virtual device detected",
+  "what": "The kernel found a PCI device and logged its vendor, model and class numbers.",
+  "why": "Routine boot detail on a virtual machine. Its only real news is that the machine just rebooted.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|pci <n>:<n>:<n>: reg <hex>: [io <hex>-<hex>]",
+  "source": "kernel",
+  "category": "System",
+  "title": "Device I/O ports listed",
+  "what": "The kernel found the I/O port range a virtual PCI device uses.",
+  "why": "Routine boot detail on a virtual machine. Its only real news is that the machine just rebooted.",
+  "by": "claude"
+ },
+ {
+  "sig": "kernel|smpboot: CPU <n> Converting physical <n> to logical die <n>",
+  "source": "kernel",
+  "category": "System",
+  "title": "CPU brought online",
+  "what": "During boot the kernel numbered CPU {n} and its place in the processor layout.",
+  "why": "Routine boot detail on a virtual machine. Its only real news is that the machine just rebooted.",
+  "by": "claude"
+ },
+ {
+  "sig": "networkd-dispatcher|WARNING:Unknown index <n> seen, reloading interface list",
+  "source": "networkd-dispatcher",
+  "category": "System",
+  "title": "New network interface noticed",
+  "what": "networkd-dispatcher saw interface number {n} it had not listed yet, and re-read the list.",
+  "why": "Normal when Docker or Tailscale creates an interface. Harmless despite the word warning.",
+  "by": "claude"
+ },
+ {
+  "sig": "node|<n>:<n>:<n> [ERROR] [@astrojs/node] Error: Multi-level URL encoding is not allowed",
+  "source": "node",
+  "category": "Apps",
+  "title": "Web app rejected an encoded URL",
+  "what": "An Astro app refused a request whose path was percent-encoded more than once.",
+  "why": "Usually a scanner trying to slip past path filters, and the refusal is the defense working. Check Caddy's lines nearby.",
+  "by": "claude"
+ },
+ {
+  "sig": "python3|alm-collector: store <hex>, db <path>, <n> source(s)",
+  "source": "python3",
+  "category": "ALM",
+  "title": "ALM collector opened its record",
+  "what": "The collector started, using its database and following {n} source(s).",
+  "why": "Check the source count: fewer than you set up means a log is not being recorded.",
   "by": "claude"
  },
  {
@@ -752,7 +977,7 @@
   "category": "SSH",
   "title": "Real login",
   "what": "{user} logged in over SSH from {ip}, authenticating with a key.",
-  "why": "This is somebody or something actually getting in. Worth a glance if you do not recognise the address. ALM's own follower logs in this way to read myserver's logs, so many of these are ALM itself.",
+  "why": "Someone really got in. Check it if the address is unfamiliar. Many are ALM itself, logging in to read the logs.",
   "by": "claude"
  },
  {
@@ -795,9 +1020,9 @@
   "sig": "sshd|Connection closed by invalid user <user> <ip> port <n> [preauth]",
   "source": "sshd",
   "category": "SSH",
-  "title": "Login attempt as an account that does not exist",
+  "title": "Login attempt for a missing account",
   "what": "{ip} tried to log in as '{user}', which is not an account on this machine.",
-  "why": "Bots cycle through common names such as admin, test and ubuntu. The attempt fails by definition. Many of these from one address will get it banned by fail2ban.",
+  "why": "Bots cycle through names like admin, test and ubuntu. It cannot succeed. Repeats from one address get it banned by fail2ban.",
   "by": "claude"
  },
  {
@@ -831,9 +1056,9 @@
   "sig": "sshd|Connection reset by invalid user <user> <ip> port <n> [preauth]",
   "source": "sshd",
   "category": "SSH",
-  "title": "Login attempt as an account that does not exist",
+  "title": "Login attempt for a missing account",
   "what": "{ip} tried to log in as '{user}', which is not an account on this machine.",
-  "why": "Bots cycle through common names such as admin, test and ubuntu. The attempt fails by definition. Many of these from one address will get it banned by fail2ban.",
+  "why": "Bots cycle through names like admin, test and ubuntu. It cannot succeed. Repeats from one address get it banned by fail2ban.",
   "by": "claude"
  },
  {
@@ -858,9 +1083,9 @@
   "sig": "sshd|Disconnected from invalid user <user> <ip> port <n> [preauth]",
   "source": "sshd",
   "category": "SSH",
-  "title": "Login attempt as an account that does not exist",
+  "title": "Login attempt for a missing account",
   "what": "{ip} tried to log in as '{user}', which is not an account on this machine.",
-  "why": "Bots cycle through common names such as admin, test and ubuntu. The attempt fails by definition. Many of these from one address will get it banned by fail2ban.",
+  "why": "Bots cycle through names like admin, test and ubuntu. It cannot succeed. Repeats from one address get it banned by fail2ban.",
   "by": "claude"
  },
  {
@@ -885,9 +1110,9 @@
   "sig": "sshd|Invalid user <user> from <ip> port <n>",
   "source": "sshd",
   "category": "SSH",
-  "title": "Login attempt as an account that does not exist",
+  "title": "Login attempt for a missing account",
   "what": "{ip} tried to log in as '{user}', which is not an account on this machine.",
-  "why": "Bots cycle through common names such as admin, test and ubuntu. The attempt fails by definition. Many of these from one address will get it banned by fail2ban.",
+  "why": "Bots cycle through names like admin, test and ubuntu. It cannot succeed. Repeats from one address get it banned by fail2ban.",
   "by": "claude"
  },
  {
@@ -918,11 +1143,20 @@
   "by": "claude"
  },
  {
+  "sig": "sshd|Received disconnect from <ip> port <n>:<n>: Client disconnecting normally [preauth]",
+  "source": "sshd",
+  "category": "SSH",
+  "title": "Client left before logging in",
+  "what": "{ip} closed the connection politely without having logged in.",
+  "why": "Common for password guessers moving to the next try, and for scanners. Nothing got in.",
+  "by": "claude"
+ },
+ {
   "sig": "sshd|Received disconnect from <ip> port <n>:<n>: disconnected by user",
   "source": "sshd",
   "category": "SSH",
   "title": "Logged-in user disconnected",
-  "what": "{user}, a real logged-in account, disconnected from {ip}.",
+  "what": "A logged-in client at {ip} ended its SSH session.",
   "why": "The normal end of a legitimate session.",
   "by": "claude"
  },
@@ -1002,8 +1236,8 @@
   "sig": "sshd|error: kex_exchange_identification: Connection closed by remote host",
   "source": "sshd",
   "category": "SSH",
-  "title": "Connection opened and closed without a login",
-  "what": "{ip} opened an SSH connection and closed it without trying to log in.",
+  "title": "Connection dropped before login",
+  "what": "Someone opened an SSH connection and closed it without trying to log in.",
   "why": "Port scans and banner grabbing look like this. It is noise, not an attack in progress.",
   "by": "claude"
  },
@@ -1053,12 +1287,30 @@
   "by": "claude"
  },
  {
+  "sig": "sshd|error: kex_exchange_identification: client sent invalid protocol identifier \"MGLNDD_<ip>_<n>\"",
+  "source": "sshd",
+  "category": "SSH",
+  "title": "Internet scanner knocking",
+  "what": "A client sent a scanner's tag (MGLNDD, the target address and port) instead of an SSH greeting.",
+  "why": "A mass scanner mapping open ports. sshd hung up; nothing was exposed. Logged as error, but it is background noise.",
+  "by": "claude"
+ },
+ {
   "sig": "sshd|error: kex_exchange_identification: read: Connection reset by peer",
   "source": "sshd",
   "category": "SSH",
-  "title": "Connection opened and closed without a login",
-  "what": "{ip} opened an SSH connection and closed it without trying to log in.",
+  "title": "Connection dropped before login",
+  "what": "Someone opened an SSH connection and closed it without trying to log in.",
   "why": "Port scans and banner grabbing look like this. It is noise, not an attack in progress.",
+  "by": "claude"
+ },
+ {
+  "sig": "sshd|error: kex_protocol_error: type <n> seq <n> [preauth]",
+  "source": "sshd",
+  "category": "SSH",
+  "title": "SSH handshake out of order",
+  "what": "A client sent key-exchange message type {n} at the wrong point, before logging in.",
+  "why": "sshd rejects it. Usually a broken or probing client sending several in a row. A worry only if your own logins fail.",
   "by": "claude"
  },
  {
@@ -1075,7 +1327,7 @@
   "source": "sshd",
   "category": "SSH",
   "title": "Garbled SSH data",
-  "what": "sshd received a packet from {ip} that did not check out (bad padding or a failed integrity check) and dropped the connection.",
+  "what": "sshd got a packet with bad padding and dropped the connection.",
   "why": "A broken client, a scanner sending junk, or a connection tampered with in transit. Isolated ones are noise.",
   "by": "claude"
  },
@@ -1102,8 +1354,17 @@
   "source": "sshd",
   "category": "SSH",
   "title": "Garbled SSH data",
-  "what": "sshd received a packet from {ip} that did not check out (bad padding or a failed integrity check) and dropped the connection.",
+  "what": "sshd got a packet from {ip} with bad padding or a failed integrity check, and dropped the connection.",
   "why": "A broken client, a scanner sending junk, or a connection tampered with in transit. Isolated ones are noise.",
+  "by": "claude"
+ },
+ {
+  "sig": "sshd|userauth_pubkey: key type ssh-rsa not in PubkeyAcceptedAlgorithms [preauth]",
+  "source": "sshd",
+  "category": "SSH",
+  "title": "Old-style RSA key refused",
+  "what": "A client offered a key signed the old ssh-rsa (SHA-1) way, which this sshd no longer accepts.",
+  "why": "Usually scanners running old software. If one of your own clients cannot log in, update it or give it an ed25519 key.",
   "by": "claude"
  },
  {
@@ -1134,6 +1395,33 @@
   "by": "claude"
  },
  {
+  "sig": "sudo|pam_unix(sudo:session): session opened for user <user> by <by>(uid=<n>)",
+  "source": "sudo",
+  "category": "Admin",
+  "title": "sudo session opened",
+  "what": "{by} started a command with {user} privileges.",
+  "why": "Follows every sudo command; the line before it shows which. Check it if nobody was administering the machine.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd|/lib/systemd/system/snapd.service:<n>: Unknown key name 'RestartMode' in section 'Service', ignoring.",
+  "source": "systemd",
+  "category": "System",
+  "title": "snapd uses a newer systemd setting",
+  "what": "Line {n} of the snapd unit sets RestartMode, which this systemd version does not know. It is skipped.",
+  "why": "Harmless version mismatch between packages. It repeats on every reload. Nothing to fix.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd|Configuration file /run/systemd/system/netplan-ovs-cleanup.service is marked world-inaccessible. This has no effect as configuration data is accessible via APIs",
+  "source": "systemd",
+  "category": "System",
+  "title": "Harmless netplan permission warning",
+  "what": "systemd notes that a unit file generated by netplan is not readable by everyone.",
+  "why": "A known Ubuntu quirk with no effect. Marked warn, but there is nothing to fix.",
+  "by": "claude"
+ },
+ {
   "sig": "systemd|Finished Cleanup of Temporary Directories.",
   "source": "systemd",
   "category": "System",
@@ -1147,7 +1435,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1156,7 +1444,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1183,7 +1471,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1210,7 +1498,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1219,7 +1507,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1242,12 +1530,30 @@
   "by": "claude"
  },
  {
+  "sig": "systemd|Reloading.",
+  "source": "systemd",
+  "category": "System",
+  "title": "systemd re-reading its config",
+  "what": "systemd is reloading its unit files.",
+  "why": "Triggered by package installs, upgrades or `systemctl daemon-reload`. Routine unless nobody was changing anything.",
+  "by": "claude"
+ },
+ {
   "sig": "systemd|Started /usr/bin/tailscale update --yes.",
   "source": "systemd",
   "category": "Tailscale",
   "title": "Tailscale self-update",
   "what": "Tailscale checked for an update and ran its own updater.",
   "why": "tailscaled keeps itself current when auto-update is on. These lines are the run and its result.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd|Started ALM collector (keeps the record for ALM screens).",
+  "source": "systemd",
+  "category": "ALM",
+  "title": "ALM collector started",
+  "what": "The service that records this server's log for ALM is running.",
+  "why": "Expected after a reboot or redeploy. Starting over and over would mean it is crashing.",
   "by": "claude"
  },
  {
@@ -1282,7 +1588,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1291,7 +1597,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1318,7 +1624,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1345,7 +1651,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1354,8 +1660,17 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd|Stopped ALM collector (keeps the record for ALM screens).",
+  "source": "systemd",
+  "category": "ALM",
+  "title": "ALM collector stopped",
+  "what": "The service that records this server's log for ALM has stopped.",
+  "why": "Normal on reboot or redeploy. A started line should follow; if not, ALM screens get no new entries.",
   "by": "claude"
  },
  {
@@ -1368,6 +1683,15 @@
   "by": "claude"
  },
  {
+  "sig": "systemd|Stopping ALM collector (keeps the record for ALM screens)...",
+  "source": "systemd",
+  "category": "ALM",
+  "title": "ALM collector stopping",
+  "what": "The service that records this server's log for ALM is shutting down.",
+  "why": "Normal on reboot or redeploy. A started line should follow; if not, ALM screens get no new entries.",
+  "by": "claude"
+ },
+ {
   "sig": "systemd|Stopping Fail2Ban Service...",
   "source": "systemd",
   "category": "Fail2ban",
@@ -1377,11 +1701,29 @@
   "by": "claude"
  },
  {
+  "sig": "systemd|This usually indicates unclean termination of a previous run, or service implementation deficiencies.",
+  "source": "systemd",
+  "category": "System",
+  "title": "Note about a left-over process",
+  "what": "The second line of a warning that a service started while old processes of its own were still running.",
+  "why": "Read the line before it for the service. For containerd after a restart this is expected.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd|alm-collector.service: Failed to kill control group /user.slice/user-<n>.slice/user@<n>.service/app.slice/alm-collector.service, ignoring: Operation not permitt",
+  "source": "systemd",
+  "category": "ALM",
+  "title": "Collector cleanup warning",
+  "what": "While stopping the ALM collector, systemd was not permitted to kill its process group.",
+  "why": "Seen at shutdown or reboot and ignored by systemd. Only a concern if the collector fails to come back.",
+  "by": "claude"
+ },
+ {
   "sig": "systemd|apt-daily-upgrade.service: Consumed <n> CPU time.",
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1390,7 +1732,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1399,7 +1741,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1408,7 +1750,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1417,8 +1759,26 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd|containerd.service: Found left-over process <n> (containerd-shim) in control group while starting unit. Ignoring.",
+  "source": "systemd",
+  "category": "System",
+  "title": "Old container helper still running",
+  "what": "containerd is starting and found process {n}, a helper left from before.",
+  "why": "Expected when containerd restarts while containers keep running. Check `docker ps` if containers misbehave.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd|docker-<hex>.scope: Deactivated successfully.",
+  "source": "systemd",
+  "category": "System",
+  "title": "Container exited",
+  "what": "A Docker container's process group ended cleanly.",
+  "why": "Normal on stop, reboot or deploy. If unexpected, `docker ps -a` shows which exited and why.",
   "by": "claude"
  },
  {
@@ -1435,7 +1795,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1534,7 +1894,7 @@
   "source": "systemd",
   "category": "System",
   "title": "Daily package maintenance",
-  "what": "systemd ran one of Ubuntu's scheduled package housekeeping jobs (apt downloads, upgrades, news, ESM cache, update-notifier).",
+  "what": "One of Ubuntu's scheduled apt jobs: downloads, upgrades, news, ESM cache or update-notifier.",
   "why": "Ubuntu runs these daily from systemd timers. Starting, finishing and CPU-time lines belong to one run.",
   "by": "claude"
  },
@@ -1566,138 +1926,201 @@
   "by": "claude"
  },
  {
+  "sig": "systemd-networkd|<veth>: Gained IPv6LL",
+  "source": "systemd-networkd",
+  "category": "System",
+  "title": "Container link got a local address",
+  "what": "Virtual interface {veth} received its automatic IPv6 link-local address.",
+  "why": "Docker creates and removes these with containers. Routine on boot, deploy or restart; repeats otherwise suggest a crash loop.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd-networkd|<veth>: Gained carrier",
+  "source": "systemd-networkd",
+  "category": "System",
+  "title": "Container network link connected",
+  "what": "Virtual interface {veth} now has a live connection.",
+  "why": "Docker creates and removes these with containers. Routine on boot, deploy or restart; repeats otherwise suggest a crash loop.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd-networkd|<veth>: Link DOWN",
+  "source": "systemd-networkd",
+  "category": "System",
+  "title": "Container network link down",
+  "what": "Virtual interface {veth} was switched off.",
+  "why": "Docker creates and removes these with containers. Routine on boot, deploy or restart; repeats otherwise suggest a crash loop.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd-networkd|<veth>: Link UP",
+  "source": "systemd-networkd",
+  "category": "System",
+  "title": "Container network link up",
+  "what": "Virtual interface {veth}, a container's network cable, was switched on.",
+  "why": "Docker creates and removes these with containers. Routine on boot, deploy or restart; repeats otherwise suggest a crash loop.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd-networkd|<veth>: Lost carrier",
+  "source": "systemd-networkd",
+  "category": "System",
+  "title": "Container network link dropped",
+  "what": "Virtual interface {veth} lost its connection.",
+  "why": "Docker creates and removes these with containers. Routine on boot, deploy or restart; repeats otherwise suggest a crash loop.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd-timesyncd|Network configuration changed, trying to establish connection.",
+  "source": "systemd-timesyncd",
+  "category": "System",
+  "title": "Time sync reconnecting",
+  "what": "A network interface changed, so the clock service is reconnecting to its time server.",
+  "why": "Harmless. It comes in clusters at boot and whenever Docker creates or removes virtual interfaces.",
+  "by": "claude"
+ },
+ {
+  "sig": "systemd-udevd|Using default interface naming scheme 'v249'.",
+  "source": "systemd-udevd",
+  "category": "System",
+  "title": "Network naming scheme",
+  "what": "The device manager states which rules it uses to name network interfaces.",
+  "why": "Informational, printed when devices are processed at boot or after upgrades.",
+  "by": "claude"
+ },
+ {
   "sig": "tailscaled|REQ-<hex>",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|Received error: register request: http <n>: backend not found or not available; reqType=noise-register/machine-pubkey; saw <n>/<n>; tn=<n>",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|Received error: register request: unexpected end of JSON input",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"Received error: %v\")",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"Received error: %v\") (<n> dropped)",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"control: RegisterReq: onode=%v node=%v fup=%v nks=%v\")",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"control: RegisterReq: onode=%v node=%v fup=%v nks=%v\") (<n> dropped)",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"control: doLogin(regen=%v, hasUrl=%v)\")",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"control: doLogin(regen=%v, hasUrl=%v)\") (<n> dropped)",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"health(warnable=%s): error: %s\")",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|[RATELIMIT] format(\"health(warnable=%s): error: %s\") (<n> dropped)",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
-  "sig": "tailscaled|control: RegisterReq: onode=[mpbM4] node=[ItrPR] fup=true nks=false",
+  "sig": "tailscaled|control: RegisterReq: onode=[<key>] node=[<key>] fup=true nks=false",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale waiting for sign-in",
+  "what": "tailscaled is asking Tailscale whether this machine's sign-in has been completed yet.",
+  "why": "If it follows a login URL or NeedsLogin, someone must open that URL. Until then the machine is off your tailnet.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|control: doLogin(regen=false, hasUrl=true)",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|control: error decoding RegisterResponse with server key mkey:<hex> and machine key mkey:<hex>: unexpected end of JSON input",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
   "sig": "tailscaled|health(warnable=login-state): error: You are logged out. The last login error was: register request: http <n>: backend not found or not available; reqType=noise",
   "source": "tailscaled",
   "category": "Tailscale",
-  "title": "Could not reach the Tailscale control server",
-  "what": "tailscaled tried to register with Tailscale's control server and got an error (HTTP 502 or an empty reply). It also reports the node as logged out.",
-  "why": "A control-plane outage or a network blip. The machine's own services keep working. If it persists, the node needs `tailscale up` again.",
+  "title": "Tailscale is not signed in yet",
+  "what": "tailscaled is trying to register this machine with Tailscale and has not succeeded.",
+  "why": "Normal for a moment after a restart. If it keeps repeating, the machine is off your tailnet: check `tailscale status`.",
   "by": "claude"
  },
  {
@@ -1710,12 +2133,39 @@
   "by": "claude"
  },
  {
+  "sig": "tailscaled|logtail: upload succeeded after <n> failures and <n>",
+  "source": "tailscaled",
+  "category": "Tailscale",
+  "title": "Tailscale log upload recovered",
+  "what": "tailscaled sent its diagnostic logs to Tailscale after {n} failed tries over {n2}.",
+  "why": "Harmless: a brief hiccup reaching Tailscale's log service. Your connections do not depend on it.",
+  "by": "claude"
+ },
+ {
   "sig": "tailscaled|logtail: upload: log upload of <n> bytes compressed failed: Post \"https://log.tailscale.com/c/tailnode.log.tailscale.io/<hex>\": EOF",
   "source": "tailscaled",
   "category": "Tailscale",
   "title": "Tailscale log upload",
   "what": "tailscaled tried to upload its own logs to Tailscale and either failed or succeeded after earlier failures.",
   "why": "Tracks the same connectivity trouble as the control-server errors. Not about your data.",
+  "by": "claude"
+ },
+ {
+  "sig": "tailscaled|monitor: RTM_NEWROUTE: src=<ip>/<n>, dst=<ip>/<n>, gw=, outif=<n>, table=<n>",
+  "source": "tailscaled",
+  "category": "Tailscale",
+  "title": "Network route added",
+  "what": "tailscaled noticed a new route to {ip2}/{n2} on interface {n3}.",
+  "why": "Informational. Typical when Docker brings up a network at boot or when a container starts.",
+  "by": "claude"
+ },
+ {
+  "sig": "tailscaled|monitor: ip rule deleted: {Family:<n> DstLength:<n> SrcLength:<n> Tos:<n> Table:<n> Protocol:<n> Scope:<n> Type:<n> Flags:<n> Attributes:{Dst:<nil> Src:<nil> Ga",
+  "source": "tailscaled",
+  "category": "Tailscale",
+  "title": "Routing rule removed",
+  "what": "tailscaled noticed a Linux routing rule being deleted.",
+  "why": "Happens when networking or Tailscale restarts, and it puts its own rules back. Investigate only if the tailnet stops working.",
   "by": "claude"
  },
  {
@@ -1737,11 +2187,29 @@
   "by": "claude"
  },
  {
+  "sig": "tailscaled|router: portUpdate(port=<n>, network=udp4)",
+  "source": "tailscaled",
+  "category": "Tailscale",
+  "title": "Tailscale port set (IPv4)",
+  "what": "tailscaled recorded that it listens for peers on IPv4 UDP port {n}.",
+  "why": "Normal after start or a network change. It affects only how peers connect directly.",
+  "by": "claude"
+ },
+ {
+  "sig": "tailscaled|router: portUpdate(port=<n>, network=udp6)",
+  "source": "tailscaled",
+  "category": "Tailscale",
+  "title": "Tailscale port set (IPv6)",
+  "what": "tailscaled recorded that it listens for peers on IPv6 UDP port {n}.",
+  "why": "Normal after start or a network change. It affects only how peers connect directly.",
+  "by": "claude"
+ },
+ {
   "sig": "ufw|block <n> <ip>",
   "source": "ufw",
   "category": "Firewall",
   "title": "Blocked packet, IP protocol {n}",
-  "what": "UFW dropped a packet from {ip} that is neither TCP nor UDP (IP protocol number {n}; 1 is ICMP, the protocol behind ping).",
+  "what": "UFW dropped a packet from {ip} that is neither TCP nor UDP (IP protocol {n}; 1 is ping's ICMP).",
   "why": "The firewall is not answering these. Occasional ones are normal network chatter or scans.",
   "by": "claude"
  },
@@ -1750,8 +2218,8 @@
   "source": "ufw",
   "category": "Firewall",
   "title": "Blocked TCP connection to port {n}",
-  "what": "UFW, the firewall on myserver, dropped an unsolicited TCP connection attempt from {ip} to port {n}.",
-  "why": "UFW logs every packet it blocks. Scanners across the internet probe ports around the clock, so a steady trickle is background noise. Eight or more from one address inside a minute is a port scan, and ALM raises its own error for that.",
+  "what": "UFW, the firewall, dropped an unsolicited TCP connection from {ip} to port {n}.",
+  "why": "Background noise: scanners probe ports all day and nothing got through. ALM raises its own error when one address does it in a burst.",
   "by": "claude"
  },
  {
