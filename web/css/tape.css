@@ -99,7 +99,20 @@ body.taping #cm .banks{ max-height:calc(100vh - var(--tape-h) - 112px); }
   pointer-events:none; }
 #tape .tp-marks, #tape .tp-cueline{ display:flex; align-items:center; gap:6px; min-height:30px; overflow:hidden; }
 #tape .tp-marks > .lg, #tape .tp-cueline > .lg{ width:44px; flex:none; }
-#tape .tp-marks .keys{ display:flex; gap:5px; overflow:hidden; }
+/* the reel: every mark in a row longer than its window, slid by tape.js; the line is where the window stands */
+#tape .tp-strip{ position:relative; flex:1; min-width:0; overflow:clip; padding:5px 0; touch-action:none; cursor:grab; }
+#tape .tp-strip .keys{ position:relative; display:flex; gap:5px; width:max-content; }
+#tape .tp-strip .keys > .lg{ line-height:30px; }
+/* two short ticks above and below the keys: the line never crosses their text */
+#tape .tp-anchor{ position:absolute; top:0; bottom:0; width:2px; pointer-events:none;
+  background:linear-gradient(var(--chassis) 0 4px, transparent 4px calc(100% - 4px), var(--chassis) calc(100% - 4px)); }
+#tape .tp-anchor[hidden]{ display:none; }
+#tape .key.mark{ flex:none; }
+/* inside the window: a lit border and a cream time; the others keep the normal key (never dimmed, DESIGN 4.10) */
+#tape .key.mark.in{ border-color:var(--chassis); }
+#tape .key.mark.in .t{ color:var(--accent-catch); }
+#tape .key.mark.hot{ border-color:var(--accent-catch); box-shadow:0 0 6px rgba(244,230,196,0.45); }
+#tape .tp-rail .notch.hot{ z-index:2; transform:scale(1.7); transform-origin:50% 8px; }
 #tape .key.mark{ text-transform:none; letter-spacing:0.04em; white-space:nowrap; }
 #tape .key.mark .t{ color:var(--t-value); margin-right:6px; font-family:'JetBrains Mono',monospace; }
 #tape .key.mark .ty{ text-transform:uppercase; letter-spacing:0.12em; margin-right:6px; color:var(--t-legend); }

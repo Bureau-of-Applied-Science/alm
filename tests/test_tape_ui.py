@@ -28,6 +28,10 @@ def server(tmp_path):
                     {"ip": "198.51.100.7", "n": 9}))
     rows.append(Row(now - 3 * 3600, "warn", "alm", "no data for 40m", "alm", "app", "alm:gap",
                     {"from": int(now - 3 * 3600 - 2400), "to": int(now - 3 * 3600)}))
+    for i in range(12):                                              # overflows the reel; one pair at the same instant
+        rows.append(Row(now - DAY + 1800 + i * 7000, "error", "alm", f"198.51.100.{20 + i} hit us 9x in 60s (sshd)",
+                        "alm", "app", "alm:burst", {"ip": f"198.51.100.{20 + i}", "n": 9}))
+    rows.append(Row(now - 5 * 3600, "warn", "desk", "input after 2h quiet", "desk", "app", "desk:input", {"how": "x"}))
     h.add_many(rows)
     h.close()
     s = Server(tmp_path, db=db).start()
@@ -145,7 +149,7 @@ def test_tapping_inside_a_playback_seeks_and_marks_play(server, browser):
     time.sleep(0.6)
     open_tape(pg)
     pg.wait_for_selector('#tpMarks [data-t]')
-    pg.locator('#tpMarks .key.mark', has_text="Burst").first.click()     # a mark plays around its moment
+    pg.locator('#tpMarks .key.mark', has_text="Burst").last.click()      # a mark plays around its moment
     pg.wait_for_function("document.getElementById('tpMode').textContent.toLowerCase().startsWith('playing')")
     pb = state(server)["playback"]
     assert pb["kind"] == "landmark"
@@ -246,6 +250,8 @@ def test_the_tape_meets_the_legibility_floor(server, browser, glass, tmp_path, m
     pg.mouse.click(x, y)
     time.sleep(0.4)
     assert bad() == []                                                   # a cue set
+    pg.locator("#tpMarks .key.mark").last.hover()
+    assert bad() == []                                                   # a mark lit from the reel
     pg.click("#tpPlayKey")
     pg.wait_for_function("document.getElementById('tpMode').textContent.toLowerCase().startsWith('playing')")
     assert bad() == []                                                   # playing
@@ -269,3 +275,139 @@ def test_the_module_stays_on_the_glass_above_the_tape(server, browser, size):
     pg.wait_for_selector("#tape[hidden]", state="attached")
     pg.keyboard.press("m")
     pg.wait_for_selector('#cm [data-bank="link"]', state="visible")
+
+
+# ---- the marks reel (docs/spec/P8d-marks.md) ------------------------------------------------------------------
+KEYS = "#tpMarks .key.mark"
+PLAYING = "document.getElementById('tpMode').textContent.toLowerCase().startsWith('playing')"
+REEL = """() => { const s = document.getElementById('tpStrip').getBoundingClientRect();
+  return [...document.querySelectorAll('#tpMarks .key.mark')].map(k => { const b = k.getBoundingClientRect();
+    return { key: k.dataset.key, left: b.left - s.left, right: b.right - s.left, width: s.width,
+             lit: k.classList.contains('in') }; }); }"""
+
+
+def open_reel(server, browser):
+    pg = page_for(browser, server.url)
+    time.sleep(0.6)
+    open_tape(pg)
+    pg.wait_for_function(f"document.querySelectorAll('{KEYS}').length >= 14", timeout=8000)
+    time.sleep(0.3)
+    return pg
+
+
+def drag(pg, x, y, dx, release=True):
+    pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + dx, y, steps=8)
+    if release:
+        pg.mouse.up()
+    time.sleep(0.4)
+
+
+def centre(pg, sel):
+    b = pg.locator(sel).bounding_box()
+    return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+
+
+def test_mark_forward_twice_visits_two_marks(server, browser):
+    pg = open_reel(server, browser)
+    pg.click('#tape [data-zoom="2"]')
+    pg.locator(KEYS).nth(-4).click()
+    pg.wait_for_function(PLAYING)
+    first = state(server)["playback"]["from"]
+    pg.click('#tape [data-tp="next"]')
+    time.sleep(0.6)
+    second = state(server)["playback"]["from"]
+    pg.click('#tape [data-tp="next"]')
+    time.sleep(0.6)
+    assert first < second < state(server)["playback"]["from"]
+    pg.click('#tape [data-tp="prev"]')
+    time.sleep(0.6)
+    assert state(server)["playback"]["from"] == pytest.approx(second, abs=2)
+    assert pg.errors == []
+
+
+def test_the_reel_holds_every_mark_but_desk_and_ignores_the_pointer(server, browser):
+    pg = open_reel(server, browser)
+    assert pg.locator(KEYS).count() == 14                                  # 13 bursts and the gap
+    assert pg.locator("#tpMarks", has_text="Desk").count() == 0
+    reel = pg.evaluate(REEL)
+    assert abs(reel[-1]["right"] - reel[-1]["width"]) < 2                  # at now, the newest is flush right
+    assert all(k["lit"] for k in reel)                                     # 24H holds the whole record
+    for frac in (0.1, 0.5, 0.9):
+        pg.mouse.move(*tracks_point(pg, frac))
+        time.sleep(0.15)
+        assert pg.evaluate(REEL) == reel
+    assert pg.errors == []
+
+
+def test_the_reel_moves_with_the_frame_before_release_and_reaches_both_ends(server, browser):
+    pg = open_reel(server, browser)
+    pg.click('#tape [data-zoom="3"]')                                      # 6H of a day
+    time.sleep(0.6)
+    before = pg.evaluate(REEL)
+    assert not before[0]["lit"] and before[-3]["lit"]
+    x, y = centre(pg, "#tpFrame")
+    drag(pg, x, y, -300, release=False)
+    middle = pg.evaluate(REEL)
+    assert middle[0]["left"] > before[0]["left"] + 100                     # moved while still held
+    pg.mouse.up()
+    time.sleep(0.4)
+    x, y = centre(pg, "#tpFrame")
+    drag(pg, x, y, -2000)
+    pg.wait_for_function("document.querySelector('#tpMarks .key.mark').classList.contains('in')", timeout=4000)
+    oldest = pg.evaluate(REEL)
+    assert abs(oldest[0]["left"]) < 2 and oldest[0]["lit"] and not oldest[-1]["lit"]
+    assert pg.errors == []
+
+
+def test_swiping_the_reel_moves_the_window_and_plays_nothing(server, browser):
+    pg = open_reel(server, browser)
+    pg.click('#tape [data-zoom="3"]')
+    time.sleep(0.6)
+    frame = pg.locator("#tpFrame").bounding_box()["x"]
+    before = pg.evaluate(REEL)
+    x, y = centre(pg, "#tpMarks .key.mark >> nth=-2")                       # a swipe that starts on a key
+    drag(pg, x, y, 400)
+    after = pg.evaluate(REEL)
+    assert after[-1]["left"] == pytest.approx(before[-1]["left"] + 400, abs=12)   # the reel stays under the finger
+    assert pg.locator("#tpFrame").bounding_box()["x"] < frame - 50
+    assert state(server)["playback"] is None and state(server)["cue"] is None
+    pg.mouse.move(x, y); pg.mouse.wheel(-600, 0)
+    time.sleep(0.4)
+    assert pg.evaluate(REEL)[-1]["left"] > after[-1]["left"] + 100
+    assert pg.errors == []
+
+
+def test_a_key_and_its_notch_light_each_other(server, browser):
+    pg = open_reel(server, browser)
+    key = pg.locator(KEYS).nth(-3)
+    k = key.get_attribute("data-key")
+    key.hover()
+    assert pg.locator(f'#tpRail .notch.hot[data-key="{k}"]').count() == 1 and pg.locator("#tpRail .hot").count() == 1
+    pg.locator("#tpRail .notch").nth(2).hover()
+    other = pg.locator("#tpRail .notch").nth(2).get_attribute("data-key")
+    assert pg.locator(f'{KEYS}.hot[data-key="{other}"]').count() == 1 and pg.locator("#tpMarks .hot").count() == 1
+    assert pg.errors == []
+
+
+def test_with_the_whole_record_in_view_a_swipe_scrolls_the_reel_alone(server, browser):
+    pg = open_reel(server, browser)                                        # 24H of a day
+    before, frame = pg.evaluate(REEL), pg.locator("#tpFrame").bounding_box()
+    x, y = centre(pg, "#tpMarks .key.mark >> nth=-2")
+    drag(pg, x, y, 300)
+    after = pg.evaluate(REEL)
+    assert after[-1]["left"] == pytest.approx(before[-1]["left"] + 300, abs=12)
+    still = pg.locator("#tpFrame").bounding_box()                           # now moves on: a fraction of a pixel
+    assert still["x"] == pytest.approx(frame["x"], abs=2) and still["width"] == pytest.approx(frame["width"], abs=2)
+    assert pg.locator("#tpAnchor").is_hidden()
+    assert pg.errors == []
+
+
+def test_trace_marks_come_and_go_with_the_trace(server, browser):
+    pg = open_reel(server, browser)
+    traced = pg.locator("#tpMarks .key.mark", has_text="Trace")
+    act(server, action="trace", field="ip", value="198.51.100.22")
+    pg.wait_for_function(f"document.querySelectorAll('{KEYS}').length === 15", timeout=8000)
+    assert traced.count() == 1                                             # seen once: first is last
+    act(server, action="trace_clear")
+    pg.wait_for_function(f"document.querySelectorAll('{KEYS}').length === 14", timeout=8000)
+    assert traced.count() == 0 and pg.errors == []

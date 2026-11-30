@@ -13,7 +13,8 @@ const KIND_LEGEND = { window: 'Playing', range: 'Playing', landmark: 'Playing', 
 
 const tape = $('tape'), canvas = $('tpCanvas'), tracksEl = $('tpTracks');
 const T = { zoom: 2, custom: false, view: null, atNow: true, follow: true, data: null, cursor: null, speed: '1', qid: 0,
-            drag: null, dropped: null, marks: [], traceMarks: [], mid: 0, traceDirty: false, linkSig: '', sought: null, lastTap: null, lensSig: '', traceSig: '', over: null, oqid: 0 };
+            drag: null, dropped: null, marks: [], traceMarks: [], mid: 0, traceDirty: false, linkSig: '',
+            oldest: null, picked: null, hot: null, reelAt: 0, swiped: false, swipedFree: false, put: null, passed: '', sought: null, lastTap: null, lensSig: '', traceSig: '', over: null, oqid: 0 };
 const WEEK = 7 * 86400, OVER_PX = 3;
 
 // ---------- time and place ----------
@@ -77,6 +78,7 @@ export function setTape(on){
     if (!T.view) setZoom(T.zoom, null, true);
     if (S.pb) followHead(true);
     T.traceDirty = true;
+    T.swipedFree = false;
     query();
     queryOverview();
     queryMarks();
@@ -122,6 +124,7 @@ function pan(frac){
 let queryTimer = 0;
 export function query(){
   if (!isOpen() || !T.view) return;
+  placeReel();                                 // the reel needs no query: it moves in the same event as the view
   clearTimeout(queryTimer);
   queryTimer = setTimeout(() => {
     if (T.atNow){ const w = span(); T.view = { from: now() - w, to: now() }; }
@@ -153,6 +156,7 @@ function queryMarks(){
 export function receiveMarks(msg){
   if (msg.id !== T.mid) return;
   T.marks = msg.marks;
+  T.oldest = msg.oldest;
   if (msg.trace_marks !== null){ T.traceMarks = msg.trace_marks; T.traceDirty = false; }
   draw();
   render();
@@ -409,18 +413,129 @@ function renderBox(){
       <div class="row">to <b>${T.atNow ? 'now' : plain(T.view.to)}</b></div>${muted}`;
   }
 }
-function nearestMarks(){
-  const at = S.pb ? vnow() : T.cursor ?? (S.cue ? S.cue.in : T.view.to);
-  return reelMarks().sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at)).slice(0, 5).sort((a, b) => a.t - b.t);
-}
 const TYPE_LEGEND = { burst: 'Burst', gap: 'No data', lost: 'Lost', back: 'Back', stale: 'Stale', fresh: 'Fresh', silent: 'Silent',
                       link: 'Link', desk: 'Desk', error: 'Error', trace: 'Trace' };
 function renderMarks(){
-  const marks = nearestMarks();
-  $('tpMarks').innerHTML = marks.length ? marks.map(m =>
-    `<button class="key mark" data-t="${m.t}"><span class="t">${plain(m.t)}</span><span class="ty ${m.type}">${TYPE_LEGEND[m.type] || m.type}${m.n > 1 ? ' x' + m.n : ''}</span>${esc(String(m.detail).slice(0, 28))}</button>`).join('')
-    : '<span class="lg">None in view</span>';
+  const marks = reelMarks();
+  keyed($('tpMarks'), marks, (el, m) => {
+    el.dataset.t = m.t;
+    const html = `<span class="t">${plain(m.t)}</span><span class="ty ${m.type}">${TYPE_LEGEND[m.type] || m.type}${m.n > 1 ? ' x' + m.n : ''}</span>${esc(String(m.detail).slice(0, 28))}`;
+    if (el.dressed !== html){ el.dressed = html; el.className = 'key mark'; el.innerHTML = html; }
+  });
+  if (!marks.length) $('tpMarks').innerHTML = '<span class="lg">None in the record</span>';
+  placeReel();
+  lightHot();
 }
+
+// ---------- the reel: every mark in time order, sliding with the window (docs/spec/P8d-marks.md 4.2) ----------
+const strip = $('tpStrip'), reel = $('tpMarks'), anchorLine = $('tpAnchor');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const FREE = 0.05;                              // a view within this much of the whole record has nowhere to go
+function reelGeometry(){
+  const keys = [...reel.querySelectorAll(':scope > [data-key]')];
+  if (!keys.length || !T.view || T.oldest === null) return null;
+  const lo = T.oldest, n = now(), total = reel.scrollWidth, W = strip.clientWidth;
+  // (time, place in the reel): both ends of the record and each key's centre, rising in both
+  const pts = [[lo, 0]];
+  keys.forEach(k => pts.push([clamp(Number(k.dataset.t), lo, n), k.offsetLeft + k.offsetWidth / 2]));
+  pts.push([n, total]);
+  return { keys, pts, lo, n, total, W, max: Math.max(0, total - W), free: n - lo - span() <= FREE * span() };
+}
+// linear between neighbours; from = 0 reads time to place, 1 place to time
+function along(pts, v, from){
+  const to = 1 - from;
+  let i = 1;
+  while (i < pts.length - 1 && pts[i][from] < v) i++;
+  const a = pts[i - 1], b = pts[i], d = b[from] - a[from];
+  return d > 0 ? a[to] + (clamp(v, a[from], b[from]) - a[from]) / d * (b[to] - a[to]) : a[to];
+}
+// the window's anchor: the oldest end of the record with the window there, now with the window at now
+function windowAnchor(g){
+  if (T.atNow) return g.n;
+  return clamp(g.lo + (T.view.from - g.lo) * (g.n - g.lo) / (g.n - g.lo - span()), g.lo, g.n);
+}
+// while playing and following: the last mark the head has passed (a mark just picked counts as reached)
+function headMark(g){
+  const picked = pickedNow(), at = Math.max(vnow(), picked ? picked.t : -Infinity);
+  let i = 0;
+  while (i < g.keys.length - 1 && Number(g.keys[i + 1].dataset.t) <= at) i++;
+  return i;
+}
+function placeReel(){
+  if (!isOpen()) return;
+  const g = reelGeometry();
+  if (!g){ reel.style.transform = ''; anchorLine.hidden = true; return; }
+  let offset, line = null;
+  if (S.pb && T.follow){                        // stepped: it moves when the head passes a mark, never glides
+    const i = headMark(g);
+    offset = clamp(g.pts[i + 1][1] - g.W / 2, 0, g.max);
+    line = g.pts[i + 1][1] - offset;
+  } else if (g.free){
+    offset = T.reelAt = clamp(T.swipedFree ? T.reelAt : g.max, 0, g.max);
+  } else if (T.put && T.put.from === T.view.from){
+    // just swiped: it stays under the finger (marks at the same instant share a time but not a place)
+    offset = clamp(T.put.offset, 0, g.max);
+    line = offset * g.total / g.max - offset;
+  } else {
+    // the line stands as far across the row as the anchor is along the reel, so it only ever moves one way
+    const place = along(g.pts, windowAnchor(g), 0);
+    offset = g.max ? place * g.max / g.total : 0;
+    line = place - offset;
+  }
+  reel.style.transform = `translateX(${-offset}px)`;
+  reel.dataset.offset = offset;
+  anchorLine.hidden = line === null;
+  if (line !== null) anchorLine.style.left = clamp(line, 0, g.W - 2) + 'px';
+  g.keys.forEach(k => { const t = Number(k.dataset.t); k.classList.toggle('in', t >= T.view.from && t <= T.view.to + 1); });
+}
+// a swipe puts the reel at `offset` and brings the window with it
+function scrollReel(offset){
+  const g = reelGeometry();
+  if (!g || !g.max) return;
+  offset = clamp(offset, 0, g.max);
+  T.follow = false;
+  if (g.free){ T.reelAt = offset; T.swipedFree = true; }
+  else {
+    const w = span(), at = along(g.pts, offset * g.total / g.max, 1);
+    const from = g.lo + (at - g.lo) * (g.n - g.lo - w) / (g.n - g.lo);
+    T.view = { from, to: from + w };
+    clampView();
+    T.put = { from: T.view.from, offset };
+  }
+  placeFrame(); draw(); render();
+}
+let swipe = null;
+strip.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  T.swiped = false;
+  swipe = { x: e.clientX, offset: Number(reel.dataset.offset) || 0, moved: false };
+});
+strip.addEventListener('pointermove', (e) => {
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x;
+  if (!swipe.moved){
+    if (Math.abs(dx) <= 5) return;
+    swipe.moved = T.swiped = true;              // from here it is a swipe: the key under the finger never plays
+    strip.setPointerCapture(e.pointerId);
+  }
+  scrollReel(swipe.offset - dx);
+});
+const swipeEnd = () => { if (swipe && swipe.moved) query(); swipe = null; };
+strip.addEventListener('pointerup', swipeEnd);
+strip.addEventListener('pointercancel', swipeEnd);
+strip.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  scrollReel((Number(reel.dataset.offset) || 0) + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY));
+  query();
+}, { passive: false });
+// pointing at a key lights its notch on the rail, and the other way round
+function lightHot(){
+  tape.querySelectorAll('#tpRail [data-key], #tpMarks [data-key]').forEach(el => el.classList.toggle('hot', el.dataset.key === T.hot));
+}
+[$('tpRail'), strip].forEach(box => {
+  box.addEventListener('pointerover', (e) => { const el = e.target.closest('[data-key]'); T.hot = el ? el.dataset.key : null; lightHot(); });
+  box.addEventListener('pointerleave', () => { T.hot = null; lightHot(); });
+});
 
 // ---------- go to a date and time ----------
 const when = $('tpWhen'), goKey = tape.querySelector('[data-tp="go"]');
@@ -455,7 +570,17 @@ when.addEventListener('keydown', (e) => {
 const skipQuiet = () => (S.prefsState || {}).skip_quiet !== false;
 
 // ---------- actions ----------
-const playLandmark = (t) => send({ action: 'landmark_play', t, span: CUE_LEN[T.zoom] });
+// the mark last played: stepping starts from it while the playback is still its own (the head starts before it)
+function pickedNow(){
+  const p = T.picked, pb = S.pb;
+  if (!p) return null;
+  return held(p) || (pb && pb.kind === 'landmark' && p.t >= pb.v_start && p.t <= pb.v_end) ? p : null;
+}
+function playMark(m){
+  T.picked = { key: m.key, t: m.t, at: performance.now() };
+  T.follow = true;
+  send({ action: 'landmark_play', t: m.t, span: CUE_LEN[T.zoom] });
+}
 function cueAround(t){
   const half = CUE_LEN[T.zoom] / 2, n = now();
   let a = t - half, b = t + half;
@@ -468,10 +593,14 @@ function playCue(){
   send({ action: 'playback', from: S.cue.in, to: cueOut(), speed: T.speed === 'real' && w > REAL_MAX ? '1' : T.speed });
 }
 function stepMark(dir){
-  const at = S.pb ? vnow() : T.cursor ?? T.view.to;
-  const list = reelMarks();
-  const m = dir > 0 ? list.find(x => x.t > at + 1) : [...list].reverse().find(x => x.t < at - 1);
-  if (m) playLandmark(m.t);
+  const list = reelMarks(), picked = pickedNow(), i = picked ? list.findIndex(m => m.key === picked.key) : -1;
+  let m;
+  if (i >= 0) m = list[i + dir];
+  else {
+    const g = reelGeometry(), at = S.pb ? vnow() : g ? windowAnchor(g) : T.view.to;
+    m = dir > 0 ? list.find(x => x.t > at + 1) : [...list].reverse().find(x => x.t < at - 1);
+  }
+  if (m) playMark(m);
 }
 function setSpeed(sp){
   if (S.pb){ send({ action: 'playback_speed', speed: sp }); return; }
@@ -498,8 +627,11 @@ tape.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   if (b.dataset.zoom !== undefined) setZoom(Number(b.dataset.zoom), S.pb ? vnow() : T.cursor);
   else if (b.dataset.speed) setSpeed(b.dataset.speed);
-  else if (b.dataset.t) playLandmark(Number(b.dataset.t));
-  else if (b.dataset.key){ const m = allMarks().find(x => x.key === b.dataset.key); if (m) playLandmark(m.t); }
+  else if (b.dataset.key){
+    if (T.swiped && b.closest('#tpStrip')){ T.swiped = false; return; }
+    const m = allMarks().find(x => x.key === b.dataset.key);
+    if (m) playMark(m);
+  }
   else if (b.dataset.tp === 'live') live();
   else if (b.dataset.tp === 'close') setTape(false);
   else if (b.dataset.tp === 'goto') openGoto();
@@ -516,7 +648,7 @@ const localX = (e) => e.clientX - tracksEl.getBoundingClientRect().left;
 const snap = (t) => { const d = T.data; return d ? d.from + Math.round((t - d.from) / d.slice) * d.slice : t; };
 tracksEl.addEventListener('pointermove', (e) => {
   const x = localX(e), t = tOf(x);
-  if (!T.drag){ T.cursor = t; $('tpCursor').hidden = false; $('tpCursor').style.left = x + 'px'; renderBox(); renderMarks(); return; }
+  if (!T.drag){ T.cursor = t; $('tpCursor').hidden = false; $('tpCursor').style.left = x + 'px'; renderBox(); return; }
   const dr = T.drag;
   dr.moved = dr.moved || Math.abs(e.clientX - dr.x0) > 5;
   if (!dr.moved) return;
@@ -528,7 +660,7 @@ tracksEl.addEventListener('pointermove', (e) => {
   } else if (dr.what === 'head'){ dr.seek = Math.max(S.pb.v_start, Math.min(S.pb.v_end, t)); $('tpHead').style.left = xOf(dr.seek) + 'px'; }
   renderCue();
 });
-tracksEl.addEventListener('pointerleave', () => { if (!T.drag){ T.cursor = null; $('tpCursor').hidden = true; renderBox(); renderMarks(); } });
+tracksEl.addEventListener('pointerleave', () => { if (!T.drag){ T.cursor = null; $('tpCursor').hidden = true; renderBox(); } });
 tracksEl.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   const handle = e.target.closest('[data-handle]'), head = e.target.closest('#tpHead');
@@ -592,6 +724,10 @@ function tick(){
   if (pb && T.view){
     if (T.follow) followHead(false);
     if (!(T.drag && T.drag.what === 'head') && !(held(T.sought) && T.sought.pb === pb)) head.style.left = xOf(vnow()) + 'px';
+    if (T.follow){
+      const g = T.oldest === null ? null : reelGeometry(), passed = g ? String(headMark(g)) : '';
+      if (passed !== T.passed){ T.passed = passed; placeReel(); }
+    }
     const ht = $('tpHeadTime');
     if (ht) ht.innerHTML = stamp(vnow());
     const ff = pb.skip && performance.now() - pb.skip.at < 2500 ? pb.skip : null;

@@ -58,18 +58,23 @@ The page asks on opening the tape, then with the existing 20 s refresh, on a lin
   a press is never lost to a refresh.
 - **Mapping.** With `lo` the record's start, `R` the length from `lo` to now and `S` the view's span, the
   **anchor** is `a = lo + (from - lo) * R / (R - S)`. It runs from `lo` (window at the oldest end) to now (window
-  at the newest end) and always lies inside the view. A thin chassis-amber line stands on the row at the fraction
-  `(a - lo) / R` of its width.
-- The anchor's place in the reel is interpolated linearly between the centres of the two neighbouring keys. The
-  reel is offset to put that place on the line, then clamped so it never shows blank space past either end.
+  at the newest end) and always lies inside the view.
+- The anchor's place `p` in the reel is interpolated linearly between the centres of the two neighbouring keys,
+  with `lo` and now at the reel's two ends. With `W` the row's width and `T` the reel's, the offset is
+  `p * (T - W) / T` and a short chassis-amber tick above and below the keys stands at `p` less the offset. So
+  the line moves across the row in step with the reel's own length, the reel only ever moves one way and neither
+  end shows blank space. (A line placed by time instead would drag the reel backwards through quiet days.)
 - A key whose mark is inside the view gets a lit border and cream time. Others keep the normal key style (never
   dimmed, DESIGN 4.10).
 - A frame drag, a scale drag, arrow keys, zoom and go to all move the reel in the same event. No query is needed.
 - **Swiping** the reel (pointer drag past 5 px, or horizontal wheel) sets the anchor and moves the view by the
-  inverse, `from = lo + (a - lo) * (R - S) / R`, which stops following. When the view is the whole record
-  (`R - S` under a minute) the swipe scrolls the reel alone. A drag that started on a key never plays it.
-- **While playing and following**, the anchor is the head and the line is in the middle. The reel steps when the
-  head passes a mark; it does not glide.
+  inverse, `from = lo + (a - lo) * (R - S) / R`, which stops following. The reel stays where it was put until the
+  view changes again (marks at the same instant share a time but not a place). When the view is all of the record
+  or nearly (`R - S` at most 5% of `S`) there is no line and the swipe scrolls the reel alone. A drag that started
+  on a key never plays it.
+- **While playing and following**, the last mark the head has passed stands in the middle (short of the reel's
+  ends), a mark just picked counting as passed although the head starts before it. The reel steps when the head
+  passes a mark; it does not glide.
 - The pointer over the tracks does not move the reel.
 - No marks: `NONE IN THE RECORD`.
 
