@@ -18,6 +18,11 @@ from alm.entry import FAMILIES
 
 MAX_SLICES = 2000                    # asked for; rounding to a whole grain may give a few more
 MAX_LANDMARKS = 200
+MAX_MARKS = 500                      # the reel's list covers the whole record (docs/spec/P8d-marks.md 4.1)
+MERGE_S = 300                        # reel marks of one type merge in fixed clock buckets, never in screen slices
+# the cap drops from the end of this list first, oldest first
+MARK_PRIORITY = ("gap", "silent", "trace", "burst", "error", "link", "stale", "lost", "back", "fresh", "desk")
+PAIRS = {"back": "lost", "fresh": "stale"}      # a return closes the loss of the same link
 TRACKS = 4
 RARE_MAX = 3                         # an error whose signature occurs at most this often in the range is a landmark
 RARE_SCAN = 20000                    # beyond this many errors in a range nothing is rare enough to look for
@@ -187,6 +192,107 @@ def landmarks(own: list, errors: list, t0: float, length: float, n: int) -> tupl
     return sorted(out, key=lambda m: m["t"]), gaps
 
 
+def marks(history, mute: Iterable[str] = (), now: Optional[float] = None, trace: Optional[tuple[str, str]] = None,
+          down: Iterable[str] = ()) -> dict:
+    """Every mark in the record (docs/spec/P8d-marks.md 4.1), the same for any view. `down` names the links that are
+    down right now. `trace_marks` is None unless a traced value is given (that query reads every row)."""
+    now = time.time() if now is None else now
+    muted_where, margs = _mute_sql(mute)
+    history.flush()
+    db = history._db
+    with history._lock:
+        own = db.execute("SELECT t, kind, fields, message FROM entries WHERE source IN ('alm', 'desk') "
+                         "AND kind != '' ORDER BY t").fetchall()
+        errors = db.execute(
+            f"SELECT t, source, message, kind FROM (SELECT t, source, message, kind, "
+            f"CASE WHEN family = '' THEN fam(source) ELSE family END AS fam_of FROM entries "
+            f"WHERE level = 'error' AND source NOT IN ('alm', 'desk')) WHERE NOT ({muted_where}) "
+            f"ORDER BY t DESC LIMIT ?", margs + [RARE_SCAN]).fetchall()
+        oldest = db.execute("SELECT MIN(t) FROM entries").fetchone()[0]
+        ends = None
+        if trace is not None and trace[0] in ("ip", "user", "path"):
+            ends = db.execute(
+                f"SELECT MIN(t), MAX(t) FROM entries WHERE fields != '' "
+                f"AND CAST(json_extract(fields, '$.{trace[0]}') AS TEXT) = ?", (str(trace[1]),)).fetchone()
+    found = _pair(_own_marks(own), set(down)) + _rare(errors)
+    merged: dict[str, dict] = {}
+    for m in sorted(found, key=lambda m: m["t"]):
+        key = f"{m['type']}:{int(m['t'] // MERGE_S)}"
+        if m["type"] == "burst":                       # one address per mark: the address is what a burst mark says
+            key += ":" + m["detail"]
+        first = merged.get(key)
+        if first is None:
+            merged[key] = dict(m, key=key, n=1)
+            continue
+        first["n"] += 1
+        if m.get("down"):                              # a mark that hides a link still down must say so
+            first.update(detail=m["detail"], down=True)
+    out = list(merged.values())
+    if len(out) > MAX_MARKS:
+        rank = {t: i for i, t in enumerate(MARK_PRIORITY)}
+        out = sorted(out, key=lambda m: (rank.get(m["type"], 99), -m["t"]))[:MAX_MARKS]
+    for m in out:
+        m.pop("down", None)
+    traced = None
+    if ends is not None:
+        traced = [{"key": f"trace:{which}", "t": t, "type": "trace", "detail": f"{which} {trace[1]}", "n": 1}
+                  for which, t in zip(("first", "last"), ends) if t is not None]
+        if len(traced) == 2 and traced[0]["t"] == traced[1]["t"]:
+            del traced[1]
+    return {"marks": sorted(out, key=lambda m: m["t"]), "trace_marks": traced, "oldest": oldest, "now": now}
+
+
+def _own_marks(own: list) -> list:
+    """ALM's own entries and desk events as marks, in time order."""
+    found = []
+    for t, kind, fields, message in own:
+        typ = OWN_TYPE.get(kind)
+        if typ is None:
+            continue
+        f = json.loads(fields) if fields else {}
+        if typ == "gap":
+            a, b = f.get("from"), f.get("to")
+            if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+                found.append({"t": a, "type": "gap", "detail": _span(b - a), "to": b})
+            continue
+        detail = (f.get("ip") or f.get("link") or f.get("source") or kind.split(":")[1] if typ != "desk"
+                  else kind.split(":")[1])
+        found.append({"t": t, "type": typ, "detail": str(detail)})
+    return found
+
+
+def _pair(found: list, down: set) -> list:
+    """A loss and the return of the same link become one mark with its length. A loss with no return keeps its own
+    type (the follower may have restarted before the link came back) unless it is the newest of a link that is down
+    now. A return whose loss is not in the record is dropped."""
+    out, open_ = [], {}
+    for m in found:
+        if m["type"] in ("lost", "stale"):
+            open_[(m["type"], m["detail"])] = m
+        elif m["type"] in PAIRS:
+            lost = open_.pop((PAIRS[m["type"]], m["detail"]), None)
+            if lost is not None:
+                took = m["t"] - lost["t"]
+                lost.update(type="link" if lost["type"] == "lost" else "stale", to=m["t"],
+                            detail=f"{lost['detail']} {_span(took)}")
+            continue
+        out.append(m)
+    for (typ, link), m in open_.items():
+        if typ == "lost" and link in down:
+            m.update(type="link", detail=f"{link} DOWN", down=True)
+    return out
+
+
+def _rare(errors: list) -> list:
+    sigs: dict[str, list] = {}
+    for t, source, message, kind in errors:
+        sigs.setdefault(kind or _signature(source, message), []).append((t, source, message))
+    return [{"t": t, "type": "error", "detail": f"{source} {message[:40]}"}
+            for hits in sigs.values() if len(hits) <= RARE_MAX for t, source, message in hits]
+
+
 def _span(s: float) -> str:
+    if s < 60:
+        return f"{max(1, int(s))}S"
     m = int(s // 60)
     return f"{m // 60}H{m % 60:02d}" if m >= 60 else f"{m}M"

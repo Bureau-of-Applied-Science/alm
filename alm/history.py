@@ -281,6 +281,11 @@ class History:
         from alm import tape
         return tape.query(self, t0, t1, slices, mute, now, trace)
 
+    def marks(self, mute=(), now: Optional[float] = None, trace: Optional[tuple[str, str]] = None, down=()) -> dict:
+        """Every mark in the record (alm/tape.py, docs/spec/P8d-marks.md 4.1)."""
+        from alm import tape
+        return tape.marks(self, mute, now, trace, down)
+
     def rollup_rows(self, table: str = "rollup") -> list[tuple]:
         """(bucket, source, family, level, n), ordered: for tests and tools."""
         col = {t: c for t, c, g in ROLLUPS}[table]

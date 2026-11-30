@@ -112,6 +112,17 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                 reply = None
             if reply is not None and tape_latest["id"] == qid:
                 await websocket.send_json({"type": "tape", "id": qid, **reply})
+        marks_latest = {"id": None}
+
+        async def tape_marks(msg: dict) -> None:
+            qid = msg.get("id")
+            marks_latest["id"] = qid
+            try:
+                reply = await asyncio.to_thread(engine.tape_marks, msg.get("trace") is True)
+            except Exception:
+                reply = None
+            if reply is not None and marks_latest["id"] == qid:
+                await websocket.send_json({"type": "tape_marks", "id": qid, **reply})
         try:
             while True:
                 msg = await websocket.receive_json()
@@ -144,6 +155,8 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                         engine.play_range(msg["from"], msg["to"], speed=speed, trace=msg.get("trace") is True)
                 elif action == "tape_query":          # to this client only, from a worker thread
                     asyncio.create_task(tape_query(msg))
+                elif action == "tape_marks":
+                    asyncio.create_task(tape_marks(msg))
                 elif action == "landmark_play":
                     engine.landmark_play(msg.get("t"), msg.get("span"))
                 elif action == "cue":

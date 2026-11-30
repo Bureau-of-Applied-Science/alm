@@ -926,6 +926,14 @@ class RainEngine:
         return self.history.tape(float(t0), float(t1), int(slices), mute=self.lens.mute,
                                  trace=self.trace if trace else None)
 
+    def tape_marks(self, trace: bool = False) -> Optional[dict]:
+        """Every mark in the record for the tape's reel (docs/spec/P8d-marks.md 4.1); with `trace`, also the traced
+        value's first and last appearance. None without a history. Blocking (SQL), like `tape`."""
+        if self.history is None:
+            return None
+        down = [label for label, link in list(self.links.items()) if link["state"] != "ok"]
+        return self.history.marks(mute=self.lens.mute, trace=self.trace if trace else None, down=down)
+
     def landmark_play(self, t, span) -> bool:
         """Play the stretch around a landmark: [t - span/2, t + span/2], kind "landmark"."""
         num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)

@@ -345,6 +345,79 @@ def test_landmarks_are_capped_keeping_the_rarest_types():
     assert len(r["landmarks"]) == tape.MAX_LANDMARKS and any(m["type"] == "gap" for m in r["landmarks"])
 
 
+# ---- the marks reel (docs/spec/P8d-marks.md) ------------------------------------------------------------------
+def own(t, kind, **fields):
+    return (t, "warn", "alm", "app", f"{kind} {t}", fields, kind)
+
+
+def reel(h, **kw):
+    kw.setdefault("now", BASE + 86400)
+    return [(m["type"], m["n"], m["detail"]) for m in h.marks(**kw)["marks"]]
+
+
+def test_marks_cover_the_record_and_bursts_merge_only_by_address():
+    h = store([own(BASE + 10, "alm:burst", ip="198.51.100.7", n=9), own(BASE + 20, "alm:burst", ip="198.51.100.8", n=9),
+               own(BASE + 30, "alm:burst", ip="198.51.100.7", n=9), own(BASE + 50000, "alm:burst", ip="198.51.100.7", n=9)])
+    r = h.marks(now=BASE + 86400)
+    assert [(m["detail"], m["n"], m["t"]) for m in r["marks"]] == [
+        ("198.51.100.7", 2, BASE + 10), ("198.51.100.8", 1, BASE + 20), ("198.51.100.7", 1, BASE + 50000)]
+    assert len({m["key"] for m in r["marks"]}) == 3 and r["oldest"] == BASE + 10 and r["trace_marks"] is None
+
+
+def test_a_loss_and_its_return_are_one_mark_with_its_length():
+    h = store([own(BASE + 100, "alm:back", link="old"),                                    # its loss is not recorded
+               own(BASE + 1000, "alm:lost", link="myserver"), own(BASE + 1245, "alm:back", link="myserver"),
+               own(BASE + 3000, "alm:stale", link="myserver"), own(BASE + 3005, "alm:fresh", link="myserver"),
+               own(BASE + 5000, "alm:lost", link="myserver"),                              # never returned: restarted
+               own(BASE + 9000, "alm:lost", link="myserver")])
+    assert reel(h) == [("link", 1, "myserver 4M"), ("stale", 1, "myserver 5S"), ("lost", 1, "myserver"),
+                       ("lost", 1, "myserver")]
+    assert reel(h, down=["myserver"])[-2:] == [("lost", 1, "myserver"), ("link", 1, "myserver DOWN")]
+    assert h.marks(now=BASE + 86400)["marks"][0]["to"] == BASE + 1245
+
+
+def test_rare_errors_are_rare_in_the_record_and_muted_ones_are_absent(monkeypatch):
+    from alm import tape
+    e = [(BASE + 1000 + i * 4000, "error", "sshd", "security", f"kex failed {i}") for i in range(10)]
+    e += [(BASE + 1200, "error", "kernel", "system", "nvme0: I/O timeout")]
+    h = store(e)
+    assert reel(h) == [("error", 1, "kernel nvme0: I/O timeout")]          # sshd's are 4000 s apart, still common
+    assert reel(h, mute=frozenset({"family:system"})) == [] == reel(h, mute=frozenset({"source:kernel"}))
+    monkeypatch.setattr(tape, "RARE_SCAN", 3)                             # only the newest errors are looked at
+    assert len(reel(h)) == 3
+
+
+def test_the_cap_keeps_the_rare_types_and_the_newest():
+    from alm import tape
+    e = [own(BASE + i * 400, "alm:lost", link="myserver") for i in range(tape.MAX_MARKS + 20)]
+    e += [own(BASE + 5, "alm:burst", ip="198.51.100.7", n=9)]
+    h = store(e)
+    m = h.marks(now=BASE + 10 ** 7)["marks"]
+    assert len(m) == tape.MAX_MARKS and m[0]["type"] == "burst"
+    assert m[-1]["t"] == BASE + (tape.MAX_MARKS + 19) * 400 and m[1]["t"] > BASE + 400 * 15
+
+
+def test_the_traced_values_first_and_last_appearance_in_the_record():
+    e = [(BASE + 100 + i * 4000, "warn", "sshd", "security", f"m{i}", {"ip": "198.51.100.7"}) for i in range(4)]
+    h = store(e)
+    r = h.marks(now=BASE + 86400, trace=("ip", "198.51.100.7"))
+    assert [(m["key"], m["t"]) for m in r["trace_marks"]] == [("trace:first", BASE + 100), ("trace:last", BASE + 12100)]
+    assert h.marks(now=BASE + 86400, trace=("ip", "198.51.100.9"))["trace_marks"] == []
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
+def test_the_marks_query_answers_the_asking_socket(clock):
+    from fastapi.testclient import TestClient
+    from alm.web import create_app
+    e = RainEngine(mock=False, history=store([own(BASE, "alm:burst", ip="198.51.100.7", n=9)]))
+    with TestClient(create_app(e)) as client, client.websocket_connect("/ws") as a:
+        a.receive_json()
+        a.send_json({"action": "tape_marks", "id": 3})
+        while (m := a.receive_json())["type"] != "tape_marks":
+            pass
+        assert m["id"] == 3 and m["marks"][0]["detail"] == "198.51.100.7"
+
+
 @pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
 def test_the_tape_query_answers_only_the_asking_socket(clock):
     from fastapi.testclient import TestClient
@@ -380,6 +453,24 @@ def test_a_week_on_a_five_million_row_store_answers_in_about_a_tenth_of_a_second
     c.commit(); c.close()
     h = History(db)                                        # builds both rollups once
     best = min(_timed(lambda: h.tape(BASE - 7 * 86400, BASE, 1000, now=BASE)) for _ in range(3))
+    assert best < 0.3, best
+
+
+@pytest.mark.slow
+def test_the_marks_of_a_five_million_row_store_answer_quickly(tmp_path):
+    """docs/spec/P8d-marks.md 7: under 100 ms without trace; the test allows 300 ms for a slower machine."""
+    import sqlite3
+    db = tmp_path / "big.db"
+    History(db).close()
+    c = sqlite3.connect(db)
+    c.execute("""WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 4999999)
+        INSERT INTO entries(t, level, source, message, feed, fields, family, kind)
+        SELECT ? + i * 0.12096, CASE i % 20 WHEN 0 THEN 'error' WHEN 1 THEN 'warn' ELSE 'info' END, 'src' || (i % 23),
+               'm' || i, '', '', 'app', '' FROM n""", (BASE - 7 * 86400,))
+    c.commit(); c.close()
+    h = History(db)
+    best = min(_timed(lambda: h.marks(now=BASE)) for _ in range(3))
+    print(f"marks on 5M rows: {best * 1000:.0f} ms")
     assert best < 0.3, best
 
 

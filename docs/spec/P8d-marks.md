@@ -39,13 +39,15 @@ thread, covering the whole record. A mark is `{key, t, type, detail, n, to?}`.
   the same address, so `BURST x3` is always one address. `key` is `type:bucket`, and `burst:bucket:address` for a
   burst. `t` and `detail` are the first member's. Zoom and pan never change a mark.
 - **Links**: `lost` and the next `back` of the same `link` are one mark of type `link`, at the loss, detail
-  `<link> 4M`, with `to`. Repeated losses before the return belong to it. No return yet: `<link> DOWN`. `stale` and
-  `fresh` pair the same way as type `stale`. A return whose loss is older than the record is dropped.
+  `<link> 4M`, with `to`. `stale` and `fresh` pair the same way and keep the type `stale`. A loss with no return
+  recorded keeps its own mark with no length (a follower restarted while a link is down never records the return;
+  the live record has several). The newest unreturned loss of a link that is down now reads `<link> DOWN`. A return
+  whose loss is not in the record is dropped.
 - **Rare error**: an error whose signature occurs at most 3 times among the record's newest 20,000 errors
   (`RARE_SCAN` becomes a limit, no longer a reason to find nothing). Muted sources and families are left out.
 - **Trace**: first and last appearance in the record, computed only when `trace` is true. That query reads JSON in
   every row, so the page asks for it when the traced value or the lens changes, not on the timer.
-- At most 500 marks, dropped oldest first within the least rare type (the order of `PRIORITY`).
+- At most 500 marks, dropped oldest first within the least rare type (`MARK_PRIORITY`; desk goes first).
 - `tape_query` keeps `gaps` and stops sending `landmarks`. The rail, the desk ticks and the reel read one list.
 
 The page asks on opening the tape, then with the existing 20 s refresh, on a link's return and on a lens change.
@@ -99,8 +101,8 @@ though it gains no behaviour. An old page against a new engine would find no lan
 
 ## 7. Acceptance
 
-- Unit: marks are identical for any view; bursts from two addresses in one bucket stay two marks; a lost and back pair is one mark with its length; an unreturned loss says
-  `DOWN`; muted errors are absent; the cap keeps rare types; under 100 ms without trace on the 5M-row store (slow).
+- Unit: marks do not depend on a view; bursts from two addresses in one bucket stay two marks; a lost and back pair is one mark with its length; an unreturned loss says
+  `DOWN` only while the link is down; muted errors are absent; the cap keeps rare types; under 100 ms without trace on the 5M-row store (slow).
 - Browser: dragging the frame moves the reel before release; the oldest mark is reachable at the oldest end and the
   newest at the newest; moving the pointer from the tracks to a key changes nothing; swiping moves the view and
   plays nothing; `MARK >>` twice visits two marks; no desk key appears.
