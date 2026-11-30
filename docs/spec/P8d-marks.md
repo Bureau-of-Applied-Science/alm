@@ -137,5 +137,5 @@ None. Decided 2026-11-30: desk events leave the reel; bursts from different addr
 6. **Found on the way**: the server discarded the record strip's query when a view query followed (the known tape
    test flake of `docs/PLAN.md` 15). Fixed in its own commit.
 7. Steps 3 and 4 are one commit.
-8. **To do**: deploy (collector, then `systemctl --user restart alm`), then on the device the touch swipe and how the
+8. **Deployed** 2026-11-30 (collector, then the screen). **To do on the device**: the touch swipe and how the
    stepped motion reads in playback.
