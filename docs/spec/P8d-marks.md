@@ -1,6 +1,6 @@
 # P8d: the marks reel
 
-Status: ready, 2026-11-30. Amends P8 sections 4, 6.2 to 6.4. Product spec: DESIGN 5.12, to be amended with the build.
+Status: built 2026-11-30 (cec8fd3 query, 815dbca rail, 1906355 reel and stepping); see section 10. Was: ready. Amends P8 sections 4, 6.2 to 6.4. Product spec: DESIGN 5.12, to be amended with the build.
 
 ## 1. Goal
 
@@ -122,3 +122,20 @@ though it gains no behaviour. An old page against a new engine would find no lan
 ## 9. Open questions
 
 None. Decided 2026-11-30: desk events leave the reel; bursts from different addresses stay separate.
+
+## 10. As built
+
+1. **The line is placed along the reel, not along time** (4.2 rewritten): placed by time, a quiet day would have
+   dragged the keys backwards while the window moved forward. It is two short ticks, above and below the keys, since
+   a full line crossed their text.
+2. **Unreturned losses** (4.1 rewritten during step 1): the live record has losses with no return (follower
+   restarts), so `DOWN` is said only of a link that is down now.
+3. **A swiped reel stays put** until the view changes, so two marks at one instant do not make it snap.
+4. **All of the record** means `R - S` at most 5% of `S`, not under a minute: a 7 day window on a 7 day record
+   has less room than the 1% that snaps a view to now.
+5. **The `MARK >>` bug** of section 3 was confirmed by a failing test and fixed.
+6. **Found on the way**: the server discarded the record strip's query when a view query followed (the known tape
+   test flake of `docs/PLAN.md` 15). Fixed in its own commit.
+7. Steps 3 and 4 are one commit.
+8. **To do**: deploy (collector, then `systemctl --user restart alm`), then on the device the touch swipe and how the
+   stepped motion reads in playback.

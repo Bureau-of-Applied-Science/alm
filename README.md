@@ -40,7 +40,7 @@ Open <http://localhost:8000/>. This is invented traffic with a day of history, i
 
 *Something happened at 3 a.m. Find it in a few taps.*
 
-Open the tape (tap the control box at the lower right, then **TAPE**, or press `Y`). Your history appears as activity over time, one track per kind of source, with bursts, dropped connections, gaps and rare errors already marked. Tap a mark to play it, or drag across the tape to choose a stretch. Zoom from 7 days down to 15 minutes. The live screen keeps running above.
+Open the tape (tap the control box at the lower right, then **TAPE**, or press `Y`). Your history appears as activity over time, one track per kind of source, with bursts, dropped connections, gaps and rare errors already marked. The marks run in a row under the tape that moves with you; swipe it to travel, tap a mark to play it, or drag across the tape to choose a stretch. Zoom from 7 days down to 15 minutes. The live screen keeps running above.
 
 ![The timeline tape open below the live screen: a day of activity in four tracks, two bursts marked, and a two-hour stretch selected](docs/img/tape.webp)
 

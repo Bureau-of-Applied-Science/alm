@@ -763,8 +763,17 @@ playback goes on either way. While live, an open tape is for **browsing**: the r
   orange-red one for errors. Muted sources (5.11) are left out and counted (`MUTED nn`); ghosts count, because
   they are density on the glass too.
 - **Landmarks** on a rail above the tracks: bursts (orange-red), silences (amber outline, 5.13), lost and
-  restored links (short amber ticks), desk events (cream ticks under the baseline), rare errors (a dot on their
-  family's track). The **MARKS** row lists the five nearest as keys.
+  restored links (short amber ticks), desk events (cream ticks under the baseline), rare errors (rare in the whole
+  record).
+- **The marks reel** (`MARKS`, P8d): every mark in the record except desk events, in time order, in one row of
+  keys that slides as the window moves along the record. At the oldest end the first marks stand at the left, at
+  now the newest stand flush right, and a short amber tick above and below the row shows where the window is; it
+  moves one way only. Marks inside the window have a lit border and cream time (the others are never dimmed).
+  Swipe the reel and the window follows; when the window is all of the record, only the reel scrolls. Pointing at
+  the tracks never moves it. A lost link and its return are one mark with its length (`LINK myserver 4M`, or
+  `DOWN`). Marks of one type within five minutes merge (`BURST x3`), bursts only for one address. While a
+  playback is followed the reel steps as the head passes each mark. Pointing at a key lights its notch on the
+  rail, and the reverse.
 - **Gaps** (the collector was down) are hatched and labelled `NO DATA 1H05`; before the start of the record it
   reads `NOT RECORDED`. Absence must never look like calm. Plain quiet is an empty track, not a gap.
 - **Zoom** in six steps: `7D`, `3D`, `24H`, `6H`, `1H`, `15M`.
@@ -775,7 +784,7 @@ and time, entries, warns and errors, the top source. No floating tooltips; the r
 **Choosing a moment.** Tap the tape to cue a range around that point (its length follows the zoom: an hour at
 `7D`, a minute at `15M`), drag across it to cue an exact span, drag the **IN** and **OUT** handles to adjust.
 The cue line says what PLAY will do before you press it: `CUE 02:40 to 03:40 · 1H · 60X · ABOUT 60 S`. Tapping a
-landmark plays the moment around it at once. `<< MARK` and `MARK >>` step from landmark to landmark.
+landmark plays the moment around it at once. `<< MARK` and `MARK >>` step through the reel's marks.
 
 **Playing it.** PLAY sweeps the cue through the same digest and clock as 5.6. **Speed** `½`, `1`, `2` times the
 usual pace (slower shows a fuller digest, faster a sparser one), or `1:1`, real time, for ranges of 30 minutes or

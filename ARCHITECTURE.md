@@ -51,7 +51,7 @@ Key facts:
 | File | Lines | Responsibility |
 |---|---|---|
 | `alm/engine.py` | ~550 | `Stream` dataclass and `RainEngine`: the sole state authority. Ingest gating, lifecycle (catch/release/dismiss/exit), presence/away, pub/sub, playback orchestration, desk events, snapshot, plus the mock data generator. |
-| `alm/tape.py` | ~200 | The tape's data (P8): `query` (tracks per family per slice from the rollups or the entries, landmarks merged and capped, rare errors, gaps, the traced value's density), served by `History.tape`. |
+| `alm/tape.py` | ~200 | The tape's data (P8): `query` (tracks per family per slice from the rollups or the entries, gaps, the traced value's density), served by `History.tape`; `marks` (every mark in the record: merged by clock bucket, links paired with their returns, rare errors, capped; P8d), served by `History.marks`. |
 | `alm/playback.py` | ~300 | Pure timeline logic (no asyncio, takes the clock as an argument): windows, durations, the digest planner (`select_bucket`, fair by family then source), lens-filtered planning, `Playback` (with `replan` and `skipped_by`), label helpers. |
 | `alm/history.py` | ~200 | `History`: SQLite store, buffered writes, unique index, retention; `Row` (read back whole: feed, family, kind, fields) and `rows(t0, t1, levels=, trace=, limit=)`; the `prefs` and `cursors` tables. |
 | `alm/lenses.py` | ~170 | Lenses (DESIGN 5.11): `Lens`, the built-ins L1-L4, validation, resolution (source, family, `*`), `verdict(entry, lens, solo, trace)` -> show, ghost or hide. Pure logic, stdlib only. |
@@ -162,7 +162,8 @@ A `Stream` is one displayed entry. The server does **not** track position. It st
 | `playback` | `state` (`start/pause/resume/replan/seek/speed/skip/stop/end/snapshot`), `window_s, v_start, v_end` (aliases `from, to`), `rate, virtual_now, paused, skipped, flagged_only, kind` (`window`, `range`, `landmark`, `trace`, `catchup`, `away`), `speed` (`half`, `1`, `2`, `real`); `skip` adds `skip_from, skip_to` | A timeline anchor. Clients derive the clock from it; the server never ticks the clock. `replan`: the lens changed; `seek`: the head moved; `speed`: the rate changed; `skip`: a fast-forward through quiet. |
 | `playback_stats` | `skipped, shown, skipped_by` (top three `[source, n]`) | 1 Hz while a playback runs. |
 | `cue` | `in, out` (`out` may be `"now"`), or `in: null` | The cue changed (P8); also the snapshot's `cue`. |
-| `tape` | `id, from, to, slice, slices, tracks[{family, data[[n, warn, error]]}], muted, landmarks[{t, type, detail, n}], gaps[{from, to}], oldest, now, trace` | The answer to this client's `tape_query` only. |
+| `tape` | `id, from, to, slice, slices, tracks[{family, data[[n, warn, error]]}], muted, gaps[{from, to}], oldest, now, trace` | The answer to this client's `tape_query` only. A newer query supersedes an older one of the same kind (positive ids: the view; negative: the record strip). |
+| `tape_marks` | `id, marks[{key, t, type, detail, n, to?}], trace_marks` (null unless asked), `oldest, now` | The answer to this client's `tape_marks` only. |
 | `prefs` | `prefs` (the whole map) | A preference changed (`alm/prefs.py`, `docs/prefs.md`). |
 | `lens` | `code, name, floors, mute, builtin, solo, hidden` | The whole active lens state after any lens or solo change (also the snapshot's `lens`). |
 | `lens_hidden` | `count` | Muted warn/error since the lens was chosen; at most 1 Hz. |
@@ -176,7 +177,7 @@ Subscribe with `engine.subscribe()` (returns an `asyncio.Queue`); always `unsubs
 
 ### Client actions (browser -> `/ws`, JSON `{action, ...}`)
 
-`catch{id}` (refused on a ghost), `release{id}`, `explain{id}`, `dismiss{id}`, `toggle_presence`, `live_pause`, `live_resume`, `set_filter{level}` (an alias since P4: `all`, `info`, `debug` -> L1, `warn` -> L2, `error` -> L4), `playback{window: "5m"|"30m"|"1h"|"6h"|"12h"|"24h", trace?: true, speed?}` or `playback{from, to, speed?, trace?}` (P8), `playback_seek{v}`, `playback_speed{speed}`, `cue{in, out}`, `cue_clear`, `landmark_play{t, span}`, `tape_query{id, from, to, slices, trace?}`, `playback_pause`, `playback_resume`, `playback_stop`, `desk{kind: opened|input|dismissed, detail}`.
+`catch{id}` (refused on a ghost), `release{id}`, `explain{id}`, `dismiss{id}`, `toggle_presence`, `live_pause`, `live_resume`, `set_filter{level}` (an alias since P4: `all`, `info`, `debug` -> L1, `warn` -> L2, `error` -> L4), `playback{window: "5m"|"30m"|"1h"|"6h"|"12h"|"24h", trace?: true, speed?}` or `playback{from, to, speed?, trace?}` (P8), `playback_seek{v}`, `playback_speed{speed}`, `cue{in, out}`, `cue_clear`, `landmark_play{t, span}`, `tape_query{id, from, to, slices, trace?}`, `tape_marks{id, trace?}`, `playback_pause`, `playback_resume`, `playback_stop`, `desk{kind: opened|input|dismissed, detail}`.
 
 Since P3: `set_pref{key, value}`; `set_lens{code}` (clears solo, resets hidden); `set_floor{key, floor}` (`floor` null removes an override) and `set_mute{key, on}`, both copy-on-write on a built-in (the copy takes the next free code L5-L9, named `<NAME>*`, and becomes active); `solo{key, on}`, `solo_clear`; `lens_save{code, name}` (a user code; activates it); `lens_delete{code}` (user lenses only; the active one falls back to L1); `lens_restore{code}` (a built-in back to its shipped definition); `trace{field: ip|user|path, value}`, `trace_clear`. Keys are `*`, `family:<one of the eight>` or `source:<name>`.
 
@@ -239,9 +240,9 @@ jumps to 0.75 s before the next entry or to the end (`playback{state: skip}`).
 bucket, source, family and level, kept in `History.flush` from only the rows really inserted (a re-synced duplicate
 never counts twice), trimmed with pruning, built once for an older store (about 8 s for 5M rows). A query uses the
 entries under two hours of span, the minute rollup up to two days, the ten-minute one beyond (a week of a 5M-row
-store in about 0.1 s). Landmarks come from ALM's own entries and desk events, which carry kinds since P8
+store in about 0.1 s). Marks (`tape_marks`, independent of any view) come from ALM's own entries and desk events, which carry kinds since P8
 (`alm:burst`, `alm:lost`, `alm:back`, `alm:gap`, `alm:stale`, `alm:fresh`, `desk:*`; `alm:back` and `alm:gap` are
-recorded only), and from rare errors; partial indexes keep both reads small.
+recorded only), and from errors rare among the record's newest 20,000; partial indexes keep both reads small (about 80 ms on 5M rows).
 
 The `skipped` count (`+37` on the clock) is entries the clock passed that were not shown (not planned, left out by the lens, or no room); `skipped_by` counts them per source.
 
@@ -329,8 +330,10 @@ them, and `/glass-image` (the screen's G4 picture). No request leaves the machin
   the module sits above it without its LINK bank and scrolls if still too tall, TL-1 moves into its counter box). A `<canvas>` draws bars, ticks, hatching and the trace
   line; every word is DOM. View state (zoom, pan, follow) is the viewer's; cue and playback are the engine's. It
   asks `tape_query` for its span (slices = width / 2 px) and for the whole record (the overview strip with the
-  draggable frame), again every 20 s at the live edge and every 60 s for the strip. Gestures: tap to cue, double-tap
-  to play, drag to cue, handles, tap inside a playback or drag the head to seek, marks play, wheel zooms, the scale
+  draggable frame), again every 20 s at the live edge and every 60 s for the strip; it asks `tape_marks` on opening,
+  every 20 s, and on a lens, trace or link change. The rail, the desk ticks and the MARKS reel draw that one list; the
+  reel's keys are updated in place and positioned from the view alone, so it moves without a query. Gestures: tap to cue, double-tap
+  to play, drag to cue, handles, tap inside a playback or drag the head to seek, marks play, the reel swipes, wheel zooms, the scale
   and the frame pan, the frame's edges resize. Keys (captured while open): Space, `[ ]`, `, .`, `+ -`, arrows, `F`,
   `N`, `G`, `1`-`4`, `L`, Escape.
 - **TL-1 clock** (`#tlClock`, lower left, above the lanes on a solid plate like the module, quiet by size and place, never by opacity): plate legend, HH:MM, 60-segment stepped strip `#tlRing`, `-6H`, `+N`, RUN/HOLD/AWAY/END lamps, derived locally from the last `playback` anchor with `performance.now()`; the server only sends anchors.

@@ -1,5 +1,8 @@
 # P8: the tape (timeline exploration: finding and replaying any moment of the record)
 
+Amended 2026-11-30 by [`P8d-marks.md`](P8d-marks.md): the marks, the MARKS row and stepping (sections 4 and 6.2 to
+6.4).
+
 Status: built 2026-11-28 (P8a: 5d65ad4 kinds, 5947369 ranges, 8fa893f seek and speed, 7854510 cue, ba47915 rollup,
 6e9abf9 query, 51be47f landmark play and trace; P8b: 9b8ad51 the view, 88c5167 fast-forward, then go to, the overview
 frame, tests and docs). See "As built" at the end; the by-eye checks on the device are still to do. Was: ready, 2026-11-27. Depends on P3 (full history rows, lens verdicts, replan, `skipped_by`) and P4 (the
