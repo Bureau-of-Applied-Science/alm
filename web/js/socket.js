@@ -6,7 +6,7 @@ import { closeDetail, showExplanation, renderKeys } from './inspect.js';
 import { setPlayback, setLivePaused, updateClock } from './clock.js';
 import { linkUp, showFlagged, applyPresenceUI } from './module.js';
 import { desk } from './screensaver.js';
-import { receive as tapeReceive, cueChanged } from './tape.js';
+import { receive as tapeReceive, receiveMarks, cueChanged } from './tape.js';
 import { screensaver } from './state.js';
 
 const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -80,5 +80,6 @@ function onMessage(ev){
     case 'playback_stats': if (S.pb){ S.pb.skipped = msg.skipped; S.skippedBy = msg.skipped_by || []; updateClock(); } break;
     case 'cue': S.cue = msg.in === null || msg.in === undefined ? null : { in: msg.in, out: msg.out }; cueChanged(); break;
     case 'tape': tapeReceive(msg); break;
+    case 'tape_marks': receiveMarks(msg); break;
   }
 }

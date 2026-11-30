@@ -13,7 +13,7 @@ const KIND_LEGEND = { window: 'Playing', range: 'Playing', landmark: 'Playing', 
 
 const tape = $('tape'), canvas = $('tpCanvas'), tracksEl = $('tpTracks');
 const T = { zoom: 2, custom: false, view: null, atNow: true, follow: true, data: null, cursor: null, speed: '1', qid: 0,
-            drag: null, dropped: null, sought: null, lastTap: null, lensSig: '', traceSig: '', over: null, oqid: 0 };
+            drag: null, dropped: null, marks: [], traceMarks: [], mid: 0, traceDirty: false, linkSig: '', sought: null, lastTap: null, lensSig: '', traceSig: '', over: null, oqid: 0 };
 const WEEK = 7 * 86400, OVER_PX = 3;
 
 // ---------- time and place ----------
@@ -76,8 +76,10 @@ export function setTape(on){
     if (!reduceMotion){ tape.classList.remove('growing'); void tape.offsetWidth; tape.classList.add('growing'); }
     if (!T.view) setZoom(T.zoom, null, true);
     if (S.pb) followHead(true);
+    T.traceDirty = true;
     query();
     queryOverview();
+    queryMarks();
     tick();
   } else if (reduceMotion) gone();
   else {                                      // the clock's goodbye (clock.css): break up, collapse, gone
@@ -128,7 +130,7 @@ export function query(){
            slices: Math.max(10, Math.floor(width() / SLICE_PX)), trace: !!S.traceState.field });
   }, 80);
 }
-setInterval(() => { if (isOpen() && T.atNow) query(); }, REQUERY_MS);
+setInterval(() => { if (isOpen() && T.atNow) query(); if (isOpen()) queryMarks(); }, REQUERY_MS);
 setInterval(() => { if (isOpen()) queryOverview(); }, 60000);
 // the whole record (up to the week the screen keeps), for the strip with the draggable frame
 const overEl = $('tpOver'), overCanvas = $('tpOverCanvas'), frame = $('tpFrame');
@@ -142,6 +144,21 @@ function queryOverview(){
   T.oqid -= 1;                                // overview ids are negative, the tape's positive
   send({ action: 'tape_query', id: T.oqid, from: r.from, to: r.to, slices: Math.max(20, Math.floor((overEl.clientWidth || 600) / OVER_PX)) });
 }
+// every mark in the record, whatever the view shows (docs/spec/P8d-marks.md 4.1)
+function queryMarks(){
+  if (!isOpen()) return;
+  T.mid += 1;                                   // the traced value is read from every row: asked for only when it changed
+  send({ action: 'tape_marks', id: T.mid, trace: !!S.traceState.field && T.traceDirty });
+}
+export function receiveMarks(msg){
+  if (msg.id !== T.mid) return;
+  T.marks = msg.marks;
+  if (msg.trace_marks !== null){ T.traceMarks = msg.trace_marks; T.traceDirty = false; }
+  draw();
+  render();
+}
+const allMarks = () => (S.traceState.field ? T.marks.concat(T.traceMarks) : [...T.marks]).sort((a, b) => a.t - b.t);
+const reelMarks = () => allMarks().filter(m => m.type !== 'desk');
 export function receive(msg){
   if (msg.id < 0){
     if (msg.id !== T.oqid) return;
@@ -225,7 +242,12 @@ overEl.addEventListener('pointerdown', (e) => {
 hooks.tapeState = () => {
   const l = S.lensState || {}, lensSig = (l.code || '') + JSON.stringify(l.mute || []), traceSig = String(S.traceState.value || '');
   if (!isOpen()) return;
-  if (lensSig !== T.lensSig || traceSig !== T.traceSig){ T.lensSig = lensSig; T.traceSig = traceSig; query(); }
+  const linkSig = JSON.stringify(Object.entries(S.links).map(([name, l]) => [name, l.state]));
+  if (lensSig !== T.lensSig || traceSig !== T.traceSig){
+    if (traceSig !== T.traceSig) T.traceMarks = [];
+    T.lensSig = lensSig; T.traceSig = traceSig; T.linkSig = linkSig; T.traceDirty = true;
+    query(); queryMarks();
+  } else if (linkSig !== T.linkSig){ T.linkSig = linkSig; query(); queryMarks(); }
   if (S.pb && T.follow) followHead(false);
   draw();
   render();
@@ -274,8 +296,22 @@ function draw(){
   };
   if (d.oldest !== null && d.oldest > T.view.from) hatch(0, xOf(d.oldest), 0.35);         // before the record: lighter
   d.gaps.forEach(gp => hatch(xOf(gp.from), xOf(gp.to), 0.7));                             // absence never looks like calm
-  d.landmarks.filter(m => m.type === 'desk').forEach(m => {                               // cream ticks under the baseline
+  T.marks.filter(m => m.type === 'desk' && xOf(m.t) >= 16).forEach(m => {                               // cream ticks under the baseline
     g.fillStyle = '#f4e6c4'; g.fillRect(xOf(m.t) - 0.5, H - 4, 1.5, 4); });
+}
+
+// Buttons updated in place by their mark's key, never rebuilt, so a press is not lost to a refresh.
+function keyed(box, items, dress){
+  const old = new Map([...box.querySelectorAll(':scope > [data-key]')].map(el => [el.dataset.key, el]));
+  box.querySelectorAll(':scope > :not([data-key])').forEach(el => el.remove());
+  items.forEach((item, i) => {
+    let el = old.get(item.key);
+    old.delete(item.key);
+    if (!el){ el = document.createElement('button'); el.dataset.key = item.key; }
+    dress(el, item);
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+  });
+  old.forEach(el => el.remove());
 }
 
 // ---------- everything in DOM: glyphs, labels, rail, scale, cue, head, box, marks ----------
@@ -302,8 +338,12 @@ function render(){
   if (d.oldest !== null && d.oldest > T.view.from + span() * 0.08)
     labels.push(`<span style="left:${xOf((T.view.from + d.oldest) / 2)}px">Not recorded</span>`);
   $('tpLabels').innerHTML = labels.join('');
-  $('tpRail').innerHTML = d.landmarks.filter(m => m.type !== 'desk' && xOf(m.t) >= 16).map((m, i) =>
-    `<button class="notch ${m.type}" style="left:${xOf(m.t)}px" data-mark="${i}" title="${esc(plain(m.t) + ' ' + m.type + ' ' + m.detail)}" aria-label="${esc(m.type + ' at ' + plain(m.t))}"></button>`).join('');
+  keyed($('tpRail'), reelMarks().filter(m => xOf(m.t) >= 16 && xOf(m.t) <= width()), (el, m) => {
+    el.className = `notch ${m.type}`;
+    el.style.left = xOf(m.t) + 'px';
+    el.title = `${plain(m.t)} ${m.type} ${m.detail}`;
+    el.setAttribute('aria-label', `${m.type} at ${plain(m.t)}`);
+  });
   renderScale();
   renderCue();
   renderBox();
@@ -370,13 +410,11 @@ function renderBox(){
   }
 }
 function nearestMarks(){
-  const d = T.data;
-  if (!d) return [];
   const at = S.pb ? vnow() : T.cursor ?? (S.cue ? S.cue.in : T.view.to);
-  return [...d.landmarks].sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at)).slice(0, 5).sort((a, b) => a.t - b.t);
+  return reelMarks().sort((a, b) => Math.abs(a.t - at) - Math.abs(b.t - at)).slice(0, 5).sort((a, b) => a.t - b.t);
 }
 const TYPE_LEGEND = { burst: 'Burst', gap: 'No data', lost: 'Lost', back: 'Back', stale: 'Stale', fresh: 'Fresh', silent: 'Silent',
-                      desk: 'Desk', error: 'Error', trace: 'Trace' };
+                      link: 'Link', desk: 'Desk', error: 'Error', trace: 'Trace' };
 function renderMarks(){
   const marks = nearestMarks();
   $('tpMarks').innerHTML = marks.length ? marks.map(m =>
@@ -430,10 +468,8 @@ function playCue(){
   send({ action: 'playback', from: S.cue.in, to: cueOut(), speed: T.speed === 'real' && w > REAL_MAX ? '1' : T.speed });
 }
 function stepMark(dir){
-  const d = T.data;
-  if (!d || !d.landmarks.length) return;
   const at = S.pb ? vnow() : T.cursor ?? T.view.to;
-  const list = [...d.landmarks].sort((a, b) => a.t - b.t);
+  const list = reelMarks();
   const m = dir > 0 ? list.find(x => x.t > at + 1) : [...list].reverse().find(x => x.t < at - 1);
   if (m) playLandmark(m.t);
 }
@@ -463,7 +499,7 @@ tape.addEventListener('click', (e) => {
   if (b.dataset.zoom !== undefined) setZoom(Number(b.dataset.zoom), S.pb ? vnow() : T.cursor);
   else if (b.dataset.speed) setSpeed(b.dataset.speed);
   else if (b.dataset.t) playLandmark(Number(b.dataset.t));
-  else if (b.dataset.mark !== undefined) playLandmark(T.data.landmarks.filter(m => m.type !== 'desk' && xOf(m.t) >= 16)[Number(b.dataset.mark)].t);
+  else if (b.dataset.key){ const m = allMarks().find(x => x.key === b.dataset.key); if (m) playLandmark(m.t); }
   else if (b.dataset.tp === 'live') live();
   else if (b.dataset.tp === 'close') setTape(false);
   else if (b.dataset.tp === 'goto') openGoto();

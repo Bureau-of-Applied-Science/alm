@@ -318,31 +318,15 @@ def test_muted_entries_are_left_out_and_counted():
     assert [t["family"] for t in r["tracks"]] == ["jobs"] and r["muted"] == 4
 
 
-def test_landmarks_gaps_and_rare_errors():
-    burst = lambda t, ip: (t, "error", "alm", "app", f"{ip} hit us 9x", {"ip": ip, "n": 9}, "alm:burst")
-    e = [burst(BASE + 100, "198.51.100.7"), burst(BASE + 110, "198.51.100.8"), burst(BASE + 1900, "198.51.100.9"),
-         (BASE + 500, "warn", "alm", "app", "no data for 5m", {"from": int(BASE + 200), "to": int(BASE + 500)}, "alm:gap"),
+def test_gaps_in_the_range_and_own_entries_are_not_density():
+    e = [(BASE + 500, "warn", "alm", "app", "no data for 5m", {"from": int(BASE + 200), "to": int(BASE + 500)}, "alm:gap"),
          (BASE + 700, "warn", "desk", "app", "input after 2h quiet", {"how": "x"}, "desk:input"),
-         (BASE + 800, "warn", "alm", "app", "lost myserver, retrying", {"link": "myserver"}, "alm:lost")]
-    e += [(BASE + 1000 + i, "error", "sshd", "security", f"kex failed {i}") for i in range(10)]    # common: not rare
-    e += [(BASE + 1200, "error", "kernel", "system", "nvme0: I/O timeout")]                       # rare
-    h = store(e)
-    r = h.tape(BASE, BASE + 3600, 60, now=BASE + 3600)
-    marks = [(m["type"], m["n"], m["detail"]) for m in r["landmarks"]]
-    assert ("burst", 2, "198.51.100.7") in marks and ("burst", 1, "198.51.100.9") in marks    # merged per slice
-    assert ("gap", 1, "5M") in marks and ("desk", 1, "input") in marks and ("lost", 1, "myserver") in marks
-    assert [m for m in marks if m[0] == "error"] == [("error", 1, "kernel nvme0: I/O timeout")]
-    assert r["gaps"] == [{"from": int(BASE + 200), "to": int(BASE + 500)}]
-    assert sum(c[0] for t in r["tracks"] for c in t["data"]) == 11          # ALM's own and desk are not density
-
-
-def test_landmarks_are_capped_keeping_the_rarest_types():
-    from alm import tape
-    e = [(BASE + i * 10, "warn", "alm", "app", f"lost l{i}", {"link": f"l{i}"}, "alm:lost") for i in range(300)]
-    e += [(BASE + 5, "warn", "alm", "app", "gap", {"from": int(BASE), "to": int(BASE + 5)}, "alm:gap")]
-    h = store(e)
-    r = h.tape(BASE, BASE + 3000, 2000, now=BASE + 3000)
-    assert len(r["landmarks"]) == tape.MAX_LANDMARKS and any(m["type"] == "gap" for m in r["landmarks"])
+         (BASE + 800, "error", "sshd", "security", "kex failed")]
+    r = store(e).tape(BASE, BASE + 3600, 60, now=BASE + 3600)
+    assert r["gaps"] == [{"from": int(BASE + 200), "to": int(BASE + 500)}] and "landmarks" not in r
+    assert sum(c[0] for t in r["tracks"] for c in t["data"]) == 1
+    assert [(m["type"], m["detail"]) for m in store(e).marks(now=BASE + 3600)["marks"]] == [
+        ("gap", "5M"), ("desk", "input"), ("error", "sshd kex failed")]
 
 
 # ---- the marks reel (docs/spec/P8d-marks.md) ------------------------------------------------------------------
@@ -481,14 +465,12 @@ def _timed(fn):
     return _t.perf_counter() - t
 
 
-def test_the_trace_density_and_its_first_and_last_appearance():
+def test_the_trace_density():
     e = [(BASE + 100 + i * 60, "warn", "sshd", "security", f"m{i}", {"ip": "198.51.100.7" if i % 2 else "198.51.100.8"})
          for i in range(10)]
     h = store(e)
     r = h.tape(BASE, BASE + 3600, 60, now=BASE + 3600, trace=("ip", "198.51.100.7"))
     assert sum(r["trace"]) == 5
-    tr = [m for m in r["landmarks"] if m["type"] == "trace"]
-    assert [m["detail"] for m in tr] == ["first 198.51.100.7", "last 198.51.100.7"]
     assert h.tape(BASE, BASE + 3600, 60, now=BASE + 3600)["trace"] is None
 
 

@@ -2,8 +2,10 @@
 
 `query(history, t0, t1, slices, mute)` answers the page's `tape_query`: one track per busy family (the four with
 the most entries in the range, in the fixed family order) plus OTHER, each a list of [n, warn, error] per slice;
-the landmarks and gaps in the range; how much the lens muted; where the record starts. Slices of a minute or more
+the gaps in the range; how much the lens muted; where the record starts. Slices of a minute or more
 are summed from the rollup table; shorter ones are counted from the entries themselves (small at those spans).
+`marks(history, ...)` answers `tape_marks`: every mark in the record (docs/spec/P8d-marks.md), for the rail and
+the reel.
 Runs in a worker thread (alm/web.py); everything here is SQL plus a little Python over already-grouped rows.
 """
 from __future__ import annotations
@@ -17,17 +19,14 @@ from typing import Iterable, Optional
 from alm.entry import FAMILIES
 
 MAX_SLICES = 2000                    # asked for; rounding to a whole grain may give a few more
-MAX_LANDMARKS = 200
 MAX_MARKS = 500                      # the reel's list covers the whole record (docs/spec/P8d-marks.md 4.1)
 MERGE_S = 300                        # reel marks of one type merge in fixed clock buckets, never in screen slices
 # the cap drops from the end of this list first, oldest first
 MARK_PRIORITY = ("gap", "silent", "trace", "burst", "error", "link", "stale", "lost", "back", "fresh", "desk")
 PAIRS = {"back": "lost", "fresh": "stale"}      # a return closes the loss of the same link
 TRACKS = 4
-RARE_MAX = 3                         # an error whose signature occurs at most this often in the range is a landmark
-RARE_SCAN = 20000                    # beyond this many errors in a range nothing is rare enough to look for
-# the rarest types first when the cap bites
-PRIORITY = ("gap", "silent", "burst", "desk", "error", "lost", "back", "stale", "fresh")
+RARE_MAX = 3                         # an error whose signature occurs at most this often in the record is a mark
+RARE_SCAN = 20000                    # looking at the record's newest errors only
 OWN_TYPE = {"alm:burst": "burst", "alm:lost": "lost", "alm:back": "back", "alm:gap": "gap", "alm:stale": "stale",
             "alm:fresh": "fresh", "alm:silent": "silent", "desk:opened": "desk", "desk:input": "desk",
             "desk:dismissed": "desk"}
@@ -105,15 +104,12 @@ def query(history, t0: float, t1: float, slices: int, mute: Iterable[str] = (), 
         grouped = [(i, fam, level, c) for i, fam, level, m, c in rows if not m]
         muted = sum(c for i, fam, level, m, c in rows if m)
         own = db.execute("SELECT t, kind, fields, message FROM entries WHERE source IN ('alm', 'desk') "
-                         "AND t >= ? AND t < ? AND kind != '' ORDER BY t", (t0, t1)).fetchall()
-        n_errors = sum(c for i, fam, level, m, c in rows if level == "error")
-        errors = db.execute("SELECT t, source, message, kind FROM entries WHERE level = 'error' AND t >= ? AND t < ? "
-                            "AND source NOT IN ('alm', 'desk')", (t0, t1)).fetchall() if n_errors <= RARE_SCAN else []
+                         "AND t >= ? AND t < ? AND kind = 'alm:gap' ORDER BY t", (t0, t1)).fetchall()
         oldest = db.execute("SELECT MIN(t) FROM entries").fetchone()[0]
         traced = []
         if trace is not None and trace[0] in ("ip", "user", "path"):
             traced = db.execute(
-                f"SELECT CAST((t - ?) / ? AS INTEGER), COUNT(*), MIN(t), MAX(t) FROM entries WHERE t >= ? AND t < ? "
+                f"SELECT CAST((t - ?) / ? AS INTEGER), COUNT(*) FROM entries WHERE t >= ? AND t < ? "
                 f"AND fields != '' AND CAST(json_extract(fields, '$.{trace[0]}') AS TEXT) = ? GROUP BY 1",
                 (t0, length, t0, t1, str(trace[1]))).fetchall()
 
@@ -135,61 +131,16 @@ def query(history, t0: float, t1: float, slices: int, mute: Iterable[str] = (), 
         elif level == "error":
             cell[2] += c
 
-    marks, gaps = landmarks(own, errors, t0, length, n)
+    gaps = [{"from": m["t"], "to": m["to"]} for m in _own_marks(own)]
     trace_out = None
     if trace is not None:
         trace_out = [0] * n
-        for i, c, lo, hi in traced:
+        for i, c in traced:
             if 0 <= i < n:
                 trace_out[i] += c
-        if traced:                                     # its first and last appearance in the view are landmarks
-            first, last = min(r[2] for r in traced), max(r[3] for r in traced)
-            marks += [{"t": first, "type": "trace", "detail": f"first {trace[1]}", "n": 1},
-                      {"t": last, "type": "trace", "detail": f"last {trace[1]}", "n": 1}][: 1 if first == last else 2]
-            marks.sort(key=lambda m: m["t"])
     return {"from": t0, "to": t1, "slice": length, "slices": n, "trace": trace_out,
             "tracks": [{"family": f, "data": d} for f, d in zip(names, data)],
-            "muted": muted, "landmarks": marks, "gaps": gaps, "oldest": oldest, "now": now}
-
-
-def landmarks(own: list, errors: list, t0: float, length: float, n: int) -> tuple[list, list]:
-    """Landmarks merged per type and slice (`BURST x3`), the rarest types kept first, at most MAX_LANDMARKS; and
-    the gaps as spans."""
-    found, gaps = [], []
-    for t, kind, fields, message in own:
-        typ = OWN_TYPE.get(kind)
-        if typ is None:
-            continue
-        f = json.loads(fields) if fields else {}
-        if typ == "gap":
-            a, b = f.get("from"), f.get("to")
-            if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-                gaps.append({"from": a, "to": b})
-                found.append({"t": a, "type": "gap", "detail": _span(b - a), "to": b})
-            continue
-        detail = (f.get("ip") or f.get("link") or f.get("source") or kind.split(":")[1] if typ != "desk"
-                  else kind.split(":")[1])
-        found.append({"t": t, "type": typ, "detail": str(detail)})
-    if len(errors) <= RARE_SCAN:
-        sigs: dict[str, list] = {}
-        for t, source, message, kind in errors:
-            sigs.setdefault(kind or _signature(source, message), []).append((t, source, message))
-        for sig, hits in sigs.items():
-            if len(hits) <= RARE_MAX:
-                for t, source, message in hits:
-                    found.append({"t": t, "type": "error", "detail": f"{source} {message[:40]}"})
-    merged: dict[tuple, dict] = {}
-    for m in sorted(found, key=lambda m: m["t"]):
-        key = (m["type"], int((m["t"] - t0) // length))
-        if key in merged:
-            merged[key]["n"] += 1
-        else:
-            merged[key] = dict(m, n=1)
-    out = list(merged.values())
-    if len(out) > MAX_LANDMARKS:
-        rank = {t: i for i, t in enumerate(PRIORITY)}
-        out = sorted(out, key=lambda m: (rank.get(m["type"], 99), m["t"]))[:MAX_LANDMARKS]
-    return sorted(out, key=lambda m: m["t"]), gaps
+            "muted": muted, "gaps": gaps, "oldest": oldest, "now": now}
 
 
 def marks(history, mute: Iterable[str] = (), now: Optional[float] = None, trace: Optional[tuple[str, str]] = None,
