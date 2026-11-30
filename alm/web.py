@@ -100,17 +100,20 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
                 await websocket.send_json(event)
 
         forward_task = asyncio.create_task(forward())
-        tape_latest = {"id": None}                         # a newer tape query from this client supersedes an older one
+        # A newer tape query supersedes an older one of its own kind: the page numbers the view's queries upwards from
+        # 1 and the record strip's downwards from -1, and neither may swallow the other's answer.
+        tape_latest: dict[bool, object] = {}
 
         async def tape_query(msg: dict) -> None:
             qid = msg.get("id")
-            tape_latest["id"] = qid
+            strip = isinstance(qid, int) and qid < 0
+            tape_latest[strip] = qid
             try:
                 reply = await asyncio.to_thread(engine.tape, msg.get("from"), msg.get("to"), msg.get("slices"),
                                                 msg.get("trace") is True)
             except Exception:                              # a bad range must not take the socket down
                 reply = None
-            if reply is not None and tape_latest["id"] == qid:
+            if reply is not None and tape_latest[strip] == qid:
                 await websocket.send_json({"type": "tape", "id": qid, **reply})
         marks_latest = {"id": None}
 

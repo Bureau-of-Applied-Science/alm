@@ -418,6 +418,25 @@ def test_the_tape_query_answers_only_the_asking_socket(clock):
             assert x["type"] != "tape"
 
 
+@pytest.mark.filterwarnings("ignore::DeprecationWarning", "ignore::UserWarning")
+def test_the_views_query_never_swallows_the_record_strips(clock, monkeypatch):
+    import time as _t
+    from fastapi.testclient import TestClient
+    from alm.web import create_app
+    e = RainEngine(mock=False, history=store([(BASE + i, "info", "sshd", "security") for i in range(5)]))
+    real = e.tape
+    monkeypatch.setattr(e, "tape", lambda *a: (_t.sleep(0.1), real(*a))[1])      # both still in flight together
+    with TestClient(create_app(e)) as client, client.websocket_connect("/ws") as a:
+        a.receive_json()
+        for qid in (-1, 1):
+            a.send_json({"action": "tape_query", "id": qid, "from": BASE, "to": BASE + 600, "slices": 10})
+        got = set()
+        while len(got) < 2:
+            if (m := a.receive_json())["type"] == "tape":
+                got.add(m["id"])
+        assert got == {-1, 1}
+
+
 @pytest.mark.slow
 def test_a_week_on_a_five_million_row_store_answers_in_about_a_tenth_of_a_second(tmp_path):
     """The budget of docs/spec/P8-tape.md 3.2 on a synthetic worst case: 5M entries over 7 days, 23 sources active

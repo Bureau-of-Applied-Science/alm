@@ -469,7 +469,6 @@ was seen writing real config or data (some may read `~/.config/alm`).
 **Estimate**: full run 4 to 5 minutes with three workers; the fast tier gains little. A test time scale would cut
 more but touches app code: later, if ever.
 
-**Known flake to fix first**: `test_tape_ui.py::test_the_overview_frame_moves_and_resizes_the_view` fails now and
-then in serial runs (the frame about 4% of the strip where about 25% is expected) and passes alone. Cause not
-traced. It may be a real race in how the record strip narrows to the record (`queryOverview`, `overNarrowed` in
-`web/js/tape.js`) rather than a bad test.
+**Known flake, fixed 2026-11-30**: `test_the_overview_frame_moves_and_resizes_the_view` failed now and then. The
+server answered only a client's newest `tape_query`, so the view's query could discard the record strip's reply and
+leave the frame sized against a week until the next minute. `alm/web.py` now supersedes each kind separately.
