@@ -16,7 +16,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse
 
-from alm.playback import WINDOWS
+from alm.dispatch import handle, marks_reply, tape_reply
 from alm.engine import RainEngine
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -108,99 +108,29 @@ def create_app(engine: RainEngine, token: Optional[str] = None) -> FastAPI:
             qid = msg.get("id")
             strip = isinstance(qid, int) and qid < 0
             tape_latest[strip] = qid
-            try:
-                reply = await asyncio.to_thread(engine.tape, msg.get("from"), msg.get("to"), msg.get("slices"),
-                                                msg.get("trace") is True)
-            except Exception:                              # a bad range must not take the socket down
-                reply = None
+            reply = await asyncio.to_thread(tape_reply, engine, msg)
             if reply is not None and tape_latest[strip] == qid:
-                await websocket.send_json({"type": "tape", "id": qid, **reply})
+                await websocket.send_json(reply)
         marks_latest = {"id": None}
 
         async def tape_marks(msg: dict) -> None:
             qid = msg.get("id")
             marks_latest["id"] = qid
-            try:
-                reply = await asyncio.to_thread(engine.tape_marks, msg.get("trace") is True)
-            except Exception:
-                reply = None
+            reply = await asyncio.to_thread(marks_reply, engine, msg)
             if reply is not None and marks_latest["id"] == qid:
-                await websocket.send_json({"type": "tape_marks", "id": qid, **reply})
+                await websocket.send_json(reply)
         try:
             while True:
                 msg = await websocket.receive_json()
                 action = msg.get("action")
-                if action == "catch":
-                    engine.catch(msg["id"], owner)
-                elif action == "release":
-                    engine.release(msg["id"])
-                elif action == "explain":      # to this client only: it is asking about the entry it just caught
-                    s = engine.find(msg["id"])
-                    if s:
-                        await websocket.send_json({"type": "explain", "id": s.id, **engine.explain(s)})
-                elif action == "live_pause":
-                    engine.pause_live()
-                elif action == "live_resume":
-                    engine.resume_live()
-                elif action == "dismiss":
-                    engine.dismiss(msg["id"])
-                elif action == "toggle_presence":
-                    engine.toggle_presence()
-                elif action == "desk":
-                    engine.desk(msg.get("kind"), msg.get("detail"))
-                elif action == "playback":
-                    w = msg.get("window")
-                    seconds = WINDOWS.get(w) if isinstance(w, str) else None
-                    speed = msg.get("speed", "1")
-                    if seconds:
-                        engine.start_playback(seconds, trace=msg.get("trace") is True, speed=speed)
-                    elif isinstance(msg.get("from"), (int, float)) and isinstance(msg.get("to"), (int, float)):
-                        engine.play_range(msg["from"], msg["to"], speed=speed, trace=msg.get("trace") is True)
-                elif action == "tape_query":          # to this client only, from a worker thread
+                if action == "tape_query":          # to this client only, from a worker thread
                     asyncio.create_task(tape_query(msg))
                 elif action == "tape_marks":
                     asyncio.create_task(tape_marks(msg))
-                elif action == "landmark_play":
-                    engine.landmark_play(msg.get("t"), msg.get("span"))
-                elif action == "cue":
-                    engine.set_cue(msg.get("in"), msg.get("out"))
-                elif action == "cue_clear":
-                    engine.cue_clear()
-                elif action == "playback_seek":
-                    engine.seek_playback(msg.get("v"))
-                elif action == "playback_speed":
-                    engine.set_playback_speed(msg.get("speed"))
-                elif action == "playback_pause":
-                    engine.pause_playback()
-                elif action == "playback_resume":
-                    engine.resume_playback()
-                elif action == "playback_stop":
-                    engine.stop_playback()
-                elif action == "set_pref":
-                    if isinstance(msg.get("key"), str):
-                        engine.set_pref(msg["key"], msg.get("value"))
-                elif action == "set_lens":
-                    engine.set_lens(msg.get("code"))
-                elif action == "set_floor":
-                    engine.set_floor(msg.get("key"), msg.get("floor"))
-                elif action == "set_mute":
-                    engine.set_mute(msg.get("key"), msg.get("on"))
-                elif action == "solo":
-                    engine.set_solo(msg.get("key"), msg.get("on"))
-                elif action == "solo_clear":
-                    engine.solo_clear()
-                elif action == "lens_save":
-                    engine.lens_save(msg.get("code"), msg.get("name"))
-                elif action == "lens_delete":
-                    engine.lens_delete(msg.get("code"))
-                elif action == "lens_restore":
-                    engine.lens_restore(msg.get("code"))
-                elif action == "trace":
-                    engine.set_trace(msg.get("field"), msg.get("value"))
-                elif action == "trace_clear":
-                    engine.trace_clear()
-                elif action == "set_filter":
-                    engine.set_filter(msg.get("level", "all"))
+                else:
+                    reply = handle(engine, msg, owner)
+                    if reply is not None:
+                        await websocket.send_json(reply)
         except WebSocketDisconnect:
             pass
         finally:
