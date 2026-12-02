@@ -39,7 +39,7 @@ Systemd unit gotcha: comments must be on their own line (a trailing `# ...` afte
 into `temp/pyodide`). Try it: `python -m http.server 8765 -d pages`, open <http://localhost:8765/>; the engine takes
 a few seconds to start behind the "Starting the engine" screen. `.github/workflows/pages.yml` runs the fast tier,
 builds and deploys on every push to `main`. One-time repo setting: Pages, Source "GitHub Actions". Nothing in the
-live service, the collector or the extension is involved. After a change to `web/` or `alm/`, rebuild; to add a
+live service, the collector or the extension is involved. `?hold` on the demo URL freezes the loading card at stage 2, for audits and screenshots. After a change to `web/` or `alm/`, rebuild; to add a
 client action, only `alm/dispatch.py` changes.
 
 ## Running by hand (development)

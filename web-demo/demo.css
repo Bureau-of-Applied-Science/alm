@@ -1,15 +1,45 @@
-/* The demo page only: the build injects this and #demoStart (tools/build_pages.py). Not part of web/. */
-#demoStart{ position:fixed; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  gap:14px; background:var(--glass-bg, #05070a); color:var(--t-value, #d7e3ea); font:500 12px 'Space Grotesk',sans-serif;
-  letter-spacing:var(--track-legend, .14em); text-transform:uppercase; }
+/* The demo page only: the build injects this and the card (tools/build_pages.py). Not part of web/.
+   The loading card is the TL-1 clock's grammar (web/css/clock.css 3-31): same plate, screws, window, readout and
+   lamps, same tokens. It leaves with the clock's own glitch, the `clockGlitch` keyframes from clock.css (not a
+   copy). docs/spec/P10b-loading-card.md */
+#demoStart{ position:fixed; inset:0; margin:auto; width:360px; height:max-content; z-index:60; padding:6px 9px 8px;
+  border-radius:5px; background:var(--plate); border:1px solid rgba(62,59,54,0.7); font-family:'Space Grotesk', sans-serif;
+  pointer-events:none; }                          /* inset+margin centre it, so the glitch's transform stays free */
 #demoStart.hidden{ display:none; }
-#demoStart b{ font-size:15px; }
-#demoStart .bar{ width:180px; height:2px; background:var(--plate-edge, #2a3640); overflow:hidden; border-radius:1px; }
-#demoStart .bar::after{ content:''; display:block; width:40%; height:100%; background:var(--accent-info, #5fb4d6);
-  animation:demoSlide 1.2s ease-in-out infinite; }
-#demoStart.failed .bar{ display:none; }
-@keyframes demoSlide{ from{ transform:translateX(-100%); } to{ transform:translateX(450%); } }
-@media (prefers-reduced-motion: reduce){ #demoStart .bar::after{ animation:none; width:100%; } }
+#demoStart::before, #demoStart::after{ content:""; position:absolute; top:5px; width:5px; height:5px; border-radius:50%;
+  background:radial-gradient(circle at 35% 35%, #6d655a, #2a261f); box-shadow:inset 0 0 0 1px rgba(0,0,0,0.5); }
+#demoStart::before{ left:5px; } #demoStart::after{ right:5px; }
+#demoStart .plate{ display:flex; justify-content:space-between; align-items:baseline; padding:0 12px 5px; font-size:var(--fs-legend);
+  letter-spacing:var(--track-legend); text-transform:uppercase; color:var(--t-legend); }
+#demoStart .plate i{ font-style:normal; color:var(--t-off); }
+#demoStart .glass{ padding:6px 9px 8px; background:#0b0a08; border-radius:3px;
+  box-shadow:inset 0 0 0 1px #000, inset 0 2px 7px rgba(0,0,0,0.9), 0 1px 0 rgba(249,237,217,0.06); }
+#demoStart .readout{ display:flex; align-items:baseline; justify-content:space-between; gap:10px; }
+#demoStart .time{ font:500 24px 'JetBrains Mono', monospace; color:var(--chassis-amber); letter-spacing:0.04em; line-height:1;
+  text-shadow:0 0 5px rgba(224,149,31,0.25); font-variant-numeric:tabular-nums; }
+#demoStart .meta{ font:500 11px 'JetBrains Mono', monospace; letter-spacing:0.06em; color:var(--t-legend); white-space:nowrap; text-transform:uppercase; }
+#demoStart .seg{ display:flex; gap:4px; margin-top:9px; }
+#demoStart .seg span{ flex:1; height:6px; background:rgba(224,149,31,0.13); }
+#demoStart .seg span.done{ background:var(--chassis-amber); }
+#demoStart .lamps{ display:flex; gap:12px; padding:7px 10px 0; font-size:var(--fs-legend); letter-spacing:0.12em; text-transform:uppercase; color:var(--t-off); }
+#demoStart .lamps span::before{ content:""; display:inline-block; width:7px; height:7px; margin-right:6px; vertical-align:-1px;
+  border-radius:1px; background:#2b261d; box-shadow:inset 0 0 0 1px #000; }
+#demoStart .lamps span.done{ color:var(--t-value); }
+#demoStart .lamps span.done::before{ background:var(--chassis-amber); box-shadow:0 0 3px rgba(224,149,31,0.5); }
+#demoStart .cur::before, #demoStart .seg .cur{ animation:demoBlink 1.2s steps(1) infinite; }
+@keyframes demoBlink{ 50%{ background:#2b261d; } }
+#demoStart .seg .cur{ background:var(--chassis-amber); }
+#demoStart .lamps span.cur::before{ background:var(--chassis-amber); }
+#demoStart .lamps span.fail{ color:var(--accent-error); }
+#demoStart .lamps span.fail::before{ background:var(--accent-error); animation:none; }
+#demoStart .seg span.fail{ animation:none; background:rgba(224,149,31,0.13); }
+#demoStart .err{ margin:8px 10px 2px; font:500 11px 'JetBrains Mono', monospace; color:var(--t-value); overflow-wrap:anywhere; user-select:text; }
+#demoStart.failed{ pointer-events:auto; }
+/* leaving: the clock's glitch, with its amber/cream split on the digits */
+#demoStart.glitch{ animation:clockGlitch .52s steps(1,end) forwards; }
+#demoStart.glitch .time{ text-shadow:3px 0 #ea5b34, -3px 0 #f4e6c4; }
+@media (prefers-reduced-motion: reduce){ #demoStart .cur::before, #demoStart .seg .cur{ animation:none; } }
+
 #demoMark{ position:fixed; right:10px; top:8px; z-index:25; font:500 11px 'Space Grotesk',sans-serif; letter-spacing:var(--track-legend, .14em);
   text-transform:uppercase; color:var(--t-value, #d7e3ea); background:var(--plate, #0b1116); border:1px solid var(--plate-edge, #2a3640);
   border-radius:3px; padding:5px 9px; pointer-events:none; }

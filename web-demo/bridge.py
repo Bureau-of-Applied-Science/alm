@@ -44,6 +44,7 @@ async def start() -> None:
     engine.link_seen("myserver")
     demo.seed(history, time.time())
     load_catalogue(history)
+    post({"type": "_stage", "n": 3})          # the card's HISTORY lamp
     await engine.start()
     asyncio.create_task(demo.feed(engine))
     queue = engine.subscribe()

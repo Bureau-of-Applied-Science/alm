@@ -1,6 +1,6 @@
 # P10b: the demo's loading card, in the clock's grammar
 
-Status: **draft** (open questions in section 9 first). Follows `P10-pages-demo.md`; touches only the demo.
+Status: **built** 2026-12-01 (by-eye checks pending). Decisions in section 9; As built at the end. Follows `P10-pages-demo.md`; touches only the demo.
 
 ## 1. Goal
 
@@ -137,14 +137,33 @@ completion sequence), `web-demo/worker.js` and `web-demo/bridge.py` (stage posts
 | Stage lamps lie on a slow link | They light only on real completions; the blinking current stage and the elapsed counter show it is alive, not that it is near done. |
 | The pairing card (P5) later wants this | Kept as CSS under `#demoStart` so P5 can lift it; not shared now, deliberately. |
 
-## 9. Open questions (the owner decides before step 1)
+## 9. Decisions (owner, 2026-12-01)
 
-1. **Progress honesty.** The strip is four stages, not bytes; on a slow link the wasm download (about 9.6 MB, 6.7
+1. **Stages only** (recommendation accepted by default; the owner did not object). **Progress honesty.** The strip is four stages, not bytes; on a slow link the wasm download (about 9.6 MB, 6.7
    MB gzipped) sits in stage 1 for most of the wait. A byte-true bar needs the worker to fetch the wasm itself with
    a reader and hand it to Pyodide (about 30 lines, one more thing to keep in step with Pyodide upgrades).
    Recommendation: stages only for now, add the byte count to the stage-1 meta later if the slow case matters.
-2. **Rain under the glitch or after it.** Recommendation as written: `open` (and so the first snapshot) after
+2. **After the glitch** (owner's word). Rain under the glitch or after it. Recommendation as written: `open` (and so the first snapshot) after
    the glitch, so nothing competes with it. The alternative is `open` at the glitch's start, so rain is already
    falling as the card breaks up; livelier, but the rain would draw before the card has gone.
-3. **The text beside the lamps.** Legend `ALM-1 DEMO` (recommended: no sentence, same as the clock's plate) or
+3. **`ALM-1 DEMO`** (recommendation, accepted by default). The text beside the lamps. Legend `ALM-1 DEMO` (recommended: no sentence, same as the clock's plate) or
    keep "Starting the engine" visible.
+
+## 10. As built
+
+- Steps 1 to 4 done. Files: `web-demo/demo.css` (card), `web-demo/demo-socket.js` (stages, elapsed readout,
+  `?hold`, completion), `web-demo/worker.js` and `web-demo/bridge.py` (`_stage` 1 to 3; the fourth is `_ready`),
+  `tools/build_pages.py` (`STAGES`, `OVERLAY`), `tests/test_pages.py`. `web/` and `alm/` untouched.
+- The class for the four-segment strip is `.seg`, not `.strip`: `web/css/module.css` already owns `.strip` and
+  its rules reached the card. Other class names (`.plate`, `.glass`, `.readout`, `.time`, `.meta`, `.lamps`)
+  are only used under `#demoStart`; `.lamps` exists in `module.css` too and is overridden there.
+- The card is centred with `inset:0; margin:auto` so the glitch's `transform` is free to animate.
+- Engine events that arrive between `_ready` and `open` (the 840 ms of hold and glitch) are dropped: the
+  snapshot that follows `_hello` covers them.
+- Reduced motion: no hold, no glitch, no blinking; plain hide. The elapsed readout still ticks.
+- Verified: browser tests for the glitch (computed `animation-name` is `clockGlitch`, four lamps lit, zero
+  streams on screen while it plays, rain after), reduced motion (no `glitch` class, no running animations),
+  `?hold` (stage 2, `History` working, readout ticking), failure (`START FAILED`, one failed lamp, error text,
+  no glitch). `tools/legibility.py` on `?hold`: 0 failing elements.
+- Not verified: the card beside the real clock and tape on the Chromebook, by eye (the glitch should feel the
+  same); the failure state's colours in the audit (it is not reachable with `?hold`).

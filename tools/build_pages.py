@@ -32,8 +32,14 @@ PYODIDE_FILES = ("pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_s
 PAGE_DIRS = ("css", "js", "img", "fonts")
 NOT_IN_BROWSER = {"web.py", "tui.py"}            # the only modules that need third-party packages
 
-OVERLAY = ('<div id="demoStart" role="status"><b>Starting the engine</b>'
-           '<span id="demoStartText">loading the runtime</span><div class="bar"></div></div>'
+STAGES = ("Runtime", "Engine", "History", "Live")      # the card's four lamps (docs/spec/P10b-loading-card.md)
+OVERLAY = ('<div id="demoStart" role="status" aria-label="Starting the engine">'
+           '<div class="plate"><span>ALM-1 Demo</span><i id="demoState">Start</i></div>'
+           '<div class="glass"><div class="readout"><span class="time" id="demoTime">0:00</span>'
+           '<span class="meta" id="demoMeta">1/4 ' + STAGES[0] + '</span></div>'
+           '<div class="seg">' + "<span></span>" * len(STAGES) + '</div></div>'
+           '<div class="lamps">' + "".join(f"<span>{n}</span>" for n in STAGES) + '</div>'
+           '<p class="err" id="demoErr" hidden></p></div>'
            '<div id="demoMark" role="note">Demo: invented data</div>')
 HEAD = '<link rel="stylesheet" href="demo/demo.css"><script>window.ALM_DEMO = true;</script>'
 

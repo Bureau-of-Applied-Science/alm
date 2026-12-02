@@ -69,6 +69,19 @@ def test_dispatch_replies_to_the_asker():
     assert dispatch.handle(e, {"action": "explain", "id": "missing"}, "o") is None
 
 
+def test_loading_card_borrows_the_clocks_glitch(tmp_path, stub_pyodide):
+    """The card leaves with the clock's own keyframes, by name, not a copy (docs/spec/P10b-loading-card.md 4.3)."""
+    import re
+    assert "@keyframes clockGlitch" in (ROOT / "web" / "css" / "clock.css").read_text()
+    css = (ROOT / "web-demo" / "demo.css").read_text()
+    assert "animation:clockGlitch" in css
+    assert not [n for n in re.findall(r"@keyframes\s+(\S+)", css) if "glitch" in n.lower()]
+    html = (build_pages.build(tmp_path / "pages", str(stub_pyodide)) / "index.html").read_text()
+    for lamp in build_pages.STAGES:                                          # one lamp and one segment per stage
+        assert f"<span>{lamp}</span>" in html
+    assert html.count("<span></span>") == len(build_pages.STAGES)
+
+
 @pytest.fixture
 def served(tmp_path):
     out = build_pages.build(tmp_path / "pages")                               # the real Pyodide
@@ -101,4 +114,72 @@ def test_demo_runs_the_real_engine_in_the_page(served):
         pg.click("#tpMarks .key >> nth=0")
         pg.wait_for_function("document.getElementById('tpMode').innerText.toUpperCase() === 'PLAYING'", timeout=15000)
         assert not errors, errors
+        b.close()
+
+
+def _ready_page(p, url, **kw):
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={"width": 1280, "height": 720}, **kw)
+    pg.goto(url)
+    return b, pg
+
+
+@pytest.mark.browser
+def test_card_leaves_with_the_glitch_and_the_rain_comes_after(served):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        b, pg = _ready_page(p, served)
+        assert pg.locator("#demoStart .lamps span").count() == 4
+        pg.wait_for_selector("#demoStart.glitch", state="attached", timeout=120000)
+        info = pg.evaluate("""() => { const c = document.getElementById('demoStart');
+            return { anim: getComputedStyle(c).animationName, lit: c.querySelectorAll('.lamps span.done').length,
+                     streams: document.querySelectorAll('.stream').length, state: document.getElementById('demoMeta').textContent } }""")
+        assert info["anim"] == "clockGlitch" and info["lit"] == 4 and info["state"] == "4/4 Live"
+        assert info["streams"] == 0                                          # rain only after the card has gone
+        pg.wait_for_selector("#demoStart.hidden", state="attached", timeout=3000)
+        pg.wait_for_function("document.querySelectorAll('.stream').length > 0", timeout=30000)
+        b.close()
+
+
+@pytest.mark.browser
+def test_card_with_reduced_motion_just_goes(served):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        b, pg = _ready_page(p, served, reduced_motion="reduce")
+        seen_glitch = pg.evaluate("""() => new Promise(res => { const c = document.getElementById('demoStart');
+            let g = false; new MutationObserver(() => { if (c.classList.contains('glitch')) g = true; })
+              .observe(c, { attributes: true });
+            const t = setInterval(() => { if (c.classList.contains('hidden')){ clearInterval(t); res(g); } }, 50); })""")
+        assert seen_glitch is False
+        assert pg.evaluate("document.getElementById('demoStart').getAnimations({subtree:true}).length") == 0
+        b.close()
+
+
+@pytest.mark.browser
+def test_card_hold_flag_freezes_at_stage_two(served):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        b, pg = _ready_page(p, served + "?hold")
+        pg.wait_for_timeout(1500)
+        got = pg.evaluate("""() => ({ done: document.querySelectorAll('#demoStart .lamps span.done').length,
+            cur: document.querySelector('#demoStart .lamps span.cur').textContent,
+            hidden: document.getElementById('demoStart').classList.contains('hidden'),
+            time: document.getElementById('demoTime').textContent })""")
+        assert got["done"] == 2 and got["cur"] == "History" and not got["hidden"] and got["time"] != "0:00"
+        b.close()
+
+
+@pytest.mark.browser
+def test_card_reports_a_failed_start(served):
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page()
+        pg.route("**/alm-py.zip", lambda r: r.abort())
+        pg.goto(served)
+        pg.wait_for_selector("#demoStart.failed", timeout=60000)
+        assert pg.inner_text("#demoState").lower() == "start failed"
+        assert pg.is_visible("#demoErr") and pg.inner_text("#demoErr").strip()
+        assert pg.locator("#demoStart .lamps span.fail").count() == 1
+        assert "glitch" not in (pg.get_attribute("#demoStart", "class") or "")
         b.close()
