@@ -33,6 +33,15 @@ Reinstalling the unit after editing `deploy/alm.service` (the template; `@REPO@`
 
 Systemd unit gotcha: comments must be on their own line (a trailing `# ...` after a setting is invalid). `KillMode=control-group` is deliberate: it kills the `ssh ... tail` children with the service, even after a hard kill.
 
+## The demo on GitHub Pages (P10)
+
+`python tools/build_pages.py` writes `pages/` (git-ignored, about 14 MB; the first run fetches Pyodide with `npm pack`
+into `temp/pyodide`). Try it: `python -m http.server 8765 -d pages`, open <http://localhost:8765/>; the engine takes
+a few seconds to start behind the "Starting the engine" screen. `.github/workflows/pages.yml` runs the fast tier,
+builds and deploys on every push to `main`. One-time repo setting: Pages, Source "GitHub Actions". Nothing in the
+live service, the collector or the extension is involved. After a change to `web/` or `alm/`, rebuild; to add a
+client action, only `alm/dispatch.py` changes.
+
 ## Running by hand (development)
 
 ```

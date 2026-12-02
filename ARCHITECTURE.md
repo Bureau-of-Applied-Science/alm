@@ -68,6 +68,8 @@ Key facts:
 | `alm/sanitize.py` | ~150 | Keeping real addresses and names out: `leaks`, `denied` (media and feed checks) and `Sanitizer` (rewrites real samples consistently). |
 | `feeds/` | | Pattern feeds shipped with ALM, one `<name>.toml` plus `<name>.sample.log` each (`postfix` is the worked example). Personal ones live in `~/.config/alm/feeds/`. Guide: `docs/adding-a-feed.md`. |
 | `alm/web.py` | ~105 | `create_app(engine, token)`: FastAPI. `GET /`, `GET /api/state`, `WS /ws`. Translates JSON actions into engine calls, forwards every engine event to the socket. |
+| `alm/dispatch.py` | ~100 | `handle(engine, msg, owner)`: every client action in one place, returning a reply for the asking client (only `explain`). `tape_reply` and `marks_reply` answer the two blocking tape requests. Used by `alm/web.py` (tape in a worker thread) and by the browser demo's `web-demo/bridge.py`, so a new action reaches both. |
+| `web-demo/`, `tools/build_pages.py` | | The static GitHub Pages demo (P10): `build_pages.py` assembles `pages/` (the page, the zipped `alm/` package, a vendored Pyodide, `bridge.py`, `worker.js`, `demo-socket.js`). The real engine runs in a Web Worker; `DemoSocket` stands in for the WebSocket when `window.ALM_DEMO` is set. The overlay ("Starting the engine") and the "Demo: invented data" mark are injected by the build, never in `web/`. |
 | `alm/tui.py` | ~350 | Textual terminal client (`LogRainApp`, `RainView`, `DetailScreen`). |
 | `alm/main.py` | ~140 | CLI flags (`cli()`); wires sources, engine, web server and TUI into one asyncio loop. |
 | `alm/collector.py` | ~250 | The collector that runs on the watched host (section 10). |
@@ -383,6 +385,7 @@ Three tiers (2026-11-28). `.venv/bin/pytest` runs the **fast tier** (about 360 t
 | `test_tui.py` | Textual pilot |
 | `test_browser.py` | `Server` fixture (real uvicorn on a free port, `--no-history` by default, optional `db`); caught-on-connect, reconnect, token |
 | `test_ui.py`, `test_timeline_ui.py` | Playwright against the real page: screensaver exit swipes (including CDP touch), interactivity, timeline UI, desk events end to end |
+| `test_pages.py` | P10: the build's layout and gates (stub Pyodide), the overlay only in the demo page, the seed holds documentation addresses only, `dispatch` replies; `-m browser`: the built page runs the real engine in Chromium (starting state, rain, catch and explain, tape marks, playback) |
 | `test_web.py`, `test_links.py` | static serving confined to `web/`'s folders, the G4 picture, the WebSocket; links and meters (fake clock) |
 | `test_legibility.py` | DESIGN 4.10 on every state of the page (folded, unfolded, each glass on its worst ground, playback, inspect, offline) and no request leaving the machine |
 | `test_tape.py`, `test_tape_ui.py` | P8: landmark kinds, ranges, speeds, seek, cue, the rollups (a property test against GROUP BY), the query, fast-forward; the tape in the page (gestures, go to, the frame, keys, legibility); `-m slow`: a week of a 5M-row store |

@@ -1,6 +1,6 @@
 # P10: the demo on GitHub Pages
 
-Status: **ready** (2026-12-01). Decisions in section 9 are made. Step 1 and 2 done: see Progress at the end.
+Status: **ready** (2026-12-01). Decisions in section 9 are made. Steps 1 to 5 built 2026-12-01; the first deploy and the by-eye checks are pending (see Progress).
 
 ## 1. Goal
 
@@ -134,3 +134,14 @@ mark in the nameplate area (text, legible per DESIGN 4.10).
   fixed `now` has the same sha in CPython 3.11 and Pyodide. Note: the engine's background loops keep a Node
   process alive; a probe must `process.exit`.
 - Step 2 done: `alm/dispatch.py` (`handle`, `tape_reply`, `marks_reply`); `alm/web.py` calls it. Fast tier green.
+- Steps 3 to 5 done (2026-12-01): `web-demo/` (`bridge.py`, `worker.js`, `demo-socket.js`, `demo.css`),
+  `tools/build_pages.py`, one branch in `web/js/socket.js`, `.github/workflows/pages.yml`, `tests/test_pages.py`.
+  The "Starting the engine" screen and "Demo: invented data" mark are injected into `index.html` by the build.
+  Measured locally, headless Chromium: build 14.1 MB (Pyodide core 13 MB, package 0.1 MB), the engine is ready
+  in about 6.7 s from `goto`, then rain, catch and explain, the tape (24H tracks, marks), mark play all work
+  against a plain static server.
+- Deviations: the 4.4 plan to share dispatch held. `tape_query` supersede logic stays in `web.py` only (the
+  demo's queries are synchronous, so nothing can be stale).
+- Not done: step 6 docs partly (`ARCHITECTURE.md`, `OPERATIONS.md` done; README link waits for the first deploy
+  so it cannot 404). Not verified: a real GitHub Actions run, the Chromebook, a slow connection, Safari or
+  Firefox (Pyodide module workers), `prefers-reduced-motion` look of the starting screen.
