@@ -25,6 +25,10 @@ Works with journald, sshd, the ufw firewall, fail2ban, Caddy, Postfix and plain 
 
 ## Try it in a minute
 
+**In a browser, nothing to install:** the [live demo](https://bureau-of-applied-science.github.io/alm/) runs the real engine in your browser on invented data, tape included. The first load downloads about 7 MB and takes a few seconds.
+
+Or on your own machine:
+
 No server and no setup needed. On Linux, or a Chromebook with [Linux turned on](https://support.google.com/chromebook/answer/9145439), with Python 3.11+ and `git`:
 
 ```
