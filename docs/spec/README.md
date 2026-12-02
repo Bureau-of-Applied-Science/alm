@@ -16,6 +16,7 @@ line and a link to the commits; it is not deleted, because it records why.
 | [`P8-tape.md`](P8-tape.md) | The tape: timeline exploration, ranges, seek, speed, landmarks, gaps, fast-forward, go to, overview frame | built 2026-11-28 (by-eye checks pending) |
 | [`P8d-marks.md`](P8d-marks.md) | The MARKS row as a reel of the whole record that moves with the window | built 2026-11-30 (by-eye checks pending) |
 | [`P10-pages-demo.md`](P10-pages-demo.md) | The real engine in the browser (Pyodide) as a static demo on GitHub Pages, tape included | ready, steps 1-2 done |
+| [`P10b-loading-card.md`](P10b-loading-card.md) | The demo's loading card in the clock's grammar, leaving with its glitch | draft |
 | P5 to P7, P9 | CLI and enrollment, Windows, annunciator, HTTPS | `docs/PLAN.md` 12 only |
 
 ## Every spec has the same parts
