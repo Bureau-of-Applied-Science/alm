@@ -12,6 +12,8 @@ import { screensaver } from './state.js';
 const proto = location.protocol === 'https:' ? 'wss' : 'ws';
 const wsUrl = `${proto}://${location.host}/ws` + (token ? `?token=${encodeURIComponent(token)}` : '');
 const offlineEl = $('ssOffline');
+// The static demo (docs/spec/P10-pages-demo.md): the build sets window.ALM_DEMO and the real engine runs in a worker.
+const DemoSocket = window.ALM_DEMO ? (await import(new URL('../demo/demo-socket.js', import.meta.url).href)).DemoSocket : null;
 let ws = null, retryMs = 500, openedReported = false;
 setSender((data) => { if (ws && ws.readyState === WebSocket.OPEN) ws.send(data); });
 
@@ -22,7 +24,7 @@ function resetStreams(){
 }
 
 export function connect(){
-  ws = new WebSocket(wsUrl);
+  ws = DemoSocket ? new DemoSocket() : new WebSocket(wsUrl);
   ws.addEventListener('open', () => {
     retryMs = 500;
     if (screensaver && !openedReported){ openedReported = true; desk('opened', 'screensaver opened'); }

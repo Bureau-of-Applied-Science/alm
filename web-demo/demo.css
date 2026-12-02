@@ -1,0 +1,15 @@
+/* The demo page only: the build injects this and #demoStart (tools/build_pages.py). Not part of web/. */
+#demoStart{ position:fixed; inset:0; z-index:60; display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:14px; background:var(--glass-bg, #05070a); color:var(--t-value, #d7e3ea); font:500 12px 'Space Grotesk',sans-serif;
+  letter-spacing:var(--track-legend, .14em); text-transform:uppercase; }
+#demoStart.hidden{ display:none; }
+#demoStart b{ font-size:15px; }
+#demoStart .bar{ width:180px; height:2px; background:var(--plate-edge, #2a3640); overflow:hidden; border-radius:1px; }
+#demoStart .bar::after{ content:''; display:block; width:40%; height:100%; background:var(--accent-info, #5fb4d6);
+  animation:demoSlide 1.2s ease-in-out infinite; }
+#demoStart.failed .bar{ display:none; }
+@keyframes demoSlide{ from{ transform:translateX(-100%); } to{ transform:translateX(450%); } }
+@media (prefers-reduced-motion: reduce){ #demoStart .bar::after{ animation:none; width:100%; } }
+#demoMark{ position:fixed; right:10px; top:8px; z-index:25; font:500 11px 'Space Grotesk',sans-serif; letter-spacing:var(--track-legend, .14em);
+  text-transform:uppercase; color:var(--t-value, #d7e3ea); background:var(--plate, #0b1116); border:1px solid var(--plate-edge, #2a3640);
+  border-radius:3px; padding:5px 9px; pointer-events:none; }
